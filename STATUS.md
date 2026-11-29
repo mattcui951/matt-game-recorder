@@ -1,7 +1,7 @@
 # Status
 
 Updated: 2026-11-28
-Version: 1.1.0, released 2026-11-21 (first macOS release)
+Version: 1.1.1, released 2026-11-28 (1.1.0 on 2026-11-21 was the first macOS release)
 
 ## In progress
 
@@ -9,9 +9,10 @@ Version: 1.1.0, released 2026-11-21 (first macOS release)
   notarized (Apple: Accepted) and stapled by the release workflow; `latest.json` lists
   windows-x86_64, darwin-aarch64 and darwin-x86_64. The old `macos-v1.0.1` release from Mac
   testing can be deleted.
-- Unreleased fixes on `fix-media-folder-and-mac-update` (see Recently done). Mac users on 1.1.0
-  still get the old updater code for the next update: it installs but sits at "Installing"; they
-  have to quit and reopen once. Say so in the release notes.
+- 1.1.1 carries the media folder and macOS update restart fixes (see Recently done). Mac users
+  on 1.1.0 install it with the old updater code: it installs but sits at "Installing" until they
+  quit and reopen once (said in the release notes). From 1.1.1 on, Mac updates restart by
+  themselves.
 
 ## Unverified
 
