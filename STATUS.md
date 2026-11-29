@@ -1,20 +1,24 @@
 # Status
 
-Updated: 2026-11-22
+Updated: 2026-11-28
 Version: 1.1.0, released 2026-11-21 (first macOS release)
 
 ## In progress
 
 - 1.1.0 is the first release with macOS: universal DMG and updater bundle, Developer ID signed,
   notarized (Apple: Accepted) and stapled by the release workflow; `latest.json` lists
-  windows-x86_64, darwin-aarch64 and darwin-x86_64. The Mac updater path is still untested
-  (needs a later release). The old `macos-v1.0.1` release from Mac testing can be deleted.
+  windows-x86_64, darwin-aarch64 and darwin-x86_64. The old `macos-v1.0.1` release from Mac
+  testing can be deleted.
+- Unreleased fixes on `fix-media-folder-and-mac-update` (see Recently done). Mac users on 1.1.0
+  still get the old updater code for the next update: it installs but sits at "Installing"; they
+  have to quit and reopen once. Say so in the release notes.
 
 ## Unverified
 
 - macOS: a live League match in fullscreen and windowed modes, the real client's lockfile,
   game-only audio, dedicated mic and webcam tests, APM events and the ultimate hotkey, Dock reopen,
-  screenshots, Discord, the updater, and running the universal package on Intel. The final
+  screenshots, Discord, the updater from a real signed GitHub release (tested only with a local
+  test key and server), and running the universal package on Intel. The final
   ad-hoc package needs its own screen permission grant for a full recording smoke test.
 
 - Aatrox key fix: unit-tested only; check his icon on the next Aatrox match. 3 older matches (11-05 Match 04, 11-07 Match 04 and 07) keep kill events naming "Name", champion unknown
@@ -48,6 +52,16 @@ Version: 1.1.0, released 2026-11-21 (first macOS release)
   under HKCU CapabilityAccessManager: `LastUsedTimeStop` 0 means a capture is running now.
 
 ## Recently done
+
+- Media folder change: "Start fresh" now switches at once with no "Moving media folder" job;
+  the path box and library update in every window (the backend never sent the new settings or
+  `library-changed`, so the old path stayed on screen and a later settings save could write it
+  back). Moving into a subfolder of the current media folder is refused (the copy never ended).
+  Checked in a release build on macOS: Movies to SSD and back, nothing moved, settings saved.
+- macOS updater restarts into the new version: the plugin replaces the bundle but only Windows'
+  installer relaunches, so the app sat at "Installing" (1.0.1 to 1.1.0 on 2026-11-28). It now
+  writes the updated-from marker and calls `request_restart`. Checked end to end: a 1.1.0 test
+  build updated to a 9.9.9 bundle from a local `latest.json` and was back up in about 1 s.
 
 - README is user-facing only (features, install, updates, importing, licenses). How it works,
   develop, test, build and release moved to `DEVELOPMENT.md`.

@@ -573,9 +573,10 @@ fn tree_size(p: &std::path::Path) -> u64 {
         .unwrap_or(0)
 }
 
-/// Point the library at a new folder, moving existing media there when `move_media`.
+/// Point the library at a new folder. With `move_media` the existing media moves there in a job
+/// whose id is returned; otherwise the library switches at once and the old folder is left as it is.
 #[tauri::command]
-pub fn change_media_folder(core: Core_, path: String, move_media: bool) -> Res<String> {
+pub fn change_media_folder(core: Core_, path: String, move_media: bool) -> Res<Option<String>> {
     if core.status.read().state == "recording" {
         return Err(tr!("Wait until the current recording finishes.",
             zh: "请等当前录制结束。", tw: "請等目前的錄製結束。",
@@ -584,25 +585,48 @@ pub fn change_media_folder(core: Core_, path: String, move_media: bool) -> Res<S
     }
     let core = core.inner().clone();
     let new_root = PathBuf::from(&path);
+    let old_root = core.library.root();
+    let same = |a: &std::path::Path, b: &std::path::Path| a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b);
+    if !move_media || !old_root.exists() || same(&old_root, &new_root) {
+        set_media_folder(&core, &new_root).map_err(e)?;
+        return Ok(None);
+    }
+    // Copying a folder into itself would never end.
+    let inside = new_root.starts_with(&old_root)
+        || matches!((new_root.parent().and_then(|p| p.canonicalize().ok()), old_root.canonicalize()), (Some(n), Ok(o)) if n.starts_with(&o));
+    if inside {
+        return Err(tr!("Pick a folder outside the current media folder.",
+            zh: "请选择当前媒体文件夹之外的文件夹。", tw: "請選擇目前媒體資料夾以外的資料夾。",
+            es: "Elige una carpeta fuera de la carpeta multimedia actual.", fr: "Choisissez un dossier en dehors du dossier multimédia actuel.",
+            ja: "現在のメディアフォルダーの外にあるフォルダーを選んでください。", ko: "현재 미디어 폴더 밖의 폴더를 고르세요.", ru: "Выберите папку вне текущей папки с медиафайлами."));
+    }
     let app = core.app.clone();
-    Ok(core.clone().jobs.spawn(&app.clone(), "move", &tr!("Moving media folder",
+    Ok(Some(core.clone().jobs.spawn(&app.clone(), "move", &tr!("Moving media folder",
         zh: "正在移动媒体文件夹", tw: "正在移動媒體資料夾",
         es: "Moviendo la carpeta multimedia", fr: "Déplacement du dossier multimédia",
         ja: "メディアフォルダーを移動中", ko: "미디어 폴더 옮기는 중", ru: "Перенос папки с медиафайлами"), move |ctx| {
-        let old_root = core.library.root();
-        if move_media && old_root.exists() && old_root != new_root {
-            let total = tree_size(&old_root);
-            let mut done = 0;
-            copy_tree(&old_root, &new_root, total, &mut done, ctx, true)?;
-        }
-        std::fs::create_dir_all(&new_root)?;
-        let mut s = core.settings();
-        s.storage.media_folder = new_root.to_string_lossy().into_owned();
-        s.save()?;
-        *core.settings.write() = s;
-        core.library.set_root(new_root.clone());
+        let total = tree_size(&old_root);
+        let mut done = 0;
+        copy_tree(&old_root, &new_root, total, &mut done, ctx, true)?;
+        set_media_folder(&core, &new_root)?;
         Ok(None)
-    }))
+    })))
+}
+
+/// Save `root` as the media folder and switch the library to it, telling every window.
+fn set_media_folder(core: &Arc<Core>, root: &std::path::Path) -> anyhow::Result<()> {
+    std::fs::create_dir_all(root)?;
+    let mut s = core.settings();
+    s.storage.media_folder = root.to_string_lossy().into_owned();
+    s.save()?;
+    // Every window gets the new path, so none keeps the old one or saves it back.
+    let _ = core.app.emit("settings", &s);
+    *core.settings.write() = s;
+    core.library.set_root(root.to_path_buf());
+    core.library_changed();
+    let c = core.clone();
+    std::thread::spawn(move || c.housekeeping());
+    Ok(())
 }
 
 #[tauri::command]

@@ -184,7 +184,8 @@ pub async fn install(core: &Core) -> anyhow::Result<()> {
             || set(core, |s| s.phase = "installing"),
         )
         .await;
-    // On Windows a successful install exits the process before this point.
+    // On Windows a successful install exits the process before this point (the installer closes
+    // the app and starts the new version).
     if let Err(e) = result {
         log::warn!("update install failed: {e}");
         set(core, |s| {
@@ -196,6 +197,14 @@ pub async fn install(core: &Core) -> anyhow::Result<()> {
             zh: "更新失败：{e}", tw: "更新失敗：{e}",
             es: "Error al actualizar: {e}", fr: "Échec de la mise à jour : {e}",
             ja: "アップデートに失敗しました: {e}", ko: "업데이트 실패: {e}", ru: "Не удалось обновить: {e}"));
+    }
+    // macOS: the new app bundle is now in place, but nothing starts it, so restart into it.
+    // `on_before_exit` only runs on Windows, so the marker is written here.
+    #[cfg(not(windows))]
+    {
+        let _ = std::fs::write(marker(), core.app.package_info().version.to_string());
+        log::info!("update installed, restarting");
+        core.app.request_restart();
     }
     Ok(())
 }

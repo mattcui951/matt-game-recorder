@@ -119,8 +119,9 @@
     const p = moveAsk!;
     moveAsk = null;
     try {
-      await api.changeMediaFolder(p, move);
-      toast(move ? t.settings.storage.moving : t.settings.storage.changed, 'info');
+      // A job id means media is moving; otherwise the library switched at once.
+      const job = await api.changeMediaFolder(p, move);
+      toast(job ? t.settings.storage.moving : t.settings.storage.changed, 'info');
     } catch (e) {
       toast(errorText(e), 'error');
     }
