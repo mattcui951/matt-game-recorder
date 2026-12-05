@@ -1,7 +1,7 @@
 # Status
 
 Updated: 2026-12-05
-Version: 1.1.1, released 2026-11-28 (1.1.0 on 2026-11-21 was the first macOS release)
+Version: 1.2.0, released 2026-12-05 (1.1.0 on 2026-11-21 was the first macOS release)
 
 ## In progress
 
@@ -54,7 +54,7 @@ Version: 1.1.1, released 2026-11-28 (1.1.0 on 2026-11-21 was the first macOS rel
 
 ## Recently done
 
-- (unreleased, 2026-12-05) Clips play on iPhone and send as videos in WeChat: Quick trim makes
+- (1.2.0) Clips play on iPhone and send as videos in WeChat: Quick trim makes
   H.264 + AAC (`ffmpeg::cut_shareable`), stream-copied when the recording already is, otherwise
   re-encoded on the GPU (about 4 s for a 15 s 2580x1080 AV1 clip on NVENC). All audio (recording,
   exports, supercuts, imports) is now AAC 160k instead of Opus, which iPhone cannot play in MP4.
