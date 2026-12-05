@@ -42,7 +42,7 @@ On macOS, events, files and the library work the same; capture, audio and input 
 - **From Outplayed**: the media folder is found from Outplayed's database; champion, KDA, result
   and timeline events are read from Outplayed's IndexedDB
   (`%LOCALAPPDATA%\Overwolf\CefBrowserCache\Default\IndexedDB\overwolf-extension_cghph..._0.indexeddb.leveldb`).
-  Videos are re-encoded on the GPU to AV1 + Opus. The optional CPU encoder is SVT-AV1. The
+  Videos are re-encoded on the GPU to AV1 + AAC. The optional CPU encoder is SVT-AV1. The
   speed-up shown is measured on each PC: a 5-second test encode per encoder, then updated from
   real conversions (`encoder-speed.json`, pixels/second).
 - **Command line** (forwarded to the running app): `matt-game-recorder.exe --import-outplayed <folder>`

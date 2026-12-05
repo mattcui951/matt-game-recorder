@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-11-28
+Updated: 2026-12-05
 Version: 1.1.1, released 2026-11-28 (1.1.0 on 2026-11-21 was the first macOS release)
 
 ## In progress
@@ -54,6 +54,13 @@ Version: 1.1.1, released 2026-11-28 (1.1.0 on 2026-11-21 was the first macOS rel
 
 ## Recently done
 
+- (unreleased, 2026-12-05) Clips play on iPhone and send as videos in WeChat: Quick trim makes
+  H.264 + AAC (`ffmpeg::cut_shareable`), stream-copied when the recording already is, otherwise
+  re-encoded on the GPU (about 4 s for a 15 s 2580x1080 AV1 clip on NVENC). All audio (recording,
+  exports, supercuts, imports) is now AAC 160k instead of Opus, which iPhone cannot play in MP4.
+  `render_codec` now maps to VideoToolbox on macOS. Unit test `clips_are_shareable`; checked the
+  exact NVENC command on a real match. Not yet seen through the app's Quick trim button, and long
+  quick trims now take a few seconds per 15 s with only the busy button as feedback.
 - Media folder change: "Start fresh" now switches at once with no "Moving media folder" job;
   the path box and library update in every window (the backend never sent the new settings or
   `library-changed`, so the old path stayed on screen and a later settings save could write it

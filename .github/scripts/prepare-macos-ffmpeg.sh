@@ -32,6 +32,6 @@ for tool in ffmpeg ffprobe; do
     "$output" -version
 done
 encoders=$(src-tauri/binaries/ffmpeg -hide_banner -encoders)
-for encoder in h264_videotoolbox libopus libx264; do
+for encoder in h264_videotoolbox aac libx264; do
     grep -E "[[:space:]]${encoder}[[:space:]]" <<< "$encoders"
 done

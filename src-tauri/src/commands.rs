@@ -272,7 +272,8 @@ pub fn disk_info(core: Core_) -> DiskInfo {
     DiskInfo { free, total, library: core.library.total_size(), level: level.into() }
 }
 
-/// Instant clip: stream-copied, so it is ready in a second.
+/// Quick clip, made to be shared: H.264 + AAC. Stream-copied (ready in a second) when the
+/// recording already is; AV1/HEVC recordings are re-encoded on the GPU.
 #[tauri::command]
 pub async fn quick_trim(core: Core_<'_>, id: String, start: f64, end: f64, title: String) -> Res<Recording> {
     let core = core.inner().clone();
@@ -281,7 +282,8 @@ pub async fn quick_trim(core: Core_<'_>, id: String, start: f64, end: f64, title
         let session = core.library.session(&src.session_id).ok_or_else(|| anyhow::anyhow!("session not found"))?;
         let title = if title.trim().is_empty() { format!("{} clip", src.title) } else { title.trim().to_string() };
         let out = crate::paths::unique_file(&session.dir, &title, "mp4");
-        ffmpeg::cut_copy(&src.path(), start, end, &out)?;
+        let bitrate = core.settings().video.bitrate_kbps.max(8000);
+        ffmpeg::cut_shareable(&src.path(), start, end, &out, &render_codec(&core, "h264"), bitrate)?;
         // Keyframe snapping can start the cut slightly early; probe to place events exactly.
         let dur = ffmpeg::probe(&out).map(|p| p.duration).unwrap_or(end - start);
         let real_start = (end - dur).max(0.0).min(start);
@@ -309,6 +311,7 @@ fn render_codec(core: &Core, codec: &str) -> String {
     let want = match fam {
         "amf" => pick.replace("nvenc", "amf"),
         "qsv" => pick.replace("nvenc", "qsv"),
+        "videotoolbox" => pick.replace("nvenc", "videotoolbox"),
         _ => pick.to_string(),
     };
     ffmpeg::best_encoder(&want)

@@ -1,5 +1,5 @@
 //! Importing media from elsewhere:
-//!   * Outplayed: every video is re-encoded to this app's format (AV1 + Opus, hardware encoder)
+//!   * Outplayed: every video is re-encoded to this app's format (AV1 + AAC, hardware encoder)
 //!     and keeps its champion, KDA, result and timeline events, read from Outplayed's own
 //!     library database (Chromium IndexedDB inside Overwolf).
 //!   * Another Matt Game Recorder library: sessions and recordings are copied as-is.

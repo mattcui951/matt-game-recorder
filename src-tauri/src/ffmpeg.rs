@@ -175,8 +175,10 @@ pub fn video_encoder_args(encoder: &str, preset: &str, bitrate_kbps: u32, fps: u
     a
 }
 
+/// AAC: the audio every phone, chat app and browser plays in MP4. Opus in MP4 (used by older
+/// versions) does not open on iPhone, so clips sent through WeChat could not be played.
 pub fn audio_encoder_args() -> Vec<String> {
-    ["-c:a", "libopus", "-b:a", "96k", "-ar", "48000"].iter().map(|s| s.to_string()).collect()
+    ["-c:a", "aac", "-b:a", "160k", "-ar", "48000"].iter().map(|s| s.to_string()).collect()
 }
 
 fn run(args: &[&str]) -> Result<()> {
@@ -215,6 +217,76 @@ pub fn remux_faststart(input: &Path, output: &Path) -> Result<()> {
 pub fn cut_copy(input: &Path, start: f64, end: f64, output: &Path) -> Result<()> {
     let (ss, t) = (format!("{:.3}", start.max(0.0)), format!("{:.3}", (end - start).max(0.1)));
     run(&["-ss", &ss, "-i", p(input), "-t", &t, "-map", "0", "-c", "copy", "-avoid_negative_ts", "make_zero", "-movflags", "+faststart", p(output)])
+}
+
+/// Codecs of a file's first video and first audio stream ("" when it has none).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct StreamCodecs {
+    pub video: String,
+    pub pix_fmt: String,
+    pub audio: String,
+}
+
+impl StreamCodecs {
+    /// Video every phone and chat app plays: 8-bit 4:2:0 H.264.
+    pub fn shareable_video(&self) -> bool {
+        self.video == "h264" && matches!(self.pix_fmt.as_str(), "yuv420p" | "yuvj420p")
+    }
+    pub fn shareable_audio(&self) -> bool {
+        self.audio.is_empty() || self.audio == "aac"
+    }
+}
+
+pub fn stream_codecs(input: &Path) -> Result<StreamCodecs> {
+    let out = hidden_command(paths::ffprobe())
+        .args(["-v", "error", "-show_entries", "stream=codec_type,codec_name,pix_fmt", "-of", "json", p(input)])
+        .stdin(Stdio::null())
+        .output()?;
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout)?;
+    let mut c = StreamCodecs::default();
+    for st in v["streams"].as_array().into_iter().flatten() {
+        let name = st["codec_name"].as_str().unwrap_or("").to_string();
+        match st["codec_type"].as_str() {
+            Some("video") if c.video.is_empty() => {
+                c.video = name;
+                c.pix_fmt = st["pix_fmt"].as_str().unwrap_or("").to_string();
+            }
+            Some("audio") if c.audio.is_empty() => c.audio = name,
+            _ => {}
+        }
+    }
+    if c.video.is_empty() {
+        bail!("no video stream in {}", input.display());
+    }
+    Ok(c)
+}
+
+/// Cut `[start, end]` into an MP4 that phones and chat apps play (H.264 + AAC), so a clip can be
+/// sent straight to WeChat and opened on an iPhone. Streams already in those codecs are copied,
+/// which is instant; others (AV1 or HEVC video, Opus audio) are re-encoded, the video with
+/// `h264_encoder`.
+pub fn cut_shareable(input: &Path, start: f64, end: f64, output: &Path, h264_encoder: &str, bitrate_kbps: u32) -> Result<()> {
+    let src = stream_codecs(input)?;
+    if src.shareable_video() && src.shareable_audio() {
+        return cut_copy(input, start, end, output);
+    }
+    let (ss, t) = (format!("{:.3}", start.max(0.0)), format!("{:.3}", (end - start).max(0.1)));
+    let mut args: Vec<String> = ["-ss", &ss, "-i", p(input), "-t", &t, "-map", "0:v:0", "-map", "0:a?", "-map_metadata", "-1"].iter().map(|s| s.to_string()).collect();
+    if src.shareable_video() {
+        args.extend(["-c:v".into(), "copy".into()]);
+    } else {
+        let fps = probe(input).map(|p| p.fps.round() as u32).unwrap_or(60).clamp(10, 240);
+        args.extend(video_encoder_args(h264_encoder, "quality", bitrate_kbps, fps));
+        args.extend(["-pix_fmt".into(), "yuv420p".into()]);
+    }
+    if src.shareable_audio() {
+        args.extend(["-c:a".into(), "copy".into()]);
+    } else {
+        args.extend(audio_encoder_args());
+    }
+    args.extend(["-avoid_negative_ts", "make_zero", "-movflags", "+faststart", p(output)].map(String::from));
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    run(&refs)
 }
 
 /// The frame at `at` seconds as a 480px JPEG, and its mean brightness (video range: 16 is black).
@@ -643,7 +715,7 @@ fn render_parts_in(spec: &RenderSpec, parts_dir: &Path, cancel: &AtomicBool, pro
     Ok(())
 }
 
-/// Re-encode a whole video into this app's format (AV1/HEVC/H.264 + Opus), keeping its size and
+/// Re-encode a whole video into this app's format (AV1/HEVC/H.264 + AAC), keeping its size and
 /// frame rate. NVIDIA: decode and encode both stay on the GPU. Runs at below-normal priority and
 /// can be paused. Returns Ok(false) when `abort` turned true (e.g. a match started) and the file
 /// was dropped.
@@ -823,5 +895,30 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         assert!(dark_only < 20.0, "the frame at 3 s is black: {dark_only}");
         assert!(brightness > 20.0, "picked a dark frame: {brightness}");
+    }
+
+    /// A clip of an AV1 + Opus recording (this app's old format) comes out as H.264 + AAC, which
+    /// iPhone and WeChat play; an H.264 + AAC recording is copied as is.
+    #[test]
+    fn clips_are_shareable() {
+        let dir = scratch("share");
+        let av1 = dir.join("av1.mp4");
+        run(&["-f", "lavfi", "-i", "testsrc2=s=320x180:r=30", "-f", "lavfi", "-i", "sine=f=440:r=48000", "-t", "6", "-c:v", "libsvtav1", "-g", "60", "-pix_fmt", "yuv420p", "-c:a", "libopus", p(&av1)]).unwrap();
+        let src = stream_codecs(&av1).unwrap();
+        assert_eq!((src.video.as_str(), src.audio.as_str()), ("av1", "opus"));
+
+        let clip = dir.join("clip.mp4");
+        cut_shareable(&av1, 1.0, 4.0, &clip, "libx264", 2000).unwrap();
+        let got = stream_codecs(&clip).unwrap();
+        assert!(got.shareable_video() && got.audio == "aac", "{got:?}");
+        let d = probe(&clip).unwrap().duration;
+        assert!((d - 3.0).abs() < 0.2, "re-encoded cut is exact: {d}");
+
+        let h264 = source(&dir, "h264.mp4", 6, true);
+        let copy = dir.join("copy.mp4");
+        cut_shareable(&h264, 1.0, 4.0, &copy, "libx264", 2000).unwrap();
+        let got = stream_codecs(&copy).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(got.shareable_video() && got.audio == "aac", "{got:?}");
     }
 }
