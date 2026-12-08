@@ -219,8 +219,11 @@
       dropIndex = idx;
     }
   }
-  function blockUp() {
+  // A drag that ended on a block must not also count as a click that moves the playhead.
+  let dragged = false;
+  function blockUp(e: PointerEvent) {
     if (!drag || !project) return;
+    dragged = Math.abs(e.clientX - drag.x0) > 6;
     const changed = drag.kind !== 'move' || dropIndex !== null;
     if (drag.kind === 'move' && dropIndex !== null) {
       const from = project.clips.findIndex((c) => c.id === drag!.id);
@@ -236,7 +239,7 @@
     dropIndex = null;
   }
   function trackClick(e: MouseEvent) {
-    const track = e.currentTarget as HTMLElement;
+    const track = (e.currentTarget as HTMLElement).closest('.track') as HTMLElement;
     const x = e.clientX - track.getBoundingClientRect().left + track.scrollLeft - 12;
     seekProject(x / pxPerSec);
   }
@@ -517,7 +520,11 @@
               onpointerdown={(e) => blockDown(e, c, 'move')}
               onpointermove={blockMove}
               onpointerup={blockUp}
-              onclick={(e) => e.stopPropagation()}
+              onclick={(e) => {
+                e.stopPropagation();
+                if (dragged) dragged = false;
+                else trackClick(e);
+              }}
             >
               <span class="b-label">{r ? displayTitle(r.title) : t.editor.missingSource} <span class="num">{clock(clipLen(c))}</span></span>
               <span class="edge l" role="presentation" onpointerdown={(e) => blockDown(e, c, 'l')} onpointermove={blockMove} onpointerup={blockUp}></span>

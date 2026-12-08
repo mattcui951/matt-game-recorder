@@ -55,7 +55,7 @@ export const ru: Messages = {
   },
   update: {
     title: 'Обновления',
-    lead: 'Новые версии Matt Game Recorder из его релизов на GitHub.',
+    lead: 'Новые версии Matt Game Recorder.',
     available: (v) => `Доступна версия Matt Game Recorder ${v}`,
     current: (v) => `У вас версия ${v}. Обновление займёт около минуты.`,
     afterGame: 'Обновить можно после игры.',

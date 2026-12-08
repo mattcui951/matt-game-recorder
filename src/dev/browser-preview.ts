@@ -5,12 +5,17 @@
 import { emit } from '@tauri-apps/api/event';
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
 import { version } from '../../package.json';
+import type { Project } from '../lib/types';
 
 const params = new URLSearchParams(location.search);
 const media = params.get('media') ?? '';
 const platform = params.get('platform') === 'macos' ? 'macos' : 'windows';
 const dev = (what: string) => fetch(`${media}dev/${what}`).then((r) => r.json());
 const idleUpdate = { phase: 'idle', version: null, progress: null, error: null, checkedAt: null };
+
+// Projects live in memory here, so the editor can be tried without the backend.
+const projects: Project[] = [];
+const uid = () => Math.random().toString(16).slice(2, 10);
 
 mockWindows('main');
 mockIPC(
@@ -32,9 +37,25 @@ mockIPC(
       case 'get_status':
         return dev('status');
       case 'list_projects':
-        return dev('projects');
+        return [...(await dev('projects')), ...projects];
       case 'get_project':
-        return (await dev('projects')).find((p: { id: string }) => p.id === a.id);
+        return [...(await dev('projects')), ...projects].find((p: { id: string }) => p.id === a.id);
+      case 'create_project': {
+        const clips = ((a.clips ?? []) as { recordingId: string; start: number; end: number }[]).map((c) => ({ id: uid(), crop: 'fit' as const, volume: 100, ...c }));
+        const now = new Date().toISOString();
+        const p: Project = { id: uid(), name: 'Project ' + (projects.length + 1), createdAt: now, updatedAt: now, aspect: '16:9', volume: 100, protect: false, watermark: false, media: [...new Set(clips.map((c) => c.recordingId))], clips };
+        projects.push(p);
+        return p;
+      }
+      case 'save_project': {
+        const p = a.project as Project;
+        const i = projects.findIndex((x) => x.id === p.id);
+        if (i >= 0) projects[i] = p;
+        return p;
+      }
+      case 'delete_project':
+        projects.splice(0, projects.length, ...projects.filter((x) => x.id !== a.id));
+        return null;
       case 'disk_info': {
         // Sample drive figures; the library size is the real one, so the Storage page and the
         // disk popover agree with the library summary.

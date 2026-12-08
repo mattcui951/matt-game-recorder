@@ -516,7 +516,8 @@
   .shade {
     position: absolute;
     top: 0;
-    bottom: 0;
+    /* Stops above the ruler so its labels stay readable at the range edges. */
+    bottom: 26px;
     background: var(--shade);
     pointer-events: none;
     z-index: 1;
@@ -544,7 +545,7 @@
   .handle {
     position: absolute;
     top: 0;
-    bottom: 0;
+    bottom: 26px;
     width: 12px;
     margin-left: -6px;
     cursor: ew-resize;

@@ -47,7 +47,7 @@ export const ko: Messages = {
   },
   update: {
     title: '업데이트',
-    lead: 'GitHub 릴리스에서 받는 Matt Game Recorder의 새 버전입니다.',
+    lead: 'Matt Game Recorder의 새 버전입니다.',
     available: (v) => `Matt Game Recorder ${v} 버전을 사용할 수 있습니다`,
     current: (v) => `현재 ${v} 버전입니다. 업데이트는 1분 정도 걸립니다.`,
     afterGame: '게임이 끝난 뒤에 업데이트할 수 있습니다.',

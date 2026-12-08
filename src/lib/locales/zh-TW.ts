@@ -48,7 +48,7 @@ export const zhTW: Messages = {
   },
   update: {
     title: '更新',
-    lead: 'Matt Game Recorder 的新版本，來自它的 GitHub 發行頁面。',
+    lead: 'Matt Game Recorder 的新版本。',
     available: (v) => `Matt Game Recorder ${v} 已推出`,
     current: (v) => `目前版本 ${v}。更新大約需要一分鐘。`,
     afterGame: '遊戲結束後再更新。',

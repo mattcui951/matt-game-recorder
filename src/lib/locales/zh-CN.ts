@@ -48,7 +48,7 @@ export const zhCN: Messages = {
   },
   update: {
     title: '更新',
-    lead: 'Matt Game Recorder 的新版本，来自它的 GitHub 发布页。',
+    lead: 'Matt Game Recorder 的新版本。',
     available: (v) => `Matt Game Recorder ${v} 已发布`,
     current: (v) => `当前版本 ${v}。更新大约需要一分钟。`,
     afterGame: '游戏结束后再更新。',

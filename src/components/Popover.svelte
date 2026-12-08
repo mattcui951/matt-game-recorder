@@ -13,6 +13,18 @@
   const toggle = () => (open = !open);
   const close = () => (open = false);
 
+  // Never taller than the room left in the window: past that the panel scrolls, so its last
+  // controls stay reachable in the smallest window.
+  let room = $state(9999);
+  function measure() {
+    if (!root) return;
+    const r = root.getBoundingClientRect();
+    room = Math.max(160, Math.floor(placement === 'above' ? r.top - 16 : window.innerHeight - r.bottom - 16));
+  }
+  $effect(() => {
+    if (open) measure();
+  });
+
   function onWindowDown(e: PointerEvent) {
     if (open && root && !root.contains(e.target as Node)) open = false;
   }
@@ -24,12 +36,12 @@
   }
 </script>
 
-<svelte:window onpointerdown={onWindowDown} onkeydown={onKey} />
+<svelte:window onpointerdown={onWindowDown} onkeydown={onKey} onresize={measure} />
 
 <div class="pop-root" bind:this={root}>
   {@render anchor(toggle)}
   {#if open}
-    <div class="pop {align} {placement}" style="width:{width}px" role="dialog">
+    <div class="pop {align} {placement}" style="width:{width}px;max-height:{room}px" role="dialog">
       {@render children(close)}
     </div>
   {/if}
@@ -48,6 +60,7 @@
     border-radius: var(--r-lg);
     box-shadow: var(--shadow-pop);
     padding: 12px;
+    overflow-y: auto;
     animation: pop-in 160ms var(--ease-out);
   }
   .below {

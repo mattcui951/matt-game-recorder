@@ -34,7 +34,7 @@ export const en = {
   },
   update: {
     title: 'Updates',
-    lead: 'New versions of Matt Game Recorder, from its GitHub releases.',
+    lead: 'New versions of Matt Game Recorder.',
     available: (v: string) => `Matt Game Recorder ${v} is available`,
     current: (v: string) => `You have ${v}. Updating takes about a minute.`,
     afterGame: 'You can update after your game.',

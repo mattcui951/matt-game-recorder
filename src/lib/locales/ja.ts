@@ -47,7 +47,7 @@ export const ja: Messages = {
   },
   update: {
     title: 'アップデート',
-    lead: 'Matt Game Recorder の新しいバージョン（GitHub のリリースから）。',
+    lead: 'Matt Game Recorder の新しいバージョン。',
     available: (v) => `Matt Game Recorder ${v} が利用できます`,
     current: (v) => `現在のバージョンは ${v} です。アップデートには1分ほどかかります。`,
     afterGame: 'ゲームが終わってからアップデートできます。',

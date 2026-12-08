@@ -12,7 +12,7 @@
     paused = $bindable(true),
     seekTo = null,
     image = false,
-  }: { src: string; poster?: string; time?: number; duration?: number; paused?: boolean; seekTo?: { t: number; n: number } | null; image?: boolean } = $props();
+  }: { src: string; poster?: string; time?: number; duration?: number; paused?: boolean; seekTo?: { t: number; n: number; play?: boolean } | null; image?: boolean } = $props();
 
   let video = $state<HTMLVideoElement>();
   let box = $state<HTMLDivElement>();
@@ -43,6 +43,7 @@
     if (seekTo && video) {
       video.currentTime = Math.max(0, Math.min(seekTo.t, (video.duration || seekTo.t) - 0.05));
       time = video.currentTime;
+      if (seekTo.play && video.paused) video.play().catch(() => {});
     }
   });
 

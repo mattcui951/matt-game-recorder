@@ -26,9 +26,9 @@
   let time = $state(0);
   let duration = $state(0);
   let paused = $state(true);
-  let seekReq = $state<{ t: number; n: number } | null>(null);
+  let seekReq = $state<{ t: number; n: number; play?: boolean } | null>(null);
   let seekN = 0;
-  const seek = (t: number) => (seekReq = { t, n: ++seekN });
+  const seek = (t: number, play = false) => (seekReq = { t, n: ++seekN, play });
   $effect(() => {
     if (at !== undefined && rec) seek(at);
   });
@@ -317,7 +317,7 @@
           {#each shown as e (e)}
             {@const m = meta(e.kind)}
             <li>
-              <button class="moment" class:live={current === e} style="--c:{m.color}" onclick={() => seek(Math.max(0, e.t - e.before))}>
+              <button class="moment" class:live={current === e} style="--c:{m.color}" onclick={() => seek(Math.max(0, e.t - e.before), true)}>
                 <span class="m-icon"><Icon name={m.icon} size={15} /></span>
                 <span class="m-label">{eventLabel(e)}</span>
                 <span class="m-t num">{clock(e.t)}</span>

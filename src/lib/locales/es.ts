@@ -49,7 +49,7 @@ export const es: Messages = {
   },
   update: {
     title: 'Actualizaciones',
-    lead: 'Nuevas versiones de Matt Game Recorder, desde sus versiones en GitHub.',
+    lead: 'Nuevas versiones de Matt Game Recorder.',
     available: (v) => `Matt Game Recorder ${v} está disponible`,
     current: (v) => `Tienes la ${v}. Actualizar tarda alrededor de un minuto.`,
     afterGame: 'Puedes actualizar después de la partida.',

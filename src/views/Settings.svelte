@@ -553,6 +553,11 @@
     width: 320px;
     flex: none;
   }
+  /* Hotkey fields line up with the selects (.ctl) in the same section. */
+  .row :global(.hk) {
+    width: 320px;
+    flex: none;
+  }
   .ctl.wide {
     width: 420px;
   }

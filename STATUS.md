@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-12-05
+Updated: 2026-12-08
 Version: 1.2.0, released 2026-12-05 (1.1.0 on 2026-11-21 was the first macOS release)
 
 ## In progress
@@ -30,9 +30,6 @@ Version: 1.2.0, released 2026-12-05 (1.1.0 on 2026-11-21 was the first macOS rel
 
 - One 543 KB JS chunk (all eight locales); Vite warns over 500 KB. Harmless for a local app;
   lazy-loading locales would clear it.
-- Quick trim at 20x: the range handles cover the tick labels at the range edges (8:30, 9:00).
-- Test-pass ideas not done: a clicked moment seeks but stays paused; the Update page says
-  "from GitHub releases" twice; Settings hotkey fields are narrower than the selects below them.
 - No open requests. Ideas raised along the way: Highlights mode saves disk but not CPU or GPU,
   because the game is still encoded into a memory buffer to have the seconds before each event.
 
@@ -53,6 +50,8 @@ Version: 1.2.0, released 2026-12-05 (1.1.0 on 2026-11-21 was the first macOS rel
   under HKCU CapabilityAccessManager: `LastUsedTimeStop` 0 means a capture is running now.
 
 ## Recently done
+
+- QA pass (browser preview on a read-only copy of the real library, 1100-1920 px, dark and light, en/zh/ja/ko/fr/es/ru/zh-TW; svelte-check, 25 cargo tests and clippy clean). Fixed: a clicked moment now seeks and plays; the Update page no longer says "GitHub releases" twice (lead dropped in all 8 locales); Settings hotkey fields are as wide as the selects (320px); popovers (Supercut, Import, Filter...) scroll when taller than the window, they ran off the bottom at the 1100x680 minimum so Create supercut was unreachable; Editor: clicking a clip now moves the playhead (it only selected, so Slice had no way to pick a spot); Quick trim shade and handles stop above the ruler so tick labels at the range edges stay readable (not seen at 20x on a real range edge). The browser preview now keeps editor projects in memory. Not seen in the real WebView2 window; the preview has no sprite thumbnails or writes, so hover frames, Quick trim/supercut output and delete flows were not exercised.
 
 - (1.2.0) Clips play on iPhone and send as videos in WeChat: Quick trim makes
   H.264 + AAC (`ffmpeg::cut_shareable`), stream-copied when the recording already is, otherwise
