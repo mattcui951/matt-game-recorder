@@ -38,6 +38,41 @@ fn with_debug_port<'a>(b: WebviewWindowBuilder<'a, tauri::Wry, AppHandle>) -> We
     b
 }
 
+#[cfg(windows)]
+fn set_alt_tab_icon(window: &tauri::WebviewWindow) -> anyhow::Result<()> {
+    use tauri::utils::platform::WINDOWS_APP_ICON_RESOURCE_ID;
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        LoadImageW, SendMessageW, ICON_BIG, IMAGE_ICON, LR_DEFAULTSIZE, LR_SHARED, WM_SETICON,
+    };
+
+    let hwnd = window.hwnd()?;
+    let resource = PCWSTR(WINDOWS_APP_ICON_RESOURCE_ID as usize as *const u16);
+    // Tao sets ICON_SMALL through Tauri's default window icon. Alt+Tab uses ICON_BIG.
+    unsafe {
+        let module = GetModuleHandleW(PCWSTR::null())?;
+        // Load the shared, standard-size icon from the executable. Windows owns its lifetime
+        // across window recreation, so the window can keep using it until it is destroyed.
+        let icon = LoadImageW(
+            Some(module.into()),
+            resource,
+            IMAGE_ICON,
+            0,
+            0,
+            LR_DEFAULTSIZE | LR_SHARED,
+        )?;
+        SendMessageW(
+            hwnd,
+            WM_SETICON,
+            Some(WPARAM(ICON_BIG as usize)),
+            Some(LPARAM(icon.0 as isize)),
+        );
+    }
+    Ok(())
+}
+
 pub fn get() -> Option<&'static Arc<Core>> {
     CORE.get()
 }
@@ -170,11 +205,33 @@ impl Core {
             .title_bar_style(tauri::TitleBarStyle::Overlay)
             .hidden_title(true)
             .traffic_light_position(tauri::LogicalPosition::new(14.0, 20.0));
-        let built = with_debug_port(built).build();
-        match built {
-            Ok(w) => self.apply_capture_affinity(&w),
-            Err(e) => log::error!("cannot open main window: {e}"),
+        if let Err(e) = self.create_window(built) {
+            log::error!("cannot open main window: {e}");
         }
+    }
+
+    fn create_window(
+        &self,
+        builder: WebviewWindowBuilder<'_, tauri::Wry, AppHandle>,
+    ) -> tauri::Result<()> {
+        // Set the native icon before a newly created window appears in the shell.
+        #[cfg(windows)]
+        let builder = builder.visible(false);
+        let window = with_debug_port(builder).build()?;
+        self.apply_capture_affinity(&window);
+        #[cfg(windows)]
+        {
+            let window_to_show = window.clone();
+            window.run_on_main_thread(move || {
+                if let Err(e) = set_alt_tab_icon(&window_to_show) {
+                    log::warn!("cannot set Alt+Tab icon for {}: {e}", window_to_show.label());
+                }
+                if let Err(e) = window_to_show.show() {
+                    log::error!("cannot show window {}: {e}", window_to_show.label());
+                }
+            })?;
+        }
+        Ok(())
     }
 
     /// The theme's background, painted before the page loads so windows never flash another color.
@@ -239,9 +296,8 @@ impl Core {
             .decorations(false)
             .resizable(true)
             .background_color(self.window_color());
-        let built = with_debug_port(built).build();
-        if let Ok(win) = built {
-            self.apply_capture_affinity(&win);
+        if let Err(e) = self.create_window(built) {
+            log::error!("cannot open dashboard window: {e}");
         }
     }
 
