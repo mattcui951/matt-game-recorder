@@ -262,9 +262,9 @@ pub fn stream_codecs(input: &Path) -> Result<StreamCodecs> {
 }
 
 /// Cut `[start, end]` into an MP4 that phones and chat apps play (H.264 + AAC), so a clip can be
-/// sent straight to WeChat and opened on an iPhone. Streams already in those codecs are copied,
-/// which is instant; others (AV1 or HEVC video, Opus audio) are re-encoded, the video with
-/// `h264_encoder`.
+/// sent straight to WeChat and opened on an iPhone. Compatible recordings are stream-copied.
+/// When video needs `h264_encoder`, encode the audio too so both streams trim at the same time
+/// between keyframes.
 pub fn cut_shareable(input: &Path, start: f64, end: f64, output: &Path, h264_encoder: &str, bitrate_kbps: u32) -> Result<()> {
     let src = stream_codecs(input)?;
     if src.shareable_video() && src.shareable_audio() {
@@ -279,11 +279,7 @@ pub fn cut_shareable(input: &Path, start: f64, end: f64, output: &Path, h264_enc
         args.extend(video_encoder_args(h264_encoder, "quality", bitrate_kbps, fps));
         args.extend(["-pix_fmt".into(), "yuv420p".into()]);
     }
-    if src.shareable_audio() {
-        args.extend(["-c:a".into(), "copy".into()]);
-    } else {
-        args.extend(audio_encoder_args());
-    }
+    args.extend(audio_encoder_args());
     args.extend(["-avoid_negative_ts", "make_zero", "-movflags", "+faststart", p(output)].map(String::from));
     let refs: Vec<&str> = args.iter().map(String::as_str).collect();
     run(&refs)
