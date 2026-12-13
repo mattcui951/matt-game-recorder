@@ -1,7 +1,7 @@
 # Status
 
 Updated: 2026-12-12
-Version: 1.2.1 (1.1.0 on 2026-11-21 was the first macOS release)
+Version: 1.2.2 (1.1.0 on 2026-11-21 was the first macOS release)
 
 ## In progress
 
@@ -55,7 +55,9 @@ Version: 1.2.1 (1.1.0 on 2026-11-21 was the first macOS release)
 
 ## Recently done
 
-- (1.2.1) Main and live dashboard now set the large window icon from the
+- (1.2.2) The 1.2.1 Windows build stopped before publication because the runner lacked
+  `unzip`. Both Windows workflows now extract the verified FFmpeg archive with PowerShell `Expand-Archive`.
+- (1.2.2) Main and live dashboard now set the large window icon from the
   executable before first show. Setup and uninstall use the same ICO. The 1.2.0 main window
   returned only the small icon on Windows 11. A side-by-side NSIS upgrade and a fresh install
   passed native icon checks on build 26300, including reopening the main window. Settings and
