@@ -586,7 +586,7 @@ export const fr: Messages = {
       lead: 'Enregistrez n\'importe quel écran à la main, pour les jeux sans événements ou autre chose.',
       cursor: 'Capturer le curseur de la souris',
       border: 'Signaler l\'écran capturé',
-      borderHint: 'Windows dessine une bordure autour de l\'écran enregistré.',
+      borderHint: 'Windows peut afficher un cadre jaune sur les anciennes versions, sans autorisation de le masquer ou si une autre application l’exige.',
       display: 'Écran capturé',
       displayName: (n, w, h, main) => `Écran ${n} : ${w}x${h}${main ? ' (principal)' : ''}`,
       cantFind: 'Votre jeu n\'apparaît pas ?',

@@ -584,7 +584,7 @@ export const zhTW: Messages = {
       lead: '手動錄製任意螢幕，適用於不支援事件的遊戲或其他內容。',
       cursor: '錄製滑鼠指標',
       border: '標示正在錄製的顯示器',
-      borderHint: 'Windows 會在正在錄製的螢幕周圍畫一個邊框。',
+      borderHint: '如果 Windows 版本較舊、沒有隱藏邊框的權限，或其他應用程式要求顯示邊框，錄製區域周圍可能會出現黃框。',
       display: '錄製的顯示器',
       displayName: (n, w, h, main) => `顯示器 ${n}：${w}x${h}${main ? '（主顯示器）' : ''}`,
       cantFind: '找不到你的遊戲？',

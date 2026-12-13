@@ -12,6 +12,8 @@ pub mod fifo;
 pub mod fmp4;
 #[cfg(target_os = "macos")]
 pub mod sck;
+#[cfg(windows)]
+mod windows;
 
 use crate::ffmpeg;
 use crate::paths;
@@ -115,8 +117,17 @@ pub struct Finished {
 /// wall clock with tools/mock_lol.py.
 const CAPTURE_LAG: f64 = 2.5;
 
+#[cfg(windows)]
+pub(crate) fn prepare_windows_capture() {
+    windows::prepare();
+}
+
 impl Recorder {
     pub fn start(opts: CaptureOptions) -> Result<Recorder> {
+        Self::start_for_mode("direct", opts)
+    }
+
+    pub(crate) fn start_for_mode(_mode: &str, opts: CaptureOptions) -> Result<Recorder> {
         let id = uuid::Uuid::new_v4().simple().to_string();
         let audio = AudioPipeline::start(opts.audio.clone(), &id[..12])?;
         let encoder = ffmpeg::best_encoder(&opts.encoder);
@@ -125,7 +136,7 @@ impl Recorder {
         cmd.args(["-hide_banner", "-loglevel", "warning", "-nostats"]);
         cmd.args(["-f", "f32le", "-ar", "48000", "-ac", "2", "-thread_queue_size", "4096", "-i", audio.pipe_name()]);
         #[cfg(windows)]
-        let graph = video_inputs(&opts, &encoder, &mut cmd);
+        let graph = video_inputs(&opts, _mode, &encoder, &mut cmd);
         #[cfg(target_os = "macos")]
         let (graph, video) = video_inputs(&opts, &mut cmd, &audio, &id[..12])?;
         cmd.args(["-filter_complex", &graph, "-map", "[v]", "-map", "0:a"]);
@@ -146,6 +157,9 @@ impl Recorder {
             let tail = stderr_tail.clone();
             std::thread::Builder::new().name("ffmpeg-stderr".into()).spawn(move || {
                 for line in BufReader::new(stderr).lines().map_while(|l| l.ok()) {
+                    #[cfg(windows)]
+                    windows::log_stderr(&line);
+                    #[cfg(not(windows))]
                     log::debug!("ffmpeg: {line}");
                     let mut t = tail.lock();
                     if t.len() >= 30 {
@@ -426,16 +440,12 @@ fn webcam_overlay(opts: &CaptureOptions, cam_input: u32) -> String {
 /// filter source), so the video needs no input; the webcam is input 1 (DirectShow). Returns the
 /// filter graph, ending in `[v]`.
 #[cfg(windows)]
-fn video_inputs(opts: &CaptureOptions, encoder: &str, cmd: &mut std::process::Command) -> String {
-    let mut src = match opts.target {
-        Target::Window(h) => format!("gfxcapture=hwnd={h}"),
-        Target::Monitor(h) => format!("gfxcapture=hmonitor={h}"),
-    };
+fn video_inputs(opts: &CaptureOptions, mode: &str, encoder: &str, cmd: &mut std::process::Command) -> String {
+    let mut src = windows::capture_source(&opts.target, mode, opts.border);
     src.push_str(&format!(
-        ":max_framerate={fps}:capture_cursor={c}:display_border={b}",
+        ":max_framerate={fps}:capture_cursor={c}",
         fps = opts.fps,
         c = opts.cursor as u8,
-        b = opts.border as u8
     ));
     if let Some((w, h)) = opts.size {
         src.push_str(&format!(":width={}:height={}:resize_mode={}:scale_mode=bicubic", w / 2 * 2, h / 2 * 2, if opts.stretch { "scale" } else { "scale_aspect" }));
@@ -531,19 +541,20 @@ pub fn screenshot(target: &Target, output: &Path) -> Result<()> {
 
 #[cfg(windows)]
 fn grab_still(target: &Target, output: &Path) -> Result<()> {
-    let src = match target {
-        Target::Window(h) => format!("gfxcapture=hwnd={h}:capture_cursor=0"),
-        Target::Monitor(h) => format!("gfxcapture=hmonitor={h}:capture_cursor=0"),
-    };
+    let src = windows::capture_source(target, "screenshot", false);
     let out = hidden_command(paths::ffmpeg())
-        .args(["-hide_banner", "-loglevel", "error", "-y", "-filter_complex"])
-        .arg(format!("{src},hwdownload,format=bgra[v]"))
+        .args(["-hide_banner", "-loglevel", "warning", "-y", "-filter_complex"])
+        .arg(format!("{src}:capture_cursor=0,hwdownload,format=bgra[v]"))
         .args(["-map", "[v]", "-frames:v", "1"])
         .arg(output)
         .stdin(Stdio::null())
         .output()?;
+    let stderr = String::from_utf8_lossy(&out.stderr);
     if !out.status.success() {
-        bail!("{}", String::from_utf8_lossy(&out.stderr).trim());
+        bail!("{}", stderr.trim());
+    }
+    for line in stderr.lines() {
+        windows::log_stderr(line);
     }
     Ok(())
 }

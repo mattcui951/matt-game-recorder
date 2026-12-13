@@ -583,7 +583,7 @@ export const ko: Messages = {
       lead: '이벤트를 지원하지 않는 게임이나 그 밖의 무엇이든 화면을 직접 녹화합니다.',
       cursor: '마우스 커서 캡처',
       border: '캡처 중인 디스플레이 표시',
-      borderHint: 'Windows가 녹화 중인 화면 둘레에 테두리를 그립니다.',
+      borderHint: 'Windows 버전이 오래되었거나 테두리를 숨길 권한이 없거나 다른 앱에서 표시를 요구하면 노란색 테두리가 나타날 수 있습니다.',
       display: '캡처할 디스플레이',
       displayName: (n, w, h, main) => `디스플레이 ${n}: ${w}x${h}${main ? '(주 디스플레이)' : ''}`,
       cantFind: '게임이 보이지 않나요?',

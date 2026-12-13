@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-12-08
+Updated: 2026-12-12
 Version: 1.2.0, released 2026-12-05 (1.1.0 on 2026-11-21 was the first macOS release)
 
 ## In progress
@@ -15,6 +15,12 @@ Version: 1.2.0, released 2026-12-05 (1.1.0 on 2026-11-21 was the first macOS rel
   themselves.
 
 ## Unverified
+
+- Windows 10 clean install and upgrade, including main and live dashboard icons in the real
+  Alt+Tab switcher. The affected gameplay PC still needs a solo recording, a phone photo
+  during capture and a saved MP4 comparison. Its exact OS build and recorder version are unknown.
+- A synthetic game closed without the Live Client API had a 3.05 s silent audio tail. With
+  the simulated GameEnd event, tracks ended within 45 ms. Preserve both tracks on stalls.
 
 - macOS: a live League match in fullscreen and windowed modes, the real client's lockfile,
   game-only audio, dedicated mic and webcam tests, APM events and the ultimate hotkey, Dock reopen,
@@ -43,13 +49,22 @@ Version: 1.2.0, released 2026-12-05 (1.1.0 on 2026-11-21 was the first macOS rel
   stands in the fountain, so most likely the player was tabbed out of fullscreen League. A
   minimized mock game does not reproduce it (Windows keeps the last frame).
 - A silent `/S` reinstall drops the Public Desktop shortcut; it has to be recreated.
-- A yellow border around the game while recording is not the recorder: its FFmpeg capture asks for
-  no border and Windows allows it (desktop apps may turn off the border). It comes from another app
-  capturing the screen without that permission, on 2026-11-15 the Codex app's computer use
-  (packaged, border permission "Prompt"). Check `ConsentStore\graphicsCaptureWithoutBorder`
-  under HKCU CapabilityAccessManager: `LastUsedTimeStop` 0 means a capture is running now.
+- Windows may display a yellow capture indicator on builds before 20348, when consent is
+  missing, or when a second capture requires it. See the [solo recording check](README.md#yellow-recording-border-on-windows).
+  The FFmpeg option alone cannot identify which application required the indicator.
 
 ## Recently done
+
+- Windows, unreleased. Main and live dashboard now set the large window icon from the
+  executable before first show. Setup and uninstall use the same ICO. The 1.2.0 main window
+  returned only the small icon on Windows 11. A side-by-side NSIS upgrade and a fresh install
+  passed native icon checks on build 26300, including reopening the main window. Settings and
+  the editor share that window.
+- Windows capture logs the OS build, selected FFmpeg path and version, target, capture mode,
+  border option support and request. Older Windows builds keep the indicator. Both Windows
+  settings pages explain when it may appear. The synthetic window test passed recording,
+  replay clips, Quick trim and vertical export. Fixed leading audio on trims between keyframes
+  when transcoding video. Codecs already compatible with sharing still use the fast copy path.
 
 - QA pass (browser preview on a read-only copy of the real library, 1100-1920 px, dark and light, en/zh/ja/ko/fr/es/ru/zh-TW; svelte-check, 25 cargo tests and clippy clean). Fixed: a clicked moment now seeks and plays; the Update page no longer says "GitHub releases" twice (lead dropped in all 8 locales); Settings hotkey fields are as wide as the selects (320px); popovers (Supercut, Import, Filter...) scroll when taller than the window, they ran off the bottom at the 1100x680 minimum so Create supercut was unreachable; Editor: clicking a clip now moves the playhead (it only selected, so Slice had no way to pick a spot); Quick trim shade and handles stop above the ruler so tick labels at the range edges stay readable (not seen at 20x on a real range edge). The browser preview now keeps editor projects in memory. Not seen in the real WebView2 window; the preview has no sprite thumbnails or writes, so hover frames, Quick trim/supercut output and delete flows were not exercised.
 

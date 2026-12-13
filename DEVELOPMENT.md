@@ -105,6 +105,41 @@ privacy grants. For repeated local testing, set `APPLE_SIGNING_IDENTITY` to an i
 Apple Development or Developer ID Application identity when bundling. Public downloads need
 Developer ID Application signing and notarization.
 
+### Windows capture and icon checks
+
+With the packaged FFmpeg tools and `ffplay.exe` in `src-tauri/binaries`, run the following
+from the project root on a PC with AV1 or HEVC hardware encoding and an H.264 encoder.
+Use a new output directory for every run.
+
+~~~powershell
+cargo run --manifest-path src-tauri/Cargo.toml --example capture_test -- "$env:TEMP\mgr-smoke-01" 10 --fixture
+~~~
+
+The fixture records only its test window, with silent audio. It checks the final MP4, replay
+buffer, Quick trim between keyframes and vertical export. The blue perimeter should stay blue
+in the full recording. The test cannot see the Windows indicator outside the recorded image.
+
+Check the installed app after both a clean install and an upgrade on Windows 10, then on
+Windows 11. Open the main window and run the icon probe from the project root.
+
+~~~powershell
+$app = Get-Process matt-game-recorder
+py -I tools/check_windows_icons.py --pid $app.Id --exe $app.Path --require-window "Matt Game Recorder"
+~~~
+
+With a second display and the live dashboard enabled during a match, add
+`--require-window "Matt Game Recorder - Live"`. Also pass `--exe` with the setup file path
+to check the installer. Exit code 0 means the requested windows supplied both icon sizes
+and the requested files had extractable icons. Compare the actual logo in Explorer, the
+taskbar and Alt+Tab. Settings and the editor share the main window. Tray and background
+helpers should stay out of Alt+Tab. Close and reopen the main window to check recreation.
+
+Follow the [Windows border check](README.md#yellow-recording-border-on-windows) with only
+the recorder active, then repeat with a second capture. Compare the phone photo and saved
+MP4 before changing capture geometry. The log reports the FFmpeg option and the requested
+border separately. It cannot establish consent or what Windows displayed. The NSIS build
+runs capture in a separate FFmpeg process. The recorder does not change privacy settings.
+
 ## Preview the UI in a browser
 
 With `npm run tauri dev` running, open

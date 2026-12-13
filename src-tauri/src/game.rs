@@ -70,6 +70,8 @@ struct ScreenSession {
 }
 
 pub fn spawn(core: Arc<Core>) {
+    #[cfg(windows)]
+    capture::prepare_windows_capture();
     let (tx, rx) = channel::<Cmd>();
     *core.cmd.lock() = Some(tx);
     std::thread::Builder::new()
@@ -383,7 +385,7 @@ fn start_match(core: &Arc<Core>, settings: &Settings, pid: u32, game_pid: Option
         .chain([gs.hotkeys.place_before, gs.hotkeys.bookmark_toggle_before])
         .fold(0.0, f64::max)
         + 15.0;
-    let rec = Recorder::start(CaptureOptions {
+    let rec = Recorder::start_for_mode(&mode, CaptureOptions {
         target,
         fps: settings.video.fps,
         size: Some(size),
@@ -760,7 +762,7 @@ fn toggle_screen(core: &Arc<Core>, screen: &mut Option<ScreenSession>) {
     let n = core.library.next_match_number(SCREEN_GAME);
     let title = format!("Screen recording {n:02}");
     let result = core.library.create_session(SCREEN_GAME, &title, "screen").and_then(|session| {
-        let rec = Recorder::start(CaptureOptions {
+        let rec = Recorder::start_for_mode("screen", CaptureOptions {
             target: Target::Monitor(mon.handle),
             fps: settings.video.fps,
             size: Some(size),

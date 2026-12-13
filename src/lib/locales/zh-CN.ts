@@ -584,7 +584,7 @@ export const zhCN: Messages = {
       lead: '手动录制任意屏幕，适用于不支持事件的游戏或其他内容。',
       cursor: '录制鼠标指针',
       border: '标示正在录制的显示器',
-      borderHint: 'Windows 会在正在录制的屏幕周围画一个边框。',
+      borderHint: 'Windows 版本较旧、没有隐藏边框的权限，或其他应用要求显示边框时，录制区域周围可能会出现黄框。',
       display: '录制的显示器',
       displayName: (n, w, h, main) => `显示器 ${n}：${w}x${h}${main ? '（主显示器）' : ''}`,
       cantFind: '找不到你的游戏？',

@@ -19,6 +19,7 @@ play you want to see in two clicks. No account, no cloud, no ads.
   - [Light on your PC](#light-on-your-pc)
   - [Make it yours](#make-it-yours)
 - [Install](#install)
+- [Yellow recording border on Windows](#yellow-recording-border-on-windows)
 - [Updates](#updates)
 - [Importing](#importing)
 - [Contributing](#contributing)
@@ -101,6 +102,27 @@ start it asks for Screen & System Audio Recording (needed to record); APM and th
 also need Input Monitoring, the microphone needs Microphone access. Settings > Capture shows
 which permissions are missing and opens the right System Settings page. Recordings go to
 `~/Movies/Matt Game Recorder`.
+
+## Yellow recording border on Windows
+
+Windows may draw a yellow outline while a window or display is being recorded. Full match,
+Highlights and Manual only capture the game window. Full session captures the monitor.
+The separate Screen recorder has its own border switch in Settings, on by default.
+
+Game capture asks Windows to hide the outline where supported. **Windows builds below 20348**
+lack this control. On newer builds, Windows can still show the outline if permission is missing
+or another app requires it for the same window or display. The recorder respects that decision.
+See [Microsoft’s capture indicator rules](https://learn.microsoft.com/en-us/uwp/api/windows.graphics.capture.graphicscapturesession.isborderrequired).
+
+To check a yellow outline, stop other screen shares and record a short game clip. Note whether
+the outline surrounds the game or the whole monitor, when it appears and when it disappears.
+Play the saved MP4 after stopping capture. If the outline is in the file, keep a short sample
+for comparison with a phone photo. If the outline disappeared during the solo test, restart
+other capture apps one at a time.
+
+For a bug report, include the Windows build from `winver`, recorder version, game display mode
+(windowed, borderless or fullscreen) and the relevant `Windows capture` line from
+`%APPDATA%\Matt Game Recorder\app.log`. Review any paths and video content before sharing.
 
 ## Updates
 

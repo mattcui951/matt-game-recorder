@@ -406,6 +406,7 @@
             <button class="mcard" class:on={g.captureMode === m.id} onclick={() => set((x) => (x.games.lol.captureMode = m.id))}><span class="radio"></span><strong>{m.label}</strong><small>{m.hint}</small></button>
           {/each}
         </div>
+        {#if !mac}<p class="note">{t.settings.screen.borderHint}</p>{/if}
       </section>
 
       <section class="sec">

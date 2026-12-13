@@ -585,7 +585,7 @@ export const es: Messages = {
       lead: 'Graba cualquier pantalla a mano, para juegos sin eventos o para cualquier otra cosa.',
       cursor: 'Capturar el cursor del ratón',
       border: 'Indicar la pantalla capturada',
-      borderHint: 'Windows dibuja un borde alrededor de la pantalla que se graba.',
+      borderHint: 'Windows puede mostrar un borde amarillo en versiones antiguas, si falta permiso para ocultarlo o si otra aplicación lo exige.',
       display: 'Pantalla capturada',
       displayName: (n, w, h, main) => `Pantalla ${n}: ${w}x${h}${main ? ' (principal)' : ''}`,
       cantFind: '¿No encuentras tu juego?',

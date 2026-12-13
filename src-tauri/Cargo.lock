@@ -2396,6 +2396,7 @@ dependencies = [
  "uuid",
  "wasapi",
  "windows",
+ "windows-version",
 ]
 
 [[package]]
