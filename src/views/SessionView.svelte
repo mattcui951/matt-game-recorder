@@ -194,10 +194,12 @@
     if (player?.onKey(e)) e.preventDefault();
   }
 
-  const setTrimFrom = (which: 'a' | 'b', text: string) => {
-    const v = parseClock(text);
-    if (v === null) return;
-    trim = which === 'a' ? { a: Math.max(0, Math.min(v, trim.b - 1)), b: trim.b } : { a: trim.a, b: Math.min(duration || v, Math.max(v, trim.a + 1)) };
+  const setTrimFrom = (which: 'a' | 'b', input: HTMLInputElement) => {
+    const v = parseClock(input.value);
+    if (v !== null) {
+      trim = which === 'a' ? { a: Math.max(0, Math.min(v, trim.b - 1)), b: trim.b } : { a: trim.a, b: Math.min(duration || v, Math.max(v, trim.a + 1)) };
+    }
+    input.value = clock(trim[which], true);
   };
   const champIcon = $derived(artSrc(session?.championKey));
 </script>
@@ -206,8 +208,13 @@
 
 {#if !session || !rec}
   <div class="empty">
-    <h3>{t.session.gone}</h3>
-    <p>{t.session.goneText}</p>
+    {#if app.status.sessionId === sessionId && (app.status.state === 'recording' || app.status.state === 'saving')}
+      <h3>{displayTitle(app.status.title ?? '')} · {app.status.state === 'saving' ? t.common.saving : `${t.titleBar.rec} ${clock(app.status.elapsed)}`}</h3>
+      <p>{t.dashboard.moments} · {app.status.events.length}</p>
+    {:else}
+      <h3>{t.session.gone}</h3>
+      <p>{t.session.goneText}</p>
+    {/if}
     <button class="btn sm" onclick={() => go({ name: 'library', tab: 'sessions' })}>{t.session.backToLibrary}</button>
   </div>
 {:else}
@@ -253,8 +260,8 @@
             <div class="mode-panel">
               {#if mode === 'trim'}
                 <div class="trim-bar">
-                  <label class="tf"><span>{t.session.start}</span><input class="field num" value={clock(trim.a, true)} onchange={(e) => setTrimFrom('a', (e.currentTarget as HTMLInputElement).value)} aria-label={t.timeline.clipStart} /></label>
-                  <label class="tf"><span>{t.session.end}</span><input class="field num" value={clock(trim.b, true)} onchange={(e) => setTrimFrom('b', (e.currentTarget as HTMLInputElement).value)} aria-label={t.timeline.clipEnd} /></label>
+                  <label class="tf"><span>{t.session.start}</span><input class="field num" value={clock(trim.a, true)} onchange={(e) => setTrimFrom('a', e.currentTarget)} aria-label={t.timeline.clipStart} /></label>
+                  <label class="tf"><span>{t.session.end}</span><input class="field num" value={clock(trim.b, true)} onchange={(e) => setTrimFrom('b', e.currentTarget)} aria-label={t.timeline.clipEnd} /></label>
                   <input class="field clipname" placeholder={t.session.clipName} bind:value={trimName} aria-label={t.session.clipName} />
                   <button class="btn primary sm" disabled={busy} onclick={createClip}><Icon name="scissors" size={15} />{busy ? t.common.saving : t.session.createClip}</button>
                   <button class="btn ghost sm" onclick={() => (mode = 'view')}>{t.common.cancel}</button>

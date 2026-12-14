@@ -7,14 +7,20 @@ export function clock(sec: number, withMs = false): string {
   const s = Math.floor(sec % 60);
   const base = h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
   if (!withMs) return base;
-  return `${base}.${String(Math.floor((sec % 1) * 10))}`;
+  return `${base}.${Math.floor(sec * 10) % 10}`;
 }
 
 /** Parse "m:ss", "h:mm:ss" or plain seconds (decimals allowed). */
 export function parseClock(text: string): number | null {
   const parts = text.trim().split(':').map((p) => p.trim());
-  if (parts.some((p) => p === '' || isNaN(Number(p)))) return null;
-  return parts.reduce((acc, p) => acc * 60 + Number(p), 0);
+  if (parts.length > 3) return null;
+  let seconds = 0;
+  for (const [i, part] of parts.entries()) {
+    const pattern = i === parts.length - 1 ? /^(?:\d+\.?\d*|\.\d+)$/ : /^\d+$/;
+    if (!pattern.test(part) || (i > 0 && Number(part) >= 60)) return null;
+    seconds = seconds * 60 + Number(part);
+  }
+  return Number.isFinite(seconds) ? seconds : null;
 }
 
 export function bytes(n: number): string {

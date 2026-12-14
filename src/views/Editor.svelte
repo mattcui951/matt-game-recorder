@@ -1,4 +1,10 @@
+<script module lang="ts">
+  // A save started by an editor can outlive that editor instance.
+  let saving = Promise.resolve();
+</script>
+
 <script lang="ts">
+  import { tick } from 'svelte';
   import Icon from '../components/Icon.svelte';
   import Popover from '../components/Popover.svelte';
   import Segmented from '../components/Segmented.svelte';
@@ -18,18 +24,31 @@
 
   $effect(() => {
     const id = projectId;
+    let active = true;
     project = null;
     loadError = '';
-    if (id) {
-      api.getProject(id).then((p) => {
-        project = p;
-        past = [];
-        future = [];
-        selected = p.clips[0]?.id ?? null;
-      }).catch((e) => (loadError = errorText(e)));
-    } else {
-      api.listProjects().then((p) => (projects = p)).catch(() => {});
-    }
+    past = [];
+    future = [];
+    selected = null;
+    playhead = 0;
+    clipIndex = 0;
+    playing = false;
+    saving.then(() => {
+      if (!active) return;
+      if (id) {
+        api.getProject(id).then((p) => {
+          if (!active) return;
+          project = p;
+          selected = p.clips[0]?.id ?? null;
+        }).catch((e) => { if (active) loadError = errorText(e); });
+      } else {
+        api.listProjects().then((p) => { if (active) projects = p; }).catch(() => {});
+      }
+    });
+    return () => {
+      active = false;
+      flushSave();
+    };
   });
 
   const recById = $derived(new Map(app.library.recordings.map((r) => [r.id, r])));
@@ -40,27 +59,42 @@
   let past = $state<string[]>([]);
   let future = $state<string[]>([]);
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  let pendingSave: Project | null = null;
   function snapshot(): string {
     return JSON.stringify($state.snapshot(project));
   }
-  function commit(mut: (p: Project) => void) {
+  function commit(mut: (p: Project) => void, retime = false) {
     if (!project) return;
     past = [...past.slice(-60), snapshot()];
     future = [];
     mut(project);
+    if (retime) seekProject(playhead);
     persist();
   }
   function persist() {
+    if (!project) return;
+    pendingSave = $state.snapshot(project) as Project;
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-      if (project) api.saveProject($state.snapshot(project) as Project).catch((e) => toast(t.editor.notSaved(errorText(e)), 'error'));
-    }, 300);
+    saveTimer = setTimeout(flushSave, 300);
+  }
+  function saveInOrder(next: Project) {
+    const request = saving.then(() => api.saveProject(next));
+    saving = request.then(() => {}, () => {});
+    return request;
+  }
+  function flushSave() {
+    clearTimeout(saveTimer);
+    if (!pendingSave) return;
+    const next = pendingSave;
+    pendingSave = null;
+    void saveInOrder(next).catch((e) => toast(t.editor.notSaved(errorText(e)), 'error'));
   }
   function undo() {
     if (!past.length || !project) return;
     future = [snapshot(), ...future];
     project = JSON.parse(past[past.length - 1]);
     past = past.slice(0, -1);
+    seekProject(playhead);
     persist();
   }
   function redo() {
@@ -68,6 +102,7 @@
     past = [...past, snapshot()];
     project = JSON.parse(future[0]);
     future = future.slice(1);
+    seekProject(playhead);
     persist();
   }
 
@@ -98,39 +133,50 @@
   const curSrc = $derived(curRec ? mediaSrc(curRec, curRec.file) : '');
 
   function seekProject(t: number) {
-    if (!project?.clips.length) return;
+    if (!project?.clips.length) {
+      playhead = 0;
+      clipIndex = 0;
+      playing = false;
+      return;
+    }
     playhead = Math.max(0, Math.min(total, t));
     const { i, offset } = locate(playhead);
     clipIndex = i;
     const c = project.clips[i];
-    queueMicrotask(() => {
-      if (video) video.currentTime = c.start + offset;
+    const target = c.start + offset;
+    void tick().then(() => {
+      if (video && curClip === c) video.currentTime = target;
     });
   }
   function onLoaded() {
-    if (!video || !project) return;
-    const c = project.clips[clipIndex];
+    const c = curClip;
+    if (!video || !c) return;
     const want = c.start + (playhead - clipStart(clipIndex));
-    if (Math.abs(video.currentTime - want) > 0.3) video.currentTime = want;
-    if (playing) video.play().catch(() => {});
+    if (Math.abs(video.currentTime - want) > 0.01) video.currentTime = want;
+    if (playing) playVideo();
   }
   function onTime() {
     if (!video || !project) return;
     const c = project.clips[clipIndex];
     if (!c) return;
-    playhead = clipStart(clipIndex) + Math.max(0, video.currentTime - c.start);
-    if (video.currentTime >= c.end - 0.03) {
+    playhead = clipStart(clipIndex) + Math.min(clipLen(c), Math.max(0, video.currentTime - c.start));
+    if (playing && video.currentTime >= c.end - 0.03) {
       if (clipIndex < project.clips.length - 1) {
-        clipIndex += 1;
-        const n = project.clips[clipIndex];
-        if (curSrc && recById.get(n.recordingId)?.file === curRec?.file) video.currentTime = n.start;
+        seekProject(clipStart(clipIndex + 1));
       } else {
         video.pause();
         playing = false;
+        seekProject(total);
       }
     }
   }
-  function togglePlay() {
+  function playVideo() {
+    const src = curSrc;
+    video?.play().catch((e) => {
+      if (src === curSrc && e.name !== 'AbortError') playing = false;
+    });
+  }
+  async function togglePlay() {
     if (!video) return;
     if (playing) {
       video.pause();
@@ -138,7 +184,8 @@
     } else {
       if (playhead >= total - 0.05) seekProject(0);
       playing = true;
-      video.play().catch(() => (playing = false));
+      await tick();
+      if (playing) playVideo();
     }
   }
 
@@ -159,26 +206,26 @@
       const right: ProjectClip = { ...$state.snapshot(c), id: newId(), start: cut };
       p.clips[i].end = cut;
       p.clips.splice(i + 1, 0, right);
-    });
+    }, true);
   }
   function duplicate() {
     if (!project || !selClip) return;
     const i = project.clips.findIndex((c) => c.id === selClip.id);
     const copy = { ...$state.snapshot(selClip), id: newId() };
-    commit((p) => p.clips.splice(i + 1, 0, copy));
+    commit((p) => p.clips.splice(i + 1, 0, copy), true);
     selected = copy.id;
   }
   function removeClip() {
     if (!project || !selClip) return;
     const i = project.clips.findIndex((c) => c.id === selClip.id);
-    commit((p) => p.clips.splice(i, 1));
+    commit((p) => p.clips.splice(i, 1), true);
     selected = project.clips[Math.min(i, project.clips.length - 1)]?.id ?? null;
   }
   function addToTimeline(r: Recording) {
     commit((p) => {
       if (!p.media.includes(r.id)) p.media.push(r.id);
       p.clips.push({ id: newId(), recordingId: r.id, start: 0, end: r.duration, crop: 'fit', volume: 100 });
-    });
+    }, true);
   }
 
   let zoom = $state(1);
@@ -186,18 +233,18 @@
   const pxPerSec = $derived(total > 0 ? ((tlWidth - 24) * zoom) / total : 1);
 
   // Reorder by dragging a block; trim by dragging its edges.
-  let drag: { kind: 'move' | 'l' | 'r'; id: string; x0: number; orig: ProjectClip; before: string } | null = null;
+  let drag: { kind: 'move' | 'l' | 'r'; id: string; x0: number; scale: number; orig: ProjectClip; before: string } | null = null;
   let dropIndex = $state<number | null>(null);
   function blockDown(e: PointerEvent, c: ProjectClip, kind: 'move' | 'l' | 'r') {
     e.stopPropagation();
     selected = c.id;
     panel = 'clip';
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    drag = { kind, id: c.id, x0: e.clientX, orig: $state.snapshot(c) as ProjectClip, before: snapshot() };
+    drag = { kind, id: c.id, x0: e.clientX, scale: pxPerSec, orig: $state.snapshot(c) as ProjectClip, before: snapshot() };
   }
   function blockMove(e: PointerEvent) {
     if (!drag || !project) return;
-    const dx = (e.clientX - drag.x0) / pxPerSec;
+    const dx = (e.clientX - drag.x0) / drag.scale;
     const c = project.clips.find((x) => x.id === drag!.id);
     const r = c && recById.get(c.recordingId);
     if (!c || !r) return;
@@ -224,15 +271,15 @@
   function blockUp(e: PointerEvent) {
     if (!drag || !project) return;
     dragged = Math.abs(e.clientX - drag.x0) > 6;
-    const changed = drag.kind !== 'move' || dropIndex !== null;
     if (drag.kind === 'move' && dropIndex !== null) {
       const from = project.clips.findIndex((c) => c.id === drag!.id);
       const [c] = project.clips.splice(from, 1);
       project.clips.splice(dropIndex > from ? dropIndex - 1 : dropIndex, 0, c);
     }
-    if (changed) {
+    if (snapshot() !== drag.before) {
       past = [...past.slice(-60), drag.before];
       future = [];
+      seekProject(playhead);
       persist();
     }
     drag = null;
@@ -265,9 +312,12 @@
     if (!project) return;
     exportOpen = false;
     clearTimeout(saveTimer);
+    pendingSave = null;
+    const id = project.id;
+    const format = codec;
     try {
-      await api.saveProject($state.snapshot(project) as Project);
-      exportJob = await api.exportProject(project.id, codec);
+      await saveInOrder($state.snapshot(project) as Project);
+      exportJob = await api.exportProject(id, format);
     } catch (e) {
       toast(errorText(e), 'error');
     }
@@ -283,9 +333,11 @@
   }
   async function deleteProject(id: string) {
     try {
+      flushSave();
+      await saving;
       await api.deleteProject(id);
+      projects = projects.filter((p) => p.id !== id);
       if (projectId === id) go({ name: 'editor' });
-      else projects = projects.filter((p) => p.id !== id);
     } catch (e) {
       toast(errorText(e), 'error');
     }
@@ -311,23 +363,33 @@
 
   function onKey(e: KeyboardEvent) {
     if (!project) return;
-    const tag = (e.target as HTMLElement)?.tagName;
+    const target = e.target as HTMLElement;
+    const tag = target?.tagName;
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
     if (e.ctrlKey && e.key.toLowerCase() === 'z') return (e.preventDefault(), e.shiftKey ? redo() : undo());
     if (e.ctrlKey && e.key.toLowerCase() === 'y') return (e.preventDefault(), redo());
     if (e.ctrlKey && e.key.toLowerCase() === 'd') return (e.preventDefault(), duplicate());
     if (e.key === 'Delete' || e.key === 'Backspace') return (e.preventDefault(), removeClip());
     if (e.key === 's' && !e.ctrlKey) return slice();
-    if (e.key === ' ') return (e.preventDefault(), togglePlay());
+    if (e.key === ' ' && !target?.closest('button, [role="button"]')) return (e.preventDefault(), togglePlay());
   }
-  function setClipTime(which: 'start' | 'end', text: string) {
-    const v = parseClock(text);
-    if (v === null || !selClip || !selRec) return;
-    commit((p) => {
-      const c = p.clips.find((x) => x.id === selClip.id)!;
-      if (which === 'start') c.start = Math.max(0, Math.min(v, c.end - 0.5));
-      else c.end = Math.min(selRec.duration, Math.max(v, c.start + 0.5));
-    });
+  function setClipTime(which: 'start' | 'end', input: HTMLInputElement) {
+    if (!selClip || !selRec) return;
+    const v = parseClock(input.value);
+    if (v !== null && Number.isFinite(v)) {
+      const clip = selClip;
+      const next = which === 'start'
+        ? Math.max(0, Math.min(v, clip.end - 0.5))
+        : Math.min(selRec.duration, Math.max(v, clip.start + 0.5));
+      if (next !== clip[which]) commit(() => (clip[which] = next), true);
+    }
+    input.value = clock(selClip[which], true);
+  }
+  function renameProject(input: HTMLInputElement) {
+    if (!project) return;
+    const name = input.value.trim();
+    if (name && name !== displayTitle(project.name)) commit((p) => (p.name = name));
+    input.value = displayTitle(project.name);
   }
   // "edited today 9:35 PM", but "edited Saturday, Oct 31 9:35 PM": only the relative words go lowercase.
   function editedDay(iso: string): string {
@@ -371,7 +433,7 @@
   <section class="ed">
     <header class="ehead">
       <button class="icon-btn" onclick={() => go({ name: 'editor' })} aria-label={t.editor.allProjects}><Icon name="chevron-left" size={18} /></button>
-      <h1 class="crumb"><span class="dim">{t.editor.title}</span> <Icon name="chevron-right" size={14} /> {displayTitle(project.name)}</h1>
+      <h1 class="crumb"><span class="dim">{t.editor.title}</span> <Icon name="chevron-right" size={14} /> <span class="crumb-name">{displayTitle(project.name)}</span></h1>
       <div class="grow"></div>
       <button class="icon-btn" onclick={undo} disabled={!past.length} aria-label={t.editor.undo} title={t.editor.undo}><Icon name="undo" size={17} /></button>
       <span class="hist num" title={t.editor.history}>{past.length}</span>
@@ -443,8 +505,8 @@
           {:else if panel === 'clip'}
             <div class="ptitle">{t.editor.clipProperties}</div>
             {#if selClip && selRec}
-              <label class="prop"><span>{t.editor.startTime}</span><input class="field num" value={clock(selClip.start, true)} onchange={(e) => setClipTime('start', (e.currentTarget as HTMLInputElement).value)} /></label>
-              <label class="prop"><span>{t.editor.endTime}</span><input class="field num" value={clock(selClip.end, true)} onchange={(e) => setClipTime('end', (e.currentTarget as HTMLInputElement).value)} /></label>
+              <label class="prop"><span>{t.editor.startTime}</span><input class="field num" value={clock(selClip.start, true)} onchange={(e) => setClipTime('start', e.currentTarget)} /></label>
+              <label class="prop"><span>{t.editor.endTime}</span><input class="field num" value={clock(selClip.end, true)} onchange={(e) => setClipTime('end', e.currentTarget)} /></label>
               <div class="prop">
                 <span>{t.editor.crop}</span>
                 <Segmented label={t.editor.crop} value={selClip.crop} onchange={(v) => commit((p) => (p.clips.find((c) => c.id === selClip.id)!.crop = v))} options={[{ value: 'fit', label: t.editor.fit }, { value: 'fill', label: t.editor.fill }, { value: 'stretch', label: t.editor.stretch }]} />
@@ -462,7 +524,7 @@
             {/if}
           {:else}
             <div class="ptitle">{t.editor.projectSettings}</div>
-            <label class="prop"><span>{t.editor.projectName}</span><input class="field" value={displayTitle(project.name)} onchange={(e) => commit((p) => (p.name = (e.currentTarget as HTMLInputElement).value.trim() || p.name))} /></label>
+            <label class="prop"><span>{t.editor.projectName}</span><input class="field" value={displayTitle(project.name)} onchange={(e) => renameProject(e.currentTarget)} /></label>
             <div class="prop"><span>{t.editor.volume}</span><Slider label={t.editor.projectVolume} value={project.volume} max={200} onchange={(v) => commit((p) => (p.volume = v))} /></div>
             <div class="prop row"><span>{t.editor.protect}<small>{t.editor.protectHint}</small></span><Toggle label={t.editor.protect} checked={project.protect} onchange={(v) => commit((p) => (p.protect = v))} /></div>
             <div class="prop row"><span>{t.editor.watermark}</span><Toggle label={t.editor.watermark} checked={project.watermark} onchange={(v) => commit((p) => (p.watermark = v))} /></div>
@@ -473,7 +535,7 @@
 
       <div class="preview">
         <div class="frame-wrap">
-          <div class="frame" style="aspect-ratio:{aspectCss}">
+          <div class="frame" style="--frame-ratio:{aspectCss}">
             {#if curSrc}
               <!-- svelte-ignore a11y_media_has_caption -->
               <video bind:this={video} src={curSrc} style="object-fit:{fitCss}" preload="auto" onloadedmetadata={onLoaded} ontimeupdate={onTime} onclick={togglePlay} volume={Math.min(1, ((curClip?.volume ?? 100) / 100) * (project.volume / 100))}></video>
@@ -520,6 +582,13 @@
               onpointerdown={(e) => blockDown(e, c, 'move')}
               onpointermove={blockMove}
               onpointerup={blockUp}
+              onkeydown={(e) => {
+                if (e.key !== 'Enter' && e.key !== ' ') return;
+                e.preventDefault();
+                selected = c.id;
+                panel = 'clip';
+                seekProject(clipStart(i));
+              }}
               onclick={(e) => {
                 e.stopPropagation();
                 if (dragged) dragged = false;
@@ -626,6 +695,12 @@
     font-size: 15px;
     padding: 0 4px;
   }
+  .p-name,
+  .crumb-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .p-sub {
     color: var(--text-3);
     font-size: 12px;
@@ -658,6 +733,8 @@
     align-items: center;
     gap: 6px;
     font-size: 16px;
+    min-width: 0;
+    white-space: nowrap;
   }
   .dim {
     color: var(--text-3);
@@ -844,9 +921,8 @@
     container-type: size;
   }
   .frame {
-    max-width: 100cqw;
-    max-height: 100cqh;
-    height: 100cqh;
+    width: min(100cqw, 100cqh * (var(--frame-ratio)));
+    aspect-ratio: var(--frame-ratio);
     background: var(--media-bg);
     overflow: hidden;
     display: grid;
