@@ -10,7 +10,7 @@
   import Select from '../components/Select.svelte';
   import { api } from '../lib/api';
   import { app, artSrc, errorText, go, mediaSrc, toast, ui } from '../lib/state.svelte';
-  import { bytes, championId, championName, clock, dayLabel, displayTitle, gameName, modeName, sessionChampion, timeOfDay } from '../lib/format.svelte';
+  import { bytes, championId, championName, clock, dayLabel, displayTitle, gameName, modeName, sessionChampion, TFT, timeOfDay } from '../lib/format.svelte';
   import { FILTER_KINDS, filterKey, meta } from '../lib/events';
   import { i18n, intlLocale, t } from '../lib/i18n.svelte';
   import type { Recording, Session } from '../lib/types';
@@ -41,7 +41,8 @@
     }
     return m;
   });
-  const allGames = $derived([...new Set(app.library.sessions.map((s) => s.game))]);
+  const sessionGames = $derived(new Map(app.library.sessions.map((s) => [s.id, s.game])));
+  const allGames = $derived([...new Set(sessionGames.values())]);
   // One button per champion (by championId), sorted by the name shown.
   const allChampions = $derived.by(() => {
     const byId = new Map<string, string>();
@@ -61,6 +62,7 @@
     const q = query.trim().toLowerCase();
     // Search matches both languages' names, so "Match 03" and "对局 03" both find it.
     const names = [s.title, displayTitle(s.title), s.champion ?? '', championName(sessionChampion(s)), s.game, gameName(s.game), modeName(s.gameMode), ...recs.flatMap((r) => [r.title, displayTitle(r.title)])];
+    if (s.game === TFT) names.push('TFT');
     if (q && !names.some((x) => x.toLowerCase().includes(q))) return false;
     return true;
   }
@@ -499,10 +501,10 @@
                     </span>
                   </span>
                   <span class="r-result {s.result ?? 'none'}">{s.result === 'win' ? t.common.victory : s.result === 'loss' ? t.common.defeat : ''}</span>
-                  <span class="r-kda num" aria-label={t.library.kda}>
+                  <span class="r-kda num" aria-label={s.kda ? t.library.kda : undefined}>
                     {#if s.kda}
                       <span class="k">{s.kda.kills}</span><i>/</i><span class="d">{s.kda.deaths}</span><i>/</i><span class="a">{s.kda.assists}</span>
-                    {:else}<span class="muted">-</span>{/if}
+                    {:else if s.game !== TFT}<span class="muted">-</span>{/if}
                   </span>
                   <span class="r-tags">
                     {#if st.multis}<span class="tag you"><Icon name="swords" size={12} />{t.library.multi(st.multis)}</span>{/if}
@@ -565,12 +567,8 @@
             <button class="btn sm" onclick={() => ((query = ''), clearFilters(), clearPeriod())}>{t.library.showEverything}</button>
           {:else}
             <h3>{t.library.noRecordings}</h3>
-            <p>
-              {t.library.noRecordingsText(
-                app.settings?.games.lol.captureMode === 'highlights' ? t.library.modeHighlights : app.settings?.games.lol.captureMode === 'manual' ? t.library.modeManual : t.library.modeMatch,
-              )}
-            </p>
-            <button class="btn sm" onclick={() => go({ name: 'settings', page: 'lol' })}>{t.library.recordingSettings}</button>
+            <p>{t.library.noRecordingsText}</p>
+            <button class="btn sm" onclick={() => go({ name: 'settings', page: 'games' })}>{t.library.recordingSettings}</button>
           {/if}
         </div>
       {/each}
@@ -578,7 +576,7 @@
       {#if favorites.length}
         <div class="grid">
           {#each favorites as r (r.id)}
-            <RecordingTile rec={r} onclick={() => go({ name: 'session', sessionId: r.sessionId, recordingId: r.id })} />
+            <RecordingTile rec={r} game={sessionGames.get(r.sessionId)} onclick={() => go({ name: 'session', sessionId: r.sessionId, recordingId: r.id })} />
           {/each}
         </div>
       {:else}

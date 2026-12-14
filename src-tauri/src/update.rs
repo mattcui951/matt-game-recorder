@@ -76,7 +76,7 @@ fn busy() -> bool {
 pub fn blocked(core: &Core) -> Option<String> {
     let game = crate::platform::find_process(&crate::platform::processes(), crate::game::GAME_EXE).is_some();
     let status = core.status.read();
-    (game || status.screen_recording || matches!(status.state.as_str(), "recording" | "saving")).then(|| tr!("Update after your game: installing closes the app and would stop the recording.",
+    (game || status.screen_recording || matches!(status.state.as_str(), "waiting" | "recording" | "saving")).then(|| tr!("Update after your game: installing closes the app and would stop the recording.",
         zh: "请在游戏结束后更新：安装会关闭应用并中断录制。", tw: "請在遊戲結束後更新：安裝會關閉應用程式並中斷錄製。",
         es: "Actualiza después de la partida: instalar cierra la app y detendría la grabación.", fr: "Mettez à jour après votre partie : l'installation ferme l'app et arrêterait l'enregistrement.",
         ja: "ゲームが終わってからアップデートしてください。インストールするとアプリが閉じ、録画が止まります。", ko: "게임이 끝난 뒤에 업데이트하세요. 설치하면 앱이 닫혀 녹화가 중지됩니다.", ru: "Обновите после игры: установка закрывает приложение и остановит запись."))
@@ -170,7 +170,7 @@ pub async fn install(core: &Core) -> anyhow::Result<()> {
     let mut done = 0u64;
     let mut shown = -1i64;
     let result = update
-        .download_and_install(
+        .download(
             |chunk, total| {
                 done += chunk as u64;
                 let p = total.filter(|t| *t > 0).map(|t| (done as f64 / t as f64).min(1.0));
@@ -181,9 +181,18 @@ pub async fn install(core: &Core) -> anyhow::Result<()> {
                     set(core, |s| s.progress = p);
                 }
             },
-            || set(core, |s| s.phase = "installing"),
+            || {},
         )
-        .await;
+        .await
+        .map_err(anyhow::Error::from)
+        .and_then(|bytes| {
+            // A match can start while the installer is downloading.
+            if let Some(why) = blocked(core) {
+                anyhow::bail!(why);
+            }
+            set(core, |s| s.phase = "installing");
+            update.install(bytes).map_err(anyhow::Error::from)
+        });
     // On Windows a successful install exits the process before this point (the installer closes
     // the app and starts the new version).
     if let Err(e) = result {

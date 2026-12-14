@@ -21,6 +21,8 @@ pub mod update;
 pub mod settings;
 pub mod platform;
 pub mod supercut;
+#[cfg(windows)]
+mod tft;
 
 use std::io::Write;
 use tauri::menu::{Menu, MenuBuilder};

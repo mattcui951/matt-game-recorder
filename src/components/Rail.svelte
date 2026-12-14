@@ -17,7 +17,7 @@
     </button>
   {/each}
   <div class="grow"></div>
-  <button class="item" class:on={section === 'settings'} aria-label={t.rail.settings} title={t.rail.settings} onclick={() => go({ name: 'settings', page: 'lol' })}>
+  <button class="item" class:on={section === 'settings'} aria-label={t.rail.settings} title={t.rail.settings} onclick={() => go({ name: 'settings', page: app.platform === 'windows' ? 'games' : 'lol' })}>
     <Icon name="settings" size={21} />
   </button>
 </nav>

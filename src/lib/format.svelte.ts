@@ -49,6 +49,10 @@ export function timeOfDay(iso: string): string {
   return new Date(iso).toLocaleTimeString(intlLocale(), { hour: 'numeric', minute: '2-digit' });
 }
 
+/** Canonical names used by the recorder, independent of the UI language. */
+export const LEAGUE = 'League of Legends';
+export const TFT = 'Teamfight Tactics';
+
 /** A game's name in the UI language ("League of Legends" -> "英雄联盟"). */
 export function gameName(game?: string | null): string {
   if (!game) return '';

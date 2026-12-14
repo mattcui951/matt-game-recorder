@@ -7,7 +7,7 @@
   import Timeline from '../components/Timeline.svelte';
   import { api } from '../lib/api';
   import { app, artSrc, backToLibrary, cacheSrc, errorText, go, mediaSrc, offerResult, recordingsOf, sessionById, setUiPref, toast, ui } from '../lib/state.svelte';
-  import { championName, clock, dayLabel, displayTitle, modeName, parseClock, sessionChampion, timeOfDay } from '../lib/format.svelte';
+  import { championName, clock, dayLabel, displayTitle, gameName, modeName, parseClock, sessionChampion, TFT, timeOfDay } from '../lib/format.svelte';
   import { eventLabel, FILTER_KINDS, filterKey, meta, MULTIKILL_TIERS, supercutCounts } from '../lib/events';
   import SupercutKinds from '../components/SupercutKinds.svelte';
   import { t } from '../lib/i18n.svelte';
@@ -101,13 +101,13 @@
   }
 
   let scOpen = $state(false);
-  // Kinds for this recording's supercut: its kill streaks to start with, else its kills.
-  const scCounts = $derived(rec ? supercutCounts([{ events: rec.events.filter((e) => e.kind !== 'bookmark') }]) : {});
+  // TFT has manual bookmarks only. League defaults to kill streaks, then single kills.
+  const scCounts = $derived(rec ? supercutCounts([rec]) : {});
   let scKinds = $state<string[]>([]);
   $effect(() => {
     rec?.id;
     const tiers = MULTIKILL_TIERS.filter((k) => scCounts[k]);
-    scKinds = tiers.length ? tiers : scCounts.kill ? ['kill'] : [];
+    scKinds = session?.game === TFT && scCounts.bookmark ? ['bookmark'] : tiers.length ? tiers : scCounts.kill ? ['kill'] : [];
   });
   let scBefore = $state(5);
   let scAfter = $state(2);
@@ -188,7 +188,7 @@
     const tag = (e.target as HTMLElement)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if (e.ctrlKey && e.key.toLowerCase() === 'q') return (e.preventDefault(), startTrim());
-    if (e.ctrlKey && e.key.toLowerCase() === 'm') return (e.preventDefault(), (scOpen = !scOpen));
+    if (e.ctrlKey && e.key.toLowerCase() === 'm' && rec?.events.length) return (e.preventDefault(), (scOpen = !scOpen));
     if (e.ctrlKey && e.key.toLowerCase() === 'e') return (e.preventDefault(), enterSelect());
     if (e.key === 'Escape' && mode !== 'view') return (mode = 'view');
     if (player?.onKey(e)) e.preventDefault();
@@ -209,7 +209,7 @@
 {#if !session || !rec}
   <div class="empty">
     {#if app.status.sessionId === sessionId && (app.status.state === 'recording' || app.status.state === 'saving')}
-      <h3>{displayTitle(app.status.title ?? '')} · {app.status.state === 'saving' ? t.common.saving : `${t.titleBar.rec} ${clock(app.status.elapsed)}`}</h3>
+      <h3>{#if app.status.game === TFT}{gameName(TFT)} · {/if}{displayTitle(app.status.title ?? '')} · {app.status.state === 'saving' ? t.common.saving : `${t.titleBar.rec} ${clock(app.status.elapsed)}`}</h3>
       <p>{t.dashboard.moments} · {app.status.events.length}</p>
     {:else}
       <h3>{t.session.gone}</h3>
@@ -230,7 +230,7 @@
           <button class="name" onclick={() => ((nameDraft = rec.title), (renaming = true))} title={t.common.rename}>{displayTitle(rec.title)}<Icon name="edit" size={13} /></button>
         {/if}
         <span class="sub">
-          {rec.title === session.title ? `${dayLabel(session.startedAt)} ${timeOfDay(session.startedAt)}` : displayTitle(session.title)}{sessionChampion(session) ? ` · ${championName(sessionChampion(session))}` : ''}{session.gameMode ? ` · ${modeName(session.gameMode)}` : ''}
+          {#if session.game === TFT}{gameName(TFT)} · {/if}{rec.title === session.title ? `${dayLabel(session.startedAt)} ${timeOfDay(session.startedAt)}` : displayTitle(session.title)}{sessionChampion(session) ? ` · ${championName(sessionChampion(session))}` : ''}{session.gameMode ? ` · ${modeName(session.gameMode)}` : ''}
         </span>
       </div>
       {#if session.result}<span class="result {session.result}">{session.result === 'win' ? t.common.victory : t.common.defeat}</span>{/if}
@@ -331,7 +331,7 @@
               </button>
             </li>
           {:else}
-            <li class="none">{rec.events.length ? t.session.nothingInFilter : t.session.noGameEvents}</li>
+            <li class="none">{rec.events.length ? t.session.nothingInFilter : session.game === TFT ? t.dashboard.noBookmarks : t.session.noGameEvents}</li>
           {/each}
         </ol>
         {#if recs.length > 1}

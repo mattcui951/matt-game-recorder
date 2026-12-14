@@ -67,7 +67,7 @@ export const ja: Messages = {
     check: 'アップデートを確認',
     auto: 'アップデートを自動で確認',
     version: (v) => `バージョン ${v}`,
-    note: '新しいバージョンはアプリの GitHub リリースから取得します。アカウントは不要です。必ず事前に確認し、League の起動中や試合の録画中にはアップデートしません。録画と設定はそのまま残ります。',
+    note: '新しいバージョンはアプリの GitHub リリースから取得します。アカウントは不要です。事前に確認し、試合や録画が終わってからアップデートします。録画と設定はそのまま残ります。',
   },
   dates: {
     today: '今日',
@@ -234,6 +234,7 @@ export const ja: Messages = {
   },
   gameNames: {
     'League of Legends': 'リーグ・オブ・レジェンド',
+    'Teamfight Tactics': 'チームファイト タクティクス',
     'Screen recorder': '画面録画',
     'Video editor': 'ビデオエディター',
   },
@@ -367,6 +368,7 @@ export const ja: Messages = {
     moments: 'キャプチャした瞬間',
     clipsSaved: (n) => `${n} 本のクリップを保存`,
     empty: 'キル、デス、オブジェクトは発生するとここに表示されます。',
+    noBookmarks: 'ブックマークはまだありません。',
     bookmarking: '手動キャプチャ中',
   },
   library: {
@@ -437,10 +439,7 @@ export const ja: Messages = {
     tryDifferent: '検索語、日付、絞り込みを変えてみてください。',
     showEverything: 'すべて表示',
     noRecordings: 'まだ録画はありません',
-    noRecordingsText: (mode) => `上の「インポート」で以前の Outplayed のビデオを取り込むか、リーグ・オブ・レジェンドの試合を始めると自動で録画されます（${mode}）。`,
-    modeHighlights: 'ハイライトのみ',
-    modeManual: '手動キャプチャ',
-    modeMatch: '試合全体',
+    noRecordingsText: '設定で録画するゲームを選ぶか、上の「インポート」から Outplayed の動画を追加してください。',
     recordingSettings: '録画の設定',
     noFavorites: 'まだお気に入りはありません',
     noFavoritesText: 'プレーヤーで録画に星を付けると、ここに表示されます。お気に入りは自動で削除されません。',
@@ -486,7 +485,12 @@ export const ja: Messages = {
       lolHint: 'ライブのゲームイベント、ハイライト、APM',
       gameSettings: 'ゲームの設定',
       record: 'リーグ・オブ・レジェンドを録画',
-      more: '今後ほかのゲームも追加できます。今はリーグ・オブ・レジェンドのみ対応しています。',
+    },
+    tft: {
+      hint: '試合全体の録画、ブックマーク、スクリーンショット',
+      record: 'チームファイト タクティクスを自動録画',
+      lead: '通常の試合はロード画面から試合終了まで録画します。チュートリアルは録画しません。',
+      hotkeysLead: 'ブックマークとスクリーンショットのホットキーはリーグ・オブ・レジェンドと共通です。変更は両方のゲームに適用されます。',
     },
     capture: {
       title: 'キャプチャ',

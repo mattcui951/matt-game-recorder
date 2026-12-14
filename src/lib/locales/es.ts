@@ -69,7 +69,7 @@ export const es: Messages = {
     check: 'Buscar actualizaciones',
     auto: 'Buscar actualizaciones automáticamente',
     version: (v) => `Versión ${v}`,
-    note: 'Las nuevas versiones vienen de las versiones de la app en GitHub; no hace falta cuenta. Siempre pregunta antes y nunca actualiza mientras League está abierto o se graba una partida. Tus grabaciones y ajustes se conservan.',
+    note: 'Las actualizaciones vienen de GitHub. No necesitas una cuenta. La app te pide permiso y espera a que termine la partida o la grabación. Tus grabaciones y ajustes se conservan.',
   },
   dates: {
     today: 'Hoy',
@@ -236,6 +236,7 @@ export const es: Messages = {
   },
   gameNames: {
     'League of Legends': 'League of Legends',
+    'Teamfight Tactics': 'Teamfight Tactics',
     'Screen recorder': 'Grabadora de pantalla',
     'Video editor': 'Editor de vídeo',
   },
@@ -369,6 +370,7 @@ export const es: Messages = {
     moments: 'Momentos capturados',
     clipsSaved: (n) => s(n, 'clip guardado', 'clips guardados'),
     empty: 'Los asesinatos, muertes y objetivos aparecen aquí según ocurren.',
+    noBookmarks: 'Aún no hay marcadores.',
     bookmarking: 'Captura manual en curso',
   },
   library: {
@@ -439,10 +441,7 @@ export const es: Messages = {
     tryDifferent: 'Prueba otra búsqueda, fecha o filtro.',
     showEverything: 'Mostrar todo',
     noRecordings: 'Aún no hay grabaciones',
-    noRecordingsText: (mode) => `Importa tus vídeos antiguos de Outplayed con Importar, arriba, o empieza una partida de League of Legends y se grabará sola (${mode}).`,
-    modeHighlights: 'solo momentos destacados',
-    modeManual: 'capturas manuales',
-    modeMatch: 'partida completa',
+    noRecordingsText: 'Elige qué juegos grabar en Ajustes o usa Importar para añadir tus vídeos de Outplayed.',
     recordingSettings: 'Ajustes de grabación',
     noFavorites: 'Aún no hay favoritos',
     noFavoritesText: 'Marca una grabación con la estrella en el reproductor para tenerla aquí. Los favoritos nunca se eliminan automáticamente.',
@@ -488,7 +487,12 @@ export const es: Messages = {
       lolHint: 'Eventos de partida en directo, momentos destacados, APM',
       gameSettings: 'Ajustes del juego',
       record: 'Grabar League of Legends',
-      more: 'Se podrán añadir más juegos; por ahora solo se admite League of Legends.',
+    },
+    tft: {
+      hint: 'Partidas completas, marcadores y capturas de pantalla',
+      record: 'Grabar Teamfight Tactics automáticamente',
+      lead: 'La grabación empieza al cargar una partida estándar y termina al acabar la partida. Se omiten los tutoriales.',
+      hotkeysLead: 'Los atajos para poner marcadores y hacer capturas de pantalla se comparten con League of Legends. Los cambios se aplican a ambos juegos.',
     },
     capture: {
       title: 'Captura',

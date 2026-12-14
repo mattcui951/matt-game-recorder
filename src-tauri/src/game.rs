@@ -1,6 +1,6 @@
-//! The game loop: detects League, starts/stops capture per the user's capture mode, turns live
-//! game events into timeline marks and highlight clips, samples APM, and runs the manual
-//! screen recorder. Runs on one thread, woken every second or by a command (hotkeys etc).
+//! The game loop: detects supported games, starts/stops capture, turns live League events into
+//! timeline marks and highlight clips, samples APM, and runs the manual screen recorder.
+//! Runs on one thread, woken every second or by a command (hotkeys etc).
 
 use crate::capture::audio::{AudioConfig, SystemSource};
 use crate::capture::{self, CaptureOptions, Recorder, RingOptions, Target};
@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 use tauri::Emitter;
 
 pub const LOL_GAME: &str = "League of Legends";
+const TFT_GAME: &str = "Teamfight Tactics";
 /// The game process (in a match) and the client process (lobby, champion select).
 #[cfg(windows)]
 pub const GAME_EXE: &str = "League of Legends.exe";
@@ -39,7 +40,30 @@ struct Pending {
     pin: Option<u64>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Game {
+    League,
+    Tft,
+}
+
+impl Game {
+    fn name(self) -> &'static str {
+        match self {
+            Self::League => LOL_GAME,
+            Self::Tft => TFT_GAME,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct GameTarget {
+    game: Game,
+    pid: u32,
+    gameplay_pid: Option<u32>,
+}
+
 struct MatchSession {
+    target: GameTarget,
     session: Session,
     /// match | highlights | manual | session
     mode: String,
@@ -69,6 +93,15 @@ struct ScreenSession {
     events: Vec<RecEvent>,
 }
 
+#[derive(Default)]
+struct DetectionState {
+    /// League stays open after a match ends. Remember the saved PID until it exits.
+    finished_league_pid: Option<u32>,
+    retry_start: Option<(u32, Instant)>,
+    #[cfg(windows)]
+    tft: crate::tft::Detector,
+}
+
 pub fn spawn(core: Arc<Core>) {
     #[cfg(windows)]
     capture::prepare_windows_capture();
@@ -82,7 +115,7 @@ pub fn spawn(core: Arc<Core>) {
             let mut screen: Option<ScreenSession> = None;
             let mut last_tick = Instant::now() - Duration::from_secs(5);
             let mut housekeeping_at = Instant::now();
-            let mut retry_start: Option<(u32, Instant)> = None;
+            let mut detection = DetectionState::default();
             loop {
                 let wait = Duration::from_millis(1000).saturating_sub(last_tick.elapsed());
                 match rx.recv_timeout(wait) {
@@ -99,8 +132,9 @@ pub fn spawn(core: Arc<Core>) {
                     Ok(Cmd::Hotkey(h)) => handle_hotkey(&core, h, &mut active, &mut screen),
                     Ok(Cmd::ToggleScreenRecorder) => toggle_screen(&core, &mut screen),
                     Ok(Cmd::SettingsChanged) => {
-                        retry_start = None;
+                        detection.retry_start = None;
                         if let Some(m) = active.as_mut() {
+                            // Both games use the same hotkeys and APM preference.
                             m.gs = core.settings().games.lol;
                         }
                     }
@@ -110,7 +144,7 @@ pub fn spawn(core: Arc<Core>) {
                     continue;
                 }
                 last_tick = Instant::now();
-                tick(&core, &live, &mut active, &mut screen, &mut retry_start);
+                tick(&core, &live, &mut active, &mut screen, &mut detection);
                 if housekeeping_at.elapsed() > Duration::from_secs(1800) {
                     housekeeping_at = Instant::now();
                     core.housekeeping();
@@ -125,22 +159,44 @@ fn set_status(core: &Core, f: impl FnOnce(&mut crate::core::Status)) {
     core.emit_status();
 }
 
-/// Game process whose match already ended and was saved. League stays open for a few seconds
-/// after the end screen; this keeps that tail from starting a second recording.
-static FINISHED_GAME_PID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+fn select_target(gs: &GameSettings, league_game: Option<u32>, league_client: Option<u32>, tft_open: bool, tft_match: Option<u32>) -> Option<GameTarget> {
+    let session = gs.capture_mode == "session";
+    if gs.enabled && league_game.is_some() {
+        let pid = if session { league_client.or(league_game) } else { league_game };
+        return pid.map(|pid| GameTarget { game: Game::League, pid, gameplay_pid: league_game });
+    }
+    if let Some(pid) = tft_match {
+        return Some(GameTarget { game: Game::Tft, pid, gameplay_pid: Some(pid) });
+    }
+    if gs.enabled && session && !tft_open {
+        return league_client.map(|pid| GameTarget { game: Game::League, pid, gameplay_pid: None });
+    }
+    None
+}
 
-fn tick(core: &Arc<Core>, live: &LiveClient, active: &mut Option<MatchSession>, screen: &mut Option<ScreenSession>, retry_start: &mut Option<(u32, Instant)>) {
-    use std::sync::atomic::Ordering;
+fn tick(core: &Arc<Core>, live: &LiveClient, active: &mut Option<MatchSession>, screen: &mut Option<ScreenSession>, detection: &mut DetectionState) {
     let settings = core.settings();
-    let gs = settings.games.lol.clone();
+    let gs = &settings.games.lol;
     let procs = platform::processes();
     let game_pid = platform::find_process(&procs, GAME_EXE);
     let client_pid = platform::find_process(&procs, CLIENT_EXE);
-    let finished = FINISHED_GAME_PID.load(Ordering::Relaxed);
-    if finished != 0 && game_pid != Some(finished) {
-        FINISHED_GAME_PID.store(0, Ordering::Relaxed);
+    if detection.finished_league_pid != game_pid {
+        detection.finished_league_pid = None;
     }
-    let game_already_saved = finished != 0 && game_pid == Some(finished);
+
+    #[cfg(windows)]
+    let (tft_open, tft_match) = {
+        let tft_pid = settings.games.tft.enabled.then(|| {
+            let active_pid = active.as_ref().filter(|m| m.target.game == Game::Tft).map(|m| m.target.pid);
+            // Prefer the recording's own process if two instances briefly overlap.
+            active_pid.filter(|pid| {
+                procs.iter().any(|p| p.pid == *pid && p.name.eq_ignore_ascii_case(crate::tft::GAME_EXE))
+            }).or_else(|| platform::find_process(&procs, crate::tft::GAME_EXE))
+        }).flatten();
+        (tft_pid.is_some(), detection.tft.poll(tft_pid))
+    };
+    #[cfg(not(windows))]
+    let (tft_open, tft_match) = (false, None);
 
     if let Some(s) = screen.as_mut() {
         if let Some(err) = s.rec.failure() {
@@ -154,39 +210,48 @@ fn tick(core: &Arc<Core>, live: &LiveClient, active: &mut Option<MatchSession>, 
 
     match active.as_mut() {
         None => {
-            let session_mode = gs.capture_mode == "session";
-            let target_pid = if session_mode { client_pid.or(game_pid) } else { game_pid.filter(|_| !game_already_saved) };
-            if gs.enabled {
-                if let Some(pid) = target_pid {
-                    if retry_start.is_some_and(|(failed_pid, at)| failed_pid == pid && at.elapsed() < Duration::from_secs(10)) {
-                        return;
-                    }
-                    match start_match(core, &settings, pid, game_pid, session_mode) {
-                        Ok(Some(m)) => {
-                            *retry_start = None;
-                            *active = Some(m);
-                        }
-                        Ok(None) => set_status(core, |s| s.state = "waiting".into()),
-                        Err(e) => {
-                            *retry_start = Some((pid, Instant::now()));
-                            log::error!("could not start recording: {e:#}");
-                            set_status(core, |s| {
-                                s.state = "error".into();
-                                s.message = Some(tr!("Could not start recording: {e:#}",
-                                    zh: "无法开始录制：{e:#}", tw: "無法開始錄製：{e:#}",
-                                    es: "No se pudo iniciar la grabación: {e:#}", fr: "Impossible de démarrer l'enregistrement : {e:#}",
-                                    ja: "録画を開始できませんでした: {e:#}", ko: "녹화를 시작할 수 없습니다: {e:#}", ru: "Не удалось начать запись: {e:#}"));
-                            });
-                        }
-                    }
+            let league_game = game_pid.filter(|pid| {
+                gs.capture_mode == "session" || detection.finished_league_pid != Some(*pid)
+            });
+            if let Some(target) = select_target(gs, league_game, client_pid, tft_open, tft_match) {
+                if detection.retry_start.is_some_and(|(failed_pid, at)| failed_pid == target.pid && at.elapsed() < Duration::from_secs(10)) {
                     return;
                 }
+                let events_status = if target.game == Game::League && game_pid.is_some() { "partial" } else { "idle" };
+                match start_match(core, &settings, target) {
+                    Ok(Some(m)) => {
+                        detection.retry_start = None;
+                        *active = Some(m);
+                    }
+                    Ok(None) => set_status(core, |s| {
+                        s.game = Some(target.game.name().into());
+                        s.state = "waiting".into();
+                        s.events_status = events_status.into();
+                        s.message = None;
+                    }),
+                    Err(e) => {
+                        detection.retry_start = Some((target.pid, Instant::now()));
+                        log::error!("could not start recording {}: {e:#}", target.game.name());
+                        set_status(core, |s| {
+                            s.game = Some(target.game.name().into());
+                            s.state = "error".into();
+                            s.events_status = events_status.into();
+                            s.message = Some(tr!("Could not start recording: {e:#}",
+                                zh: "无法开始录制：{e:#}", tw: "無法開始錄製：{e:#}",
+                                es: "No se pudo iniciar la grabación: {e:#}", fr: "Impossible de démarrer l'enregistrement : {e:#}",
+                                ja: "録画を開始できませんでした: {e:#}", ko: "녹화를 시작할 수 없습니다: {e:#}", ru: "Не удалось начать запись: {e:#}"));
+                        });
+                    }
+                }
+                return;
             }
             let mut st = core.status.write();
             st.state = "idle".into();
             st.events_status = if game_pid.is_some() { "partial".into() } else { "idle".into() };
+            st.game = None;
             st.mode = None;
             st.screen_recording = screen.is_some();
+            st.message = None;
             drop(st);
             core.emit_status();
         }
@@ -206,9 +271,10 @@ fn tick(core: &Arc<Core>, live: &LiveClient, active: &mut Option<MatchSession>, 
                 return;
             }
             let now = m.rec.now();
+            let league = m.target.game == Game::League;
 
             // Live Client data only exists while the game process runs.
-            if let Some(pid) = game_pid {
+            if let Some(pid) = game_pid.filter(|_| league) {
                 if m.tracker_pid != Some(pid) {
                     // New game inside a full session: fresh tracker and clock offset.
                     m.tracker = MatchTracker::default();
@@ -262,7 +328,7 @@ fn tick(core: &Arc<Core>, live: &LiveClient, active: &mut Option<MatchSession>, 
                 if m.gs.collect_apm {
                     m.apm[sec] = m.apm[sec].saturating_add(actions as u16);
                 }
-                if inp.take_ult_presses() > 0 && m.tracker.ult_level > 0 && m.gs.event_enabled("ultimate") && now - m.last_ult > 15.0 && game_pid.is_some() {
+                if league && inp.take_ult_presses() > 0 && m.tracker.ult_level > 0 && m.gs.event_enabled("ultimate") && now - m.last_ult > 15.0 && game_pid.is_some() {
                     m.last_ult = now;
                     let tm = m.gs.timing_for("ultimate");
                     push_event(core, m, RecEvent { t: (now - 0.5).max(0.0), kind: "ultimate".into(), label: "Ultimate".into(), multi: None, before: tm.before, after: tm.after, ..Default::default() });
@@ -271,9 +337,11 @@ fn tick(core: &Arc<Core>, live: &LiveClient, active: &mut Option<MatchSession>, 
 
             process_pending(core, m, false);
 
-            // End of match: game process gone, or the game reported its end.
-            let ended = if m.mode == "session" {
-                game_pid.is_none() && client_pid.is_none()
+            let ended = if !league {
+                tft_match != Some(m.target.pid)
+            } else if m.mode == "session" {
+                // Full-session monitor capture must give up the launcher when TFT opens.
+                game_pid.is_none() && (client_pid.is_none() || tft_open)
             } else if game_pid.is_none() {
                 true
             } else if m.tracker.result.is_some() {
@@ -288,14 +356,15 @@ fn tick(core: &Arc<Core>, live: &LiveClient, active: &mut Option<MatchSession>, 
                 let apm = recent.iter().map(|&a| a as u32).sum::<u32>() * 60 / recent.len().max(1) as u32;
                 let mut st = core.status.write();
                 st.state = "recording".into();
+                st.game = Some(m.target.game.name().into());
                 st.mode = Some(m.mode.clone());
                 st.session_id = Some(m.session.id.clone());
                 st.title = Some(m.session.title.clone());
                 st.elapsed = now;
                 st.champion = m.tracker.champion.clone();
                 st.champion_key = m.tracker.champion_key.clone();
-                st.kda = Some(m.tracker.kda.clone());
-                st.events_status = if m.events_ok { "good".into() } else { "down".into() };
+                st.kda = league.then(|| m.tracker.kda.clone());
+                st.events_status = if !league { "idle" } else if m.events_ok { "good" } else { "down" }.into();
                 st.events = m.events.clone();
                 st.clips_saved = m.clips_saved;
                 st.bookmarking = m.bookmark.is_some();
@@ -306,8 +375,8 @@ fn tick(core: &Arc<Core>, live: &LiveClient, active: &mut Option<MatchSession>, 
             core.emit_status();
 
             if ended {
-                if let (Some(pid), false) = (game_pid, m.mode == "session") {
-                    FINISHED_GAME_PID.store(pid, Ordering::Relaxed);
+                if league && m.mode != "session" {
+                    detection.finished_league_pid = game_pid;
                 }
                 let m = active.take().unwrap();
                 finish_match(core, m);
@@ -350,26 +419,31 @@ fn audio_config(settings: &Settings, game_pid: Option<u32>) -> AudioConfig {
     }
 }
 
-fn start_match(core: &Arc<Core>, settings: &Settings, pid: u32, game_pid: Option<u32>, session_mode: bool) -> anyhow::Result<Option<MatchSession>> {
+fn start_match(core: &Arc<Core>, settings: &Settings, target: GameTarget) -> anyhow::Result<Option<MatchSession>> {
     let gs = settings.games.lol.clone();
-    let class = if session_mode && game_pid != Some(pid) { None } else { Some("RiotWindowClass") };
-    let Some(hwnd) = platform::main_window_of(pid, class).or_else(|| platform::main_window_of(pid, None)) else { return Ok(None) };
+    let league = target.game == Game::League;
+    let session_mode = league && gs.capture_mode == "session";
+    let class = (league && (!session_mode || target.gameplay_pid == Some(target.pid))).then_some("RiotWindowClass");
+    let hwnd = platform::main_window_of(target.pid, class)
+        .or_else(|| class.and_then(|_| platform::main_window_of(target.pid, None)));
+    let Some(hwnd) = hwnd else { return Ok(None) };
     if platform::is_minimized(hwnd) {
         return Ok(None);
     }
     let Some((ww, wh)) = platform::window_size(hwnd) else { return Ok(None) };
-    // League creates its window tiny and resizes it while loading; size the capture from the real one.
+    // Wait for the gameplay window to reach a usable size.
     if !session_mode && (ww < 640 || wh < 360) {
         return Ok(None);
     }
     let encoder = crate::ffmpeg::best_encoder(&settings.video.encoder);
 
-    let mode = gs.capture_mode.clone();
-    let n = core.library.next_match_number(LOL_GAME);
+    let mode = if league { gs.capture_mode.clone() } else { "match".into() };
+    let game = target.game.name();
+    let n = core.library.next_match_number(game);
     let title = if session_mode { format!("Session {n:02}") } else { format!("Match {n:02}") };
-    let session = core.library.create_session(LOL_GAME, &title, &mode)?;
+    let session = core.library.create_session(game, &title, &mode)?;
 
-    let (target, (size, stretch)) = if session_mode {
+    let (capture_target, (size, stretch)) = if session_mode {
         let mon = platform::monitor_of_window(hwnd);
         let m = platform::monitors().into_iter().find(|m| m.handle == mon);
         let (mw, mh) = m.map(|m| (m.width, m.height)).unwrap_or((ww, wh));
@@ -386,7 +460,7 @@ fn start_match(core: &Arc<Core>, settings: &Settings, pid: u32, game_pid: Option
         .fold(0.0, f64::max)
         + 15.0;
     let rec = Recorder::start_for_mode(&mode, CaptureOptions {
-        target,
+        target: capture_target,
         fps: settings.video.fps,
         size: Some(size),
         stretch,
@@ -396,14 +470,23 @@ fn start_match(core: &Arc<Core>, settings: &Settings, pid: u32, game_pid: Option
         encoder,
         encoder_preset: settings.video.encoder_preset.clone(),
         bitrate_kbps: settings.video.bitrate_kbps,
-        audio: audio_config(settings, game_pid),
+        audio: audio_config(settings, target.gameplay_pid),
         webcam: settings.webcam.enabled.then(|| settings.webcam.device.clone()).filter(|d| !d.is_empty()),
         file: full.then(|| session.dir.join(format!("{}.mp4", crate::paths::sanitize(&title)))),
         ring: (!full).then(|| RingOptions { in_ram: settings.video.buffer != "disk", temp_dir: session.dir.join(".buffer"), keep_secs: keep }),
     })?;
 
-    let needs_input = gs.collect_apm || gs.event_enabled("ultimate");
+    let needs_input = gs.collect_apm || (league && gs.event_enabled("ultimate"));
     let input = needs_input.then(|| InputMonitor::start(hwnd, &gs.hotkeys.ultimate_key, gs.collect_apm));
+    set_status(core, |s| {
+        s.state = "recording".into();
+        s.game = Some(game.into());
+        s.mode = Some(mode.clone());
+        s.session_id = Some(session.id.clone());
+        s.title = Some(title.clone());
+        s.events_status = if league { "down" } else { "idle" }.into();
+        s.message = None;
+    });
     core.register_hotkeys(true);
     if gs.dashboard_on_secondary && platform::monitors().len() > 1 {
         core.open_dashboard(hwnd);
@@ -435,11 +518,12 @@ fn start_match(core: &Arc<Core>, settings: &Settings, pid: u32, game_pid: Option
             ja: "{shown} を開始しました", ko: "{shown} 시작됨", ru: "{shown}: начало"), &what);
     }
     let discord = (settings.general.discord_presence && !settings.general.discord_app_id.is_empty())
-        .then(|| crate::discord::Presence::start(&settings.general.discord_app_id, &what))
+        .then(|| crate::discord::Presence::start(&settings.general.discord_app_id, game, &what))
         .flatten();
-    log::info!("recording {title} ({mode}) at {}x{}", size.0, size.1);
+    log::info!("recording {game} {title} ({mode}) at {}x{}", size.0, size.1);
     core.library_changed();
     Ok(Some(MatchSession {
+        target,
         session,
         webcam_visible: settings.webcam.mode == "always",
         mode,
@@ -618,32 +702,38 @@ fn finish_match(core: &Arc<Core>, mut m: MatchSession) {
     core.close_dashboard();
     drop(m.discord.take());
 
-    let MatchSession { mut session, rec, tracker, events, apm, mode, clips_saved, .. } = m;
+    let MatchSession { target, mut session, rec, tracker, events, apm, mode, clips_saved, .. } = m;
     let finished = rec.stop();
     session.ended_at = Some(chrono::Local::now());
-    session.champion = tracker.champion.clone();
-    session.champion_key = tracker.champion_key.clone();
-    session.kda = tracker.champion.as_ref().map(|_| tracker.kda.clone());
-    session.result = tracker.result.clone();
-    session.game_mode = tracker.game_mode.clone();
-    let _ = core.library.save_session(&session);
+    if target.game == Game::League {
+        session.kda = tracker.champion.is_some().then_some(tracker.kda);
+        session.champion = tracker.champion;
+        session.champion_key = tracker.champion_key;
+        session.result = tracker.result;
+        session.game_mode = tracker.game_mode;
+    }
+    if let Err(e) = core.library.save_session(&session) {
+        log::error!("could not save session metadata: {e:#}");
+    }
 
     let mut saved_any = clips_saved > 0;
     match finished {
         Ok(f) => {
             if let Some(file) = f.file {
-                match core.library.add_file(&session, if mode == "session" { "session" } else { "match" }, &session.title, &file, events, apm, None) {
-                    Ok(_) => saved_any = true,
-                    Err(e) => log::error!("could not register recording: {e:#}"),
+                if file.is_file() {
+                    match core.library.add_file(&session, if mode == "session" { "session" } else { "match" }, &session.title, &file, events, apm, None) {
+                        Ok(_) => saved_any = true,
+                        Err(e) => log::error!("could not register recording: {e:#}"),
+                    }
+                } else {
+                    log::error!("finalized recording is missing: {}", file.display());
                 }
             }
         }
         Err(e) => log::error!("stopping capture failed: {e:#}"),
     }
     if !saved_any {
-        // Manual mode without captures: leave nothing behind.
-        let _ = std::fs::remove_dir_all(&session.dir);
-        core.library.reload();
+        core.library.discard_empty_session(&session);
     }
     if let Some(key) = session.champion_key.clone() {
         std::thread::spawn(move || {
@@ -666,11 +756,21 @@ fn finish_match(core: &Arc<Core>, mut m: MatchSession) {
             ja: "{shown} を保存しました", ko: "{shown} 저장됨", ru: "{shown}: сохранено"), &format!("{res}{kda}"));
     }
     set_status(core, |s| {
-        *s = crate::core::Status { state: "idle".into(), events_status: "idle".into(), ..Default::default() };
+        *s = crate::core::Status {
+            state: "idle".into(),
+            events_status: "idle".into(),
+            screen_recording: s.screen_recording,
+            screen_elapsed: s.screen_elapsed,
+            ..Default::default()
+        };
     });
     core.housekeeping();
     core.library_changed();
-    if saved_any && settings.games.lol.open_app_on_end {
+    let open_app_on_end = match target.game {
+        Game::League => settings.games.lol.open_app_on_end,
+        Game::Tft => settings.games.tft.open_app_on_end,
+    };
+    if saved_any && open_app_on_end {
         core.show_main();
         let _ = core.app.emit("open-session", session.id.clone());
     }
@@ -831,4 +931,33 @@ fn finish_screen(core: &Arc<Core>, s: ScreenSession) {
         Err(e) => log::error!("screen recording failed: {e:#}"),
     }
     core.library_changed();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tft_takes_priority_over_the_league_launcher_only() {
+        let gs = GameSettings { capture_mode: "session".into(), ..Default::default() };
+        let launcher = Some(10);
+        let league_pid = Some(20);
+        let tft_pid = Some(30);
+
+        let league = select_target(&gs, league_pid, launcher, true, tft_pid).unwrap();
+        assert_eq!(league.game, Game::League);
+        assert_eq!(league.pid, 10);
+        assert_eq!(league.gameplay_pid, league_pid);
+
+        let tft = select_target(&gs, None, launcher, true, tft_pid).unwrap();
+        assert_eq!(tft.game, Game::Tft);
+        assert_eq!(tft.pid, 30);
+        assert_eq!(tft.gameplay_pid, tft_pid);
+
+        assert!(select_target(&gs, None, launcher, true, None).is_none());
+        assert_eq!(select_target(&gs, None, launcher, false, None).unwrap().game, Game::League);
+
+        let league_disabled = GameSettings { enabled: false, ..gs };
+        assert_eq!(select_target(&league_disabled, league_pid, launcher, true, tft_pid).unwrap().game, Game::Tft);
+    }
 }

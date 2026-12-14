@@ -1,12 +1,12 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import { mediaSrc } from '../lib/state.svelte';
-  import { clock, displayTitle } from '../lib/format.svelte';
+  import { clock, displayTitle, gameName } from '../lib/format.svelte';
   import { t } from '../lib/i18n.svelte';
   import { filterKey, meta } from '../lib/events';
   import type { Recording } from '../lib/types';
 
-  let { rec, active = false, onclick, compact = false }: { rec: Recording; active?: boolean; onclick: () => void; compact?: boolean } = $props();
+  let { rec, game, active = false, onclick, compact = false }: { rec: Recording; game?: string; active?: boolean; onclick: () => void; compact?: boolean } = $props();
 
 
   const counts = $derived.by(() => {
@@ -26,6 +26,7 @@
   <div class="meta">
     <span class="title">{displayTitle(rec.title)}</span>
     <span class="sub">
+      {#if game}<span>{gameName(game)}</span>{/if}
       <span class="kind">{t.kinds[rec.kind] ?? rec.kind}</span>
       {#each counts as [k, n] (k)}
         <span class="ev" style="color:{meta(k).color}"><Icon name={meta(k).icon} size={12} /><span class="num">{n}</span></span>

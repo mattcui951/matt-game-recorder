@@ -1,10 +1,11 @@
 # Status
 
 Updated: 2026-12-14
-Version: 1.2.3 (pending publication)
+Version: 1.2.3 (released)
 
 ## In progress
 
+- Windows TFT auto-recording is on the development branch, off by default. It is not in 1.2.3.
 - 1.1.0 is the first release with macOS: universal DMG and updater bundle, Developer ID signed,
   notarized (Apple: Accepted) and stapled by the release workflow; `latest.json` lists
   windows-x86_64, darwin-aarch64 and darwin-x86_64. The old `macos-v1.0.1` release from Mac
@@ -16,6 +17,9 @@ Version: 1.2.3 (pending publication)
 
 ## Unverified
 
+- The real TFT ranked match supplied log signals only. Check video, game-only audio and
+  window changes in a real match. Double Up and special modes need their own observations.
+  In the second short simulated match the audio track ended 0.25 s before video.
 - Windows 10 clean install and upgrade, including main and live dashboard icons in the real
   Alt+Tab switcher. The affected gameplay PC still needs a solo recording, a phone photo
   during capture and a saved MP4 comparison. Its exact OS build and recorder version are unknown.
@@ -34,9 +38,9 @@ Version: 1.2.3 (pending publication)
 
 ## Next
 
-- Verify match boundaries in the standalone TFT client on Windows before adding automatic
-  capture. Keep TFT settings and recordings separate from League. Proposal only so far.
-- One 552 kB JS chunk (all eight locales); Vite warns over 500 kB. Harmless for a local app;
+- Enable TFT in Settings > Games and verify the saved recording after a real standard match.
+  Check early elimination, spectating and reconnects before broadening mode support.
+- One 556 kB JS chunk (all eight locales); Vite warns over 500 kB. Harmless for a local app;
   lazy-loading locales would clear it.
 - Highlights mode saves disk but not CPU or GPU,
   because the game is still encoded into a memory buffer to have the seconds before each event.
@@ -53,6 +57,13 @@ Version: 1.2.3 (pending publication)
 
 ## Recently done
 
+- Windows TFT development build. A live ranked game on December 14 yielded a single
+  35:01 interval from server welcome to the results screen. Replaying the log skipped the
+  tutorial, matchmaking and ready check. Two synthetic games in one client produced two
+  playable MP4s with sound. Verified bookmarks, a screenshot, a supercut, the League
+  regression fixture and settings in eight locales. Passed 42 Rust tests, Clippy and Svelte checks.
+- (1.2.3) Published Windows and notarized universal macOS builds. Verified all three
+  updater targets and release signatures.
 - (1.2.3) Folder moves stage files before switching, backups reject nested destinations,
   and imports preserve colliding files. A locked file now fails the delete and rolls back the
   selection. Restore and purge report failures. Added three Rust regression tests.

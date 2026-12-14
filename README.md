@@ -6,6 +6,14 @@ play you want to see in two clicks. No account, no cloud, no ads.
 
 [**Download the latest release**](https://github.com/mattcui951/matt-game-recorder/releases/latest)
 
+**Teamfight Tactics on Windows** is available in the development build. In Settings, open
+Games and enable Teamfight Tactics. The recorder uses the standalone client's local log to
+detect standard matches. It starts during loading and saves the game window when you leave
+the match. The lobby, ready check and introductory tutorial do not start a TFT recording.
+Use the same bookmark and screenshot shortcuts as League. TFT matches have their own library
+section and use the shared audio, video and storage settings. Automatic combat highlights and
+placement are unavailable.
+
 ![A recorded match: the video, the event timeline with an APM graph, and the list of moments](docs/screenshots/match-viewer.webp)
 
 **Contents**
@@ -29,7 +37,7 @@ play you want to see in two clicks. No account, no cloud, no ads.
 
 ### Every moment, already marked
 
-Kills, deaths, assists, multikills, ultimates, dragons, barons, heralds, turrets, inhibitors and
+In League, kills, deaths, assists, multikills, ultimates, dragons, barons, heralds, turrets, inhibitors and
 the win itself land on the timeline while you play, read live from Riot's own game data. Click a
 moment and the video jumps there. Filter to just your deaths for a quick review, or just your
 kills for the fun part. The APM graph underneath shows where your hands were busiest.

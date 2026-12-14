@@ -84,6 +84,7 @@ pub struct Status {
     pub state: String,
     /// match | highlights | manual | session
     pub mode: Option<String>,
+    pub game: Option<String>,
     pub session_id: Option<String>,
     pub title: Option<String>,
     pub elapsed: f64,

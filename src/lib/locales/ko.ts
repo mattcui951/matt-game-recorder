@@ -67,7 +67,7 @@ export const ko: Messages = {
     check: '업데이트 확인',
     auto: '자동으로 업데이트 확인',
     version: (v) => `버전 ${v}`,
-    note: '새 버전은 앱의 GitHub 릴리스에서 받으며 계정이 필요 없습니다. 항상 먼저 물어보고, League가 실행 중이거나 게임을 녹화하는 중에는 업데이트하지 않습니다. 녹화와 설정은 그대로 유지됩니다.',
+    note: '새 버전은 앱의 GitHub 릴리스에서 받으며 계정이 필요 없습니다. 먼저 동의를 구하고 게임이나 녹화가 끝난 후에 업데이트합니다. 녹화와 설정은 그대로 유지됩니다.',
   },
   dates: {
     today: '오늘',
@@ -234,6 +234,7 @@ export const ko: Messages = {
   },
   gameNames: {
     'League of Legends': '리그 오브 레전드',
+    'Teamfight Tactics': '전략적 팀 전투',
     'Screen recorder': '화면 녹화',
     'Video editor': '동영상 편집기',
   },
@@ -367,6 +368,7 @@ export const ko: Messages = {
     moments: '캡처한 순간',
     clipsSaved: (n) => `클립 ${n}개 저장됨`,
     empty: '처치, 죽음, 오브젝트가 일어나는 대로 여기에 표시됩니다.',
+    noBookmarks: '아직 책갈피가 없습니다.',
     bookmarking: '수동 캡처 중',
   },
   library: {
@@ -437,10 +439,7 @@ export const ko: Messages = {
     tryDifferent: '다른 검색어, 날짜, 필터를 사용해 보세요.',
     showEverything: '모두 표시',
     noRecordings: '아직 녹화가 없습니다',
-    noRecordingsText: (mode) => `위의 가져오기로 예전 Outplayed 동영상을 가져오거나, 리그 오브 레전드 게임을 시작하면 자동으로 녹화됩니다(${mode}).`,
-    modeHighlights: '하이라이트만',
-    modeManual: '수동 캡처',
-    modeMatch: '게임 전체',
+    noRecordingsText: '설정에서 녹화할 게임을 선택하거나 위의 가져오기로 Outplayed 동영상을 추가하세요.',
     recordingSettings: '녹화 설정',
     noFavorites: '아직 즐겨찾기가 없습니다',
     noFavoritesText: '플레이어에서 녹화에 별표를 하면 여기에 모입니다. 즐겨찾기는 자동으로 삭제되지 않습니다.',
@@ -486,7 +485,12 @@ export const ko: Messages = {
       lolHint: '실시간 게임 이벤트, 하이라이트, APM',
       gameSettings: '게임 설정',
       record: '리그 오브 레전드 녹화',
-      more: '나중에 다른 게임도 추가할 수 있습니다. 지금은 리그 오브 레전드만 지원합니다.',
+    },
+    tft: {
+      hint: '전체 게임 녹화, 책갈피, 스크린샷',
+      record: '전략적 팀 전투 자동 녹화',
+      lead: '표준 게임은 로딩 화면부터 게임이 끝날 때까지 녹화합니다. 튜토리얼은 녹화하지 않습니다.',
+      hotkeysLead: '책갈피와 스크린샷 단축키는 리그 오브 레전드와 공유합니다. 변경 사항은 두 게임에 모두 적용됩니다.',
     },
     capture: {
       title: '캡처',

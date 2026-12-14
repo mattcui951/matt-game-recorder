@@ -1019,7 +1019,7 @@ impl Run<'_> {
         let n = core.library.next_match_number_on(&game, item.when.date_naive());
         let noun = if game == "Screen recorder" { "Screen recording" } else if item.kind == "session" { "Session" } else { "Match" };
         let mut session = core.library.create_session_at(&game, &format!("{noun} {n:02}"), "match", item.when)?;
-        if let Some(op) = op {
+        if let Some(op) = op.filter(|_| game == crate::game::LOL_GAME) {
             session.champion = op.champion.clone();
             session.champion_key = op.champion.as_deref().map(champion_key);
             session.kda = op.kda.clone();
@@ -1152,8 +1152,7 @@ pub fn import_outplayed(core: &Arc<Core>, folder: &Path, ctx: &JobCtx, opts: Opt
     remember("outplayed", folder, ctx.is_paused(), opts);
     let result = import_outplayed_inner(core, folder, ctx, opts.include_deleted, opts.delete_sources);
     forget();
-    // Drop sessions created for videos that never finished (cancel, error, full disk).
-    if core.library.recover_partials() > 0 || result.is_err() {
+    if result.is_err() {
         core.library_changed();
     }
     result
@@ -1329,7 +1328,7 @@ fn import_outplayed_inner(core: &Arc<Core>, folder: &Path, ctx: &JobCtx, include
     // The GPU converts the whole time. With CPU help on, the processor converts another video
     // alongside it; turning help off hands that video back to the GPU.
     let helper = crate::ffmpeg::family(&encoder) != "cpu";
-    std::thread::scope(|scope| -> Result<()> {
+    let conversion = std::thread::scope(|scope| -> Result<()> {
         let cpu = helper.then(|| scope.spawn(|| run.cpu_worker()));
         let gpu = run.gpu_worker(&encoder);
         if gpu.is_err() {
@@ -1337,7 +1336,16 @@ fn import_outplayed_inner(core: &Arc<Core>, folder: &Path, ctx: &JobCtx, include
         }
         let cpu = cpu.map_or(Ok(()), |h| h.join().unwrap_or_else(|_| Err(anyhow::anyhow!("the CPU encoder crashed"))));
         gpu.and(cpu)
-    })?;
+    });
+    // Startup recovery scans all games and would finalize a live recording here.
+    let mut removed = false;
+    for session in run.state.lock().sessions.values() {
+        removed |= core.library.discard_empty_session(session);
+    }
+    if removed {
+        core.library_changed();
+    }
+    conversion?;
     let (imported, failed) = {
         let s = run.state.lock();
         (s.imported, s.failed)

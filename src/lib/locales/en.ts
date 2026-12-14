@@ -54,7 +54,7 @@ export const en = {
     check: 'Check for updates',
     auto: 'Check for updates automatically',
     version: (v: string) => `Version ${v}`,
-    note: 'New versions come from the app\'s GitHub releases; no account needed. It asks first, and never updates while League is running or a match is being recorded. Your recordings and settings are kept.',
+    note: 'Updates come from the app’s GitHub releases. No account is needed. The app asks first and waits until your match or recording is over. Your recordings and settings are kept.',
   },
   dates: {
     today: 'Today',
@@ -205,6 +205,7 @@ export const en = {
   /** Game names as stored with each session (folder names in the media folder). */
   gameNames: {
     'League of Legends': 'League of Legends',
+    'Teamfight Tactics': 'Teamfight Tactics',
     'Screen recorder': 'Screen recorder',
     'Video editor': 'Video editor',
   } as Record<string, string>,
@@ -338,6 +339,7 @@ export const en = {
     moments: 'Captured moments',
     clipsSaved: (n: number) => s(n, 'clip saved', 'clips saved'),
     empty: 'Kills, deaths and objectives appear here as they happen.',
+    noBookmarks: 'No bookmarks yet.',
     bookmarking: 'Manual capture running',
   },
   library: {
@@ -409,10 +411,7 @@ export const en = {
     tryDifferent: 'Try a different search, date or filter.',
     showEverything: 'Show everything',
     noRecordings: 'No recordings yet',
-    noRecordingsText: (mode: string) => `Import your old Outplayed videos with Import above, or start a League of Legends match and it will be recorded automatically (${mode}).`,
-    modeHighlights: 'highlights only',
-    modeManual: 'manual captures',
-    modeMatch: 'full match',
+    noRecordingsText: 'Choose which games to record in Settings, or use Import to add your Outplayed videos.',
     recordingSettings: 'Recording settings',
     noFavorites: 'No favorites yet',
     noFavoritesText: 'Star a recording in the player to keep it here. Favorites are never auto-deleted.',
@@ -459,7 +458,12 @@ export const en = {
       lolHint: 'Live game events, highlights, APM',
       gameSettings: 'Game settings',
       record: 'Record League of Legends',
-      more: 'More games can be added later; only League of Legends is supported for now.',
+    },
+    tft: {
+      hint: 'Full matches, bookmarks and screenshots',
+      record: 'Automatically record Teamfight Tactics',
+      lead: 'Recording starts when a standard match begins loading and stops when the match ends. Tutorials are skipped.',
+      hotkeysLead: 'Bookmark and screenshot hotkeys are shared with League of Legends. Changes apply to both games.',
     },
     capture: {
       title: 'Capture',

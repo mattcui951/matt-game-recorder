@@ -499,7 +499,7 @@ impl Library {
             (i.sessions.values().cloned().collect(), i.recordings.values().cloned().collect())
         };
         let mut changed = 0;
-        for mut s in sessions {
+        for mut s in sessions.into_iter().filter(|s| s.game == crate::game::LOL_GAME) {
             let recs: Vec<&Recording> = recordings.iter().filter(|r| r.session_id == s.id).collect();
             // Converted from Outplayed: every video carries its source fingerprint. Our own
             // recordings get their result from the game itself and are left alone.
@@ -884,26 +884,25 @@ impl Library {
         let mut n = 0;
         for part in found {
             let dir = part.parent().unwrap().to_path_buf();
+            let Some(mut session) = read_json::<Session>(&dir.join(SESSION_FILE)) else {
+                log::warn!("missing session metadata for {}", part.display());
+                continue;
+            };
+            session.dir = dir.clone();
             let stem = part.file_name().unwrap().to_string_lossy().trim_end_matches(".part.mp4").to_string();
             let fin = paths::unique_file(&dir, &stem, "mp4");
             if crate::ffmpeg::remux_faststart(&part, &fin).is_err() {
                 log::warn!("could not recover {}", part.display());
                 continue;
             }
-            let _ = std::fs::remove_file(&part);
-            let session = read_json::<Session>(&dir.join(SESSION_FILE)).map(|mut s| {
-                s.dir = dir.clone();
-                s
-            });
-            let session = match session {
-                Some(s) => s,
-                None => continue,
-            };
             let kind = if session.capture_mode == "session" { "session" } else if session.capture_mode == "screen" { "screen" } else { "match" };
             if self.add_file(&session, kind, &stem, &fin, vec![], vec![], None).is_ok() {
+                let _ = std::fs::remove_file(&part);
                 self.write().sessions.insert(session.id.clone(), session);
                 log::info!("recovered {}", fin.display());
                 n += 1;
+            } else {
+                let _ = std::fs::remove_file(&fin);
             }
         }
         // Sessions that never produced anything (crash before the first frame).
@@ -912,13 +911,29 @@ impl Library {
             inner.sessions.values().filter(|s| !inner.recordings.values().any(|r| r.session_id == s.id)).cloned().collect()
         };
         for s in empty {
-            let only_meta = std::fs::read_dir(&s.dir).map(|rd| rd.flatten().all(|e| e.file_name() == SESSION_FILE || e.file_name() == ".buffer")).unwrap_or(false);
-            if only_meta {
-                let _ = std::fs::remove_dir_all(&s.dir);
-                self.write().sessions.remove(&s.id);
-            }
+            self.discard_empty_session(&s);
         }
         n
+    }
+
+    /// A capture can have media but no sidecar if the final save failed.
+    pub fn discard_empty_session(&self, session: &Session) -> bool {
+        let dir = &session.dir;
+        let Ok(mut files) = std::fs::read_dir(dir) else { return false };
+        if !files.all(|entry| entry.is_ok_and(|e| e.file_name() == SESSION_FILE || e.file_name() == ".buffer")) {
+            return false;
+        }
+        if let Err(err) = std::fs::remove_dir(dir.join(".buffer")) {
+            if err.kind() != std::io::ErrorKind::NotFound {
+                return false;
+            }
+        }
+        if std::fs::remove_file(dir.join(SESSION_FILE)).is_err() {
+            return false;
+        }
+        let _ = std::fs::remove_dir(dir);
+        self.write().sessions.remove(&session.id);
+        true
     }
 
     pub fn ensure_not_protected(&self, id: &str, protected: &[String]) -> Result<()> {
@@ -939,6 +954,50 @@ fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finishing_an_import_or_failed_capture_preserves_unindexed_game_video() {
+        let root = std::env::temp_dir().join(format!("mgr-active-{}", uuid::Uuid::new_v4().simple()));
+        let lib = Library::new(root.clone());
+        let game = lib.create_session("Teamfight Tactics", "Match 01", "match").unwrap();
+        let import = lib.create_session("League of Legends", "Match 01", "match").unwrap();
+        let partial = game.dir.join("Match 01.part.mp4");
+        std::fs::write(&partial, b"active").unwrap();
+        assert!(lib.discard_empty_session(&import));
+        assert!(!lib.discard_empty_session(&game));
+        let saved = game.dir.join("Match 01.mp4");
+        std::fs::rename(partial, &saved).unwrap();
+        assert!(!lib.discard_empty_session(&game));
+        assert_eq!(std::fs::read(saved).unwrap(), b"active");
+        assert!(game.dir.join(SESSION_FILE).exists());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn tft_and_league_matches_have_separate_numbers_and_results() {
+        let root = std::env::temp_dir().join(format!("mgr-games-{}", uuid::Uuid::new_v4().simple()));
+        let lib = Library::new(root.clone());
+        let at = Local::now();
+        let mut ids = Vec::new();
+        for game in ["Teamfight Tactics", crate::game::LOL_GAME] {
+            assert_eq!(lib.next_match_number_on(game, at.date_naive()), 1);
+            let s = lib.create_session_at(game, "Match 01", "match", at).unwrap();
+            let mut r: Recording = serde_json::from_value(serde_json::json!({
+                "id": s.id, "sessionId": s.id, "kind": "match", "title": s.title,
+                "file": "Match 01.mp4", "createdAt": at, "sourceFingerprint": "imported",
+            })).unwrap();
+            r.dir = s.dir.clone();
+            std::fs::write(r.path(), b"video").unwrap();
+            lib.save_recording(&mut r).unwrap();
+            ids.push(s.id);
+        }
+        let lib = Library::new(root.clone());
+        assert_eq!(lib.repair_imported_results(), 1);
+        assert!(lib.session(&ids[0]).unwrap().result.is_none());
+        assert_eq!(lib.session(&ids[1]).unwrap().result.as_deref(), Some("loss"));
+        assert_eq!(lib.next_match_number_on("Teamfight Tactics", at.date_naive()), 2);
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     fn kill(t: f64) -> RecEvent {
         RecEvent { t, kind: "kill".into(), label: "Killed X".into(), before: 12.0, after: 8.0, champion: Some("Ahri".into()), ..Default::default() }

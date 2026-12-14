@@ -15,7 +15,14 @@ On Windows:
 - **Files**: ffmpeg writes fragmented MP4 to a pipe. Full match: fragments go to a file that is
   finalized at the end. Highlights/manual: fragments sit in a RAM (or disk) ring buffer and clips
   are cut by copying fragments, no re-encode. Keyframes every 2 s.
-- **Events**: Riot's Live Client Data API (`https://127.0.0.1:2999`) is polled once a second.
+- **Teamfight Tactics** uses the window and audio process of `TFTClient-Win64-Shipping.exe`.
+  The same process hosts both the lobby and the game. When enabled, the detector reads
+  `%LOCALAPPDATA%\TFT\Saved\Logs\TFT.log` and recognizes the standard match map in the
+  server welcome. The tutorial also enters `InGame`. Only the standard map should start
+  a recording. The end-of-game screen, a return to the frontend or a process exit ends it.
+  `TFTEoGStats.json` changes during play and cannot reliably signal the end.
+  These are observed client messages and can change after a patch. Keep raw logs private.
+- **League events**: Riot's Live Client Data API (`https://127.0.0.1:2999`) is polled once a second.
   Kills, deaths, assists, multikills, enemy turrets/inhibitors, ally dragon/herald/baron and
   victory are mapped to the active player. Ultimate is detected from the ultimate key while
   the game has focus (the API does not report casts). APM comes from low-level input hooks,

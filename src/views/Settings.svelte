@@ -11,11 +11,17 @@
   import { app, checkUpdate, errorText, go, installUpdate, osName, releaseUrl, setLanguage, toast, updateBlocked, updateSettings } from '../lib/state.svelte';
   import { openUrl } from '@tauri-apps/plugin-opener';
   import { meta, SETTING_KINDS } from '../lib/events';
-  import { bytes, gameName } from '../lib/format.svelte';
+  import { bytes, gameName, LEAGUE, TFT } from '../lib/format.svelte';
   import { i18n, intlLocale, LANGUAGES, languageName, t } from '../lib/i18n.svelte';
   import type { Devices, Permissions, Settings } from '../lib/types';
 
   let { page }: { page: string } = $props();
+  let content: HTMLDivElement;
+  $effect(() => {
+    // Start at the page title even after leaving a long list of game settings.
+    page;
+    content.scrollTop = 0;
+  });
   const s = $derived(app.settings!);
   const deletedRecs = $derived(app.library.recordings.filter((r) => r.deletedAt));
   const deletedCount = $derived(deletedRecs.length);
@@ -39,6 +45,10 @@
   });
 
   const mac = $derived(app.platform === 'macos');
+  const games = $derived([
+    { id: 'lol' as const, name: LEAGUE, hint: t.settings.games.lolHint, record: t.settings.games.record },
+    { id: 'tft' as const, name: TFT, hint: t.settings.tft.hint, record: t.settings.tft.record },
+  ].filter((g) => g.id !== 'tft' || app.platform === 'windows'));
 
   // macOS: what the recorder may do. Read again when the window comes back to the front, which
   // is how the user returns from System Settings after allowing something.
@@ -148,6 +158,17 @@
   const NOTIFY = ['sessionStart', 'matchStart', 'matchEnd', 'manualCapture', 'gameEventCapture'] as const;
 </script>
 
+{#snippet bookmarkHotkeys()}
+  {@const g = s.games.lol}
+  {@const G = t.settings.lol}
+  <div class="row"><span>{G.bookmarking}</span><HotkeyInput label={G.bookmarkingAria} value={g.hotkeys.bookmarkToggle} onchange={(v) => set((x) => (x.games.lol.hotkeys.bookmarkToggle = v))} /></div>
+  <div class="row"><span>{t.settings.screen.before}</span><div class="ctl"><Select label={G.bookmarkingBefore} value={g.hotkeys.bookmarkToggleBefore} onchange={(v) => set((x) => (x.games.lol.hotkeys.bookmarkToggleBefore = v))} options={SECONDS} /></div></div>
+  <div class="row gap"><span>{t.settings.screen.bookmark}</span><HotkeyInput label={t.settings.screen.bookmark} value={g.hotkeys.placeBookmark} onchange={(v) => set((x) => (x.games.lol.hotkeys.placeBookmark = v))} /></div>
+  <div class="row"><span>{t.settings.screen.before}</span><div class="ctl"><Select label={t.settings.screen.bookmarkBefore} value={g.hotkeys.placeBefore} onchange={(v) => set((x) => (x.games.lol.hotkeys.placeBefore = v))} options={SECONDS} /></div></div>
+  <div class="row"><span>{t.settings.screen.after}</span><div class="ctl"><Select label={t.settings.screen.bookmarkAfter} value={g.hotkeys.placeAfter} onchange={(v) => set((x) => (x.games.lol.hotkeys.placeAfter = v))} options={SECONDS} /></div></div>
+  <div class="row gap"><span>{G.screenshot}</span><HotkeyInput label={G.screenshot} value={g.hotkeys.screenshot} onchange={(v) => set((x) => (x.games.lol.hotkeys.screenshot = v))} /></div>
+{/snippet}
+
 <div class="settings">
   <nav class="snav" aria-label={t.settings.sections}>
     <div class="sgroup">{t.settings.general}</div>
@@ -155,22 +176,25 @@
       <button class:on={page === n.id} onclick={() => go({ name: 'settings', page: n.id })}><Icon name={n.icon} size={16} />{t.settings.nav[n.id]}</button>
     {/each}
     <div class="sgroup">{t.settings.myGames}</div>
-    <button class:on={page === 'lol'} onclick={() => go({ name: 'settings', page: 'lol' })}><span class="lol-mark">L</span>{gameName('League of Legends')}</button>
+    {#each games as game (game.id)}
+      <button class:on={page === game.id} onclick={() => go({ name: 'settings', page: game.id })}><span class="game-mark" aria-hidden="true">{game.name[0]}</span>{gameName(game.name)}</button>
+    {/each}
     <div class="grow"></div>
     <div class="ver"><span class="num">v{app.version}</span><button class="link" onclick={() => api.quitApp()}>{t.settings.quit}</button></div>
   </nav>
 
-  <div class="content settings-page">
+  <div class="content settings-page" bind:this={content}>
     {#if page === 'games'}
       <h1>{t.settings.games.title}</h1>
       <p class="lead">{t.settings.games.lead}</p>
-      <div class="game-card">
-        <span class="lol-mark big">L</span>
-        <div class="gc-text"><strong>{gameName('League of Legends')}</strong><span>{t.settings.games.lolHint}</span></div>
-        <button class="btn ghost sm" onclick={() => go({ name: 'settings', page: 'lol' })}>{t.settings.games.gameSettings}</button>
-        <Toggle label={t.settings.games.record} checked={s.games.lol.enabled} onchange={(v) => set((x) => (x.games.lol.enabled = v))} />
-      </div>
-      <p class="note">{t.settings.games.more}</p>
+      {#each games as game (game.id)}
+        <div class="game-card">
+          <span class="game-mark big" aria-hidden="true">{game.name[0]}</span>
+          <div class="gc-text"><strong>{gameName(game.name)}</strong><span>{game.hint}</span></div>
+          <button class="btn ghost sm" aria-label="{t.settings.games.gameSettings} · {gameName(game.name)}" onclick={() => go({ name: 'settings', page: game.id })}>{t.settings.games.gameSettings}</button>
+          <Toggle label={game.record} checked={s.games[game.id].enabled} onchange={(v) => set((x) => (x.games[game.id].enabled = v))} />
+        </div>
+      {/each}
     {:else if page === 'capture'}
       {@const C = t.settings.capture}
       {@const V = t.settings.video}
@@ -395,10 +419,23 @@
           <div class="row"><span>{N[k]}</span><Toggle label={N[k]} checked={s.notifications[k]} onchange={(v) => set((x) => (x.notifications[k] = v))} /></div>
         {/each}
       </section>
+    {:else if page === 'tft' && app.platform === 'windows'}
+      {@const G = t.settings.tft}
+      <h1>{gameName(TFT)}</h1>
+      <p class="lead">{G.lead}</p>
+      <section class="sec">
+        <div class="row"><span>{G.record}</span><Toggle label={G.record} checked={s.games.tft.enabled} onchange={(v) => set((x) => (x.games.tft.enabled = v))} /></div>
+        <div class="row"><span>{t.settings.lol.openOnEnd}</span><Toggle label={t.settings.lol.openOnEnd} checked={s.games.tft.openAppOnEnd} onchange={(v) => set((x) => (x.games.tft.openAppOnEnd = v))} /></div>
+      </section>
+      <section class="sec">
+        <h2>{t.settings.lol.hotkeys}</h2>
+        <p class="sub-lead">{G.hotkeysLead}</p>
+        {@render bookmarkHotkeys()}
+      </section>
     {:else}
       {@const g = s.games.lol}
       {@const G = t.settings.lol}
-      <h1>{gameName('League of Legends')}</h1>
+      <h1>{gameName(LEAGUE)}</h1>
       <p class="lead">{G.lead}</p>
       <section class="sec">
         <div class="row"><span>{G.openOnEnd}</span><Toggle label={G.openOnEnd} checked={g.openAppOnEnd} onchange={(v) => set((x) => (x.games.lol.openAppOnEnd = v))} /></div>
@@ -449,12 +486,7 @@
       <section class="sec">
         <h2>{G.hotkeys}</h2>
         <p class="sub-lead">{G.hotkeysLead}</p>
-        <div class="row"><span>{G.bookmarking}</span><HotkeyInput label={G.bookmarkingAria} value={g.hotkeys.bookmarkToggle} onchange={(v) => set((x) => (x.games.lol.hotkeys.bookmarkToggle = v))} /></div>
-        <div class="row"><span>{t.settings.screen.before}</span><div class="ctl"><Select label={G.bookmarkingBefore} value={g.hotkeys.bookmarkToggleBefore} onchange={(v) => set((x) => (x.games.lol.hotkeys.bookmarkToggleBefore = v))} options={SECONDS} /></div></div>
-        <div class="row gap"><span>{t.settings.screen.bookmark}</span><HotkeyInput label={t.settings.screen.bookmark} value={g.hotkeys.placeBookmark} onchange={(v) => set((x) => (x.games.lol.hotkeys.placeBookmark = v))} /></div>
-        <div class="row"><span>{t.settings.screen.before}</span><div class="ctl"><Select label={t.settings.screen.bookmarkBefore} value={g.hotkeys.placeBefore} onchange={(v) => set((x) => (x.games.lol.hotkeys.placeBefore = v))} options={SECONDS} /></div></div>
-        <div class="row"><span>{t.settings.screen.after}</span><div class="ctl"><Select label={t.settings.screen.bookmarkAfter} value={g.hotkeys.placeAfter} onchange={(v) => set((x) => (x.games.lol.hotkeys.placeAfter = v))} options={SECONDS} /></div></div>
-        <div class="row gap"><span>{G.screenshot}</span><HotkeyInput label={G.screenshot} value={g.hotkeys.screenshot} onchange={(v) => set((x) => (x.games.lol.hotkeys.screenshot = v))} /></div>
+        {@render bookmarkHotkeys()}
         <div class="row"><span>{G.toggleApp}</span><HotkeyInput label={G.toggleAppAria} value={g.hotkeys.toggleApp} onchange={(v) => set((x) => (x.games.lol.hotkeys.toggleApp = v))} /></div>
         <div class="row"><span>{G.toggleWebcam}</span><HotkeyInput label={G.toggleWebcamAria} value={g.hotkeys.toggleWebcam} onchange={(v) => set((x) => (x.games.lol.hotkeys.toggleWebcam = v))} /></div>
         <div class="row"><span>{G.toggleDashboard}</span><HotkeyInput label={G.toggleDashboardAria} value={g.hotkeys.toggleDashboard} onchange={(v) => set((x) => (x.games.lol.hotkeys.toggleDashboard = v))} /></div>
@@ -509,9 +541,10 @@
     color: var(--text);
     box-shadow: inset 2px 0 0 var(--you);
   }
-  .lol-mark {
+  .game-mark {
     display: inline-grid;
     place-items: center;
+    flex: none;
     width: 18px;
     height: 18px;
     border-radius: 3px;
@@ -521,7 +554,7 @@
     font-weight: 700;
     font-size: 12px;
   }
-  .lol-mark.big {
+  .game-mark.big {
     width: 40px;
     height: 40px;
     font-size: 22px;
@@ -590,6 +623,9 @@
     background: var(--panel);
     border: 1px solid var(--seam);
     border-radius: var(--r-lg);
+  }
+  .game-card + .game-card {
+    margin-top: 8px;
   }
   .gc-text {
     display: grid;

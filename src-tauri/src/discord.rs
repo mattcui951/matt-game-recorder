@@ -46,7 +46,7 @@ fn read_frame(pipe: &mut Pipe) -> Option<()> {
 }
 
 impl Presence {
-    pub fn start(app_id: &str, state: &str) -> Option<Presence> {
+    pub fn start(app_id: &str, game: &str, state: &str) -> Option<Presence> {
         let mut pipe = (0..10).find_map(connect)?;
         pipe.write_all(&frame(0, &json!({ "v": 1, "client_id": app_id }))).ok()?;
         read_frame(&mut pipe)?;
@@ -57,7 +57,7 @@ impl Presence {
             "args": {
                 "pid": std::process::id(),
                 "activity": {
-                    "details": "Playing League of Legends",
+                    "details": format!("Playing {game}"),
                     "state": state,
                     "timestamps": { "start": start }
                 }

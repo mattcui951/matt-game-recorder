@@ -49,9 +49,9 @@ export function releaseUrl(version: string): string {
   return `${RELEASES}/tag/v${version}`;
 }
 
-/** Updating closes the app: not while League runs or a match is being recorded or saved. */
+/** Updating closes the app. Keep it open while waiting for a match, recording or saving. */
 export function updateBlocked(): boolean {
-  return app.status.screenRecording || app.status.state === 'recording' || app.status.state === 'saving' || app.status.eventsStatus !== 'idle';
+  return app.status.screenRecording || app.status.state === 'waiting' || app.status.state === 'recording' || app.status.state === 'saving' || app.status.eventsStatus !== 'idle';
 }
 
 export async function checkUpdate() {

@@ -68,7 +68,7 @@ export const zhCN: Messages = {
     check: '检查更新',
     auto: '自动检查更新',
     version: (v) => `版本 ${v}`,
-    note: '新版本来自应用的 GitHub 发布页，无需账号。更新前会先询问你；英雄联盟运行或正在录制对局时不会更新。你的录像和设置都会保留。',
+    note: '新版本来自应用的 GitHub 发布页，无需账号。应用会先征得你的同意，等对局或录制结束后再更新。录像和设置都会保留。',
   },
   dates: {
     today: '今天',
@@ -235,6 +235,7 @@ export const zhCN: Messages = {
   },
   gameNames: {
     'League of Legends': '英雄联盟',
+    'Teamfight Tactics': '云顶之弈',
     'Screen recorder': '屏幕录制',
     'Video editor': '视频剪辑',
   },
@@ -368,6 +369,7 @@ export const zhCN: Messages = {
     moments: '已捕捉的时刻',
     clipsSaved: (n) => `已保存 ${n} 个片段`,
     empty: '击杀、阵亡和目标会实时显示在这里。',
+    noBookmarks: '暂无书签。',
     bookmarking: '正在手动捕捉',
   },
   library: {
@@ -438,10 +440,7 @@ export const zhCN: Messages = {
     tryDifferent: '换个搜索词、日期或筛选条件试试。',
     showEverything: '显示全部',
     noRecordings: '还没有录像',
-    noRecordingsText: (mode) => `点上方的“导入”导入以前的 Outplayed 视频，或者开始一局英雄联盟，它会被自动录制（${mode}）。`,
-    modeHighlights: '仅高光',
-    modeManual: '手动捕捉',
-    modeMatch: '整场对局',
+    noRecordingsText: '在设置中选择要录制的游戏，也可以点击上方的“导入”添加以前的 Outplayed 视频。',
     recordingSettings: '录制设置',
     noFavorites: '还没有收藏',
     noFavoritesText: '在播放器里给录像加星，它就会出现在这里。收藏的录像永远不会被自动删除。',
@@ -487,7 +486,12 @@ export const zhCN: Messages = {
       lolHint: '实时游戏事件、高光、APM',
       gameSettings: '游戏设置',
       record: '录制英雄联盟',
-      more: '以后可以加入更多游戏，目前只支持英雄联盟。',
+    },
+    tft: {
+      hint: '整局录像、书签和截图',
+      record: '自动录制云顶之弈',
+      lead: '标准对局从加载画面开始录制，直到对局结束。新手教程不会录制。',
+      hotkeysLead: '书签和截图快捷键与英雄联盟共用，修改后对两款游戏都生效。',
     },
     capture: {
       title: '录制',

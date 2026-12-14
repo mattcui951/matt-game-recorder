@@ -304,6 +304,20 @@ impl GameSettings {
 #[serde(default, rename_all = "camelCase")]
 pub struct Games {
     pub lol: GameSettings,
+    pub tft: TftSettings,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TftSettings {
+    pub enabled: bool,
+    pub open_app_on_end: bool,
+}
+
+impl Default for TftSettings {
+    fn default() -> Self {
+        Self { enabled: false, open_app_on_end: true }
+    }
 }
 
 /// Theme and look. Colors are `#rrggbb` keyed by UI token (bg, panel, text, you, ...); the
@@ -428,5 +442,22 @@ impl Settings {
 
     pub fn media_folder(&self) -> PathBuf {
         PathBuf::from(&self.storage.media_folder)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Settings;
+
+    #[test]
+    fn older_settings_keep_tft_opted_out() {
+        let old: Settings = serde_json::from_str(r#"{"games":{"lol":{"enabled":false}}}"#).unwrap();
+        assert!(!old.games.lol.enabled);
+        assert!(!old.games.tft.enabled);
+        assert!(old.games.tft.open_app_on_end);
+
+        let tft: Settings = serde_json::from_str(r#"{"games":{"tft":{"enabled":true,"openAppOnEnd":false}}}"#).unwrap();
+        assert!(tft.games.tft.enabled);
+        assert!(!tft.games.tft.open_app_on_end);
     }
 }

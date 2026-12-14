@@ -68,7 +68,7 @@ export const zhTW: Messages = {
     check: '檢查更新',
     auto: '自動檢查更新',
     version: (v) => `版本 ${v}`,
-    note: '新版本來自應用程式的 GitHub 發行頁面，無需帳號。更新前會先詢問你；英雄聯盟正在執行或正在錄製對局時不會更新。你的錄影和設定都會保留。',
+    note: '新版本來自應用程式的 GitHub 發行頁面，無需帳號。應用程式會先徵得你的同意，等對戰或錄影結束後再更新。錄影和設定都會保留。',
   },
   dates: {
     today: '今天',
@@ -235,6 +235,7 @@ export const zhTW: Messages = {
   },
   gameNames: {
     'League of Legends': '英雄聯盟',
+    'Teamfight Tactics': '聯盟戰棋',
     'Screen recorder': '螢幕錄製',
     'Video editor': '影片編輯',
   },
@@ -368,6 +369,7 @@ export const zhTW: Messages = {
     moments: '已擷取的時刻',
     clipsSaved: (n) => `已儲存 ${n} 個片段`,
     empty: '擊殺、死亡和目標會即時顯示在這裡。',
+    noBookmarks: '尚無書籤。',
     bookmarking: '正在手動擷取',
   },
   library: {
@@ -438,10 +440,7 @@ export const zhTW: Messages = {
     tryDifferent: '換個搜尋詞、日期或篩選條件試試。',
     showEverything: '顯示全部',
     noRecordings: '還沒有錄影',
-    noRecordingsText: (mode) => `點上方的「匯入」匯入以前的 Outplayed 影片，或者開始一局英雄聯盟，它會被自動錄製（${mode}）。`,
-    modeHighlights: '僅精華',
-    modeManual: '手動擷取',
-    modeMatch: '整場對局',
+    noRecordingsText: '在設定中選擇要錄製的遊戲，或點選上方的「匯入」加入以前的 Outplayed 影片。',
     recordingSettings: '錄製設定',
     noFavorites: '還沒有收藏',
     noFavoritesText: '在播放器裡給錄影加星，它就會出現在這裡。收藏的錄影永遠不會被自動刪除。',
@@ -487,7 +486,12 @@ export const zhTW: Messages = {
       lolHint: '即時遊戲事件、精華、APM',
       gameSettings: '遊戲設定',
       record: '錄製英雄聯盟',
-      more: '以後可以加入更多遊戲，目前只支援英雄聯盟。',
+    },
+    tft: {
+      hint: '整場錄影、書籤和螢幕截圖',
+      record: '自動錄製聯盟戰棋',
+      lead: '標準對戰從載入畫面開始錄製，直到對戰結束。新手教學不會錄製。',
+      hotkeysLead: '書籤和螢幕截圖的快捷鍵與英雄聯盟共用，變更後會套用到兩款遊戲。',
     },
     capture: {
       title: '錄製',

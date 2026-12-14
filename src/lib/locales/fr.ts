@@ -70,7 +70,7 @@ export const fr: Messages = {
     check: 'Rechercher des mises à jour',
     auto: 'Rechercher les mises à jour automatiquement',
     version: (v) => `Version ${v}`,
-    note: 'Les nouvelles versions viennent des publications GitHub de l\'app ; aucun compte n\'est nécessaire. Elle demande toujours avant, et ne se met jamais à jour pendant que League est ouvert ou qu\'une partie est enregistrée. Vos enregistrements et paramètres sont conservés.',
+    note: 'Les mises à jour proviennent de GitHub. Aucun compte n’est nécessaire. L’application vous demande votre accord et attend la fin de la partie ou de l’enregistrement. Vos enregistrements et paramètres sont conservés.',
   },
   dates: {
     today: 'Aujourd\'hui',
@@ -237,6 +237,7 @@ export const fr: Messages = {
   },
   gameNames: {
     'League of Legends': 'League of Legends',
+    'Teamfight Tactics': 'Teamfight Tactics',
     'Screen recorder': 'Enregistreur d\'écran',
     'Video editor': 'Éditeur vidéo',
   },
@@ -370,6 +371,7 @@ export const fr: Messages = {
     moments: 'Moments capturés',
     clipsSaved: (n) => s(n, 'clip enregistré', 'clips enregistrés'),
     empty: 'Les éliminations, morts et objectifs s\'affichent ici au fil de la partie.',
+    noBookmarks: 'Aucun signet pour le moment.',
     bookmarking: 'Capture manuelle en cours',
   },
   library: {
@@ -440,10 +442,7 @@ export const fr: Messages = {
     tryDifferent: 'Essayez une autre recherche, date ou un autre filtre.',
     showEverything: 'Tout afficher',
     noRecordings: 'Aucun enregistrement pour l\'instant',
-    noRecordingsText: (mode) => `Importez vos anciennes vidéos Outplayed avec Importer, ci-dessus, ou lancez une partie de League of Legends : elle sera enregistrée automatiquement (${mode}).`,
-    modeHighlights: 'temps forts uniquement',
-    modeManual: 'captures manuelles',
-    modeMatch: 'partie complète',
+    noRecordingsText: 'Choisissez les jeux à enregistrer dans les paramètres ou utilisez Importer pour ajouter vos vidéos Outplayed.',
     recordingSettings: 'Paramètres d\'enregistrement',
     noFavorites: 'Aucun favori pour l\'instant',
     noFavoritesText: 'Ajoutez une étoile à un enregistrement dans le lecteur pour le retrouver ici. Les favoris ne sont jamais supprimés automatiquement.',
@@ -489,7 +488,12 @@ export const fr: Messages = {
       lolHint: 'Événements en direct, temps forts, APM',
       gameSettings: 'Paramètres du jeu',
       record: 'Enregistrer League of Legends',
-      more: 'D\'autres jeux pourront être ajoutés ; pour l\'instant seul League of Legends est pris en charge.',
+    },
+    tft: {
+      hint: 'Parties complètes, signets et captures d’écran',
+      record: 'Enregistrer automatiquement Teamfight Tactics',
+      lead: 'L’enregistrement commence au chargement d’une partie standard et s’arrête à la fin de la partie. Les didacticiels sont ignorés.',
+      hotkeysLead: 'Les raccourcis des signets et des captures d’écran sont communs avec League of Legends. Les modifications s’appliquent aux deux jeux.',
     },
     capture: {
       title: 'Capture',

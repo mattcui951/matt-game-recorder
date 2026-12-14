@@ -3,7 +3,7 @@
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import Icon from '../components/Icon.svelte';
   import { app, artSrc } from '../lib/state.svelte';
-  import { championName, clock, displayTitle, gameName, sessionChampion } from '../lib/format.svelte';
+  import { championName, clock, displayTitle, gameName, LEAGUE, sessionChampion, TFT } from '../lib/format.svelte';
   import { eventLabel, meta } from '../lib/events';
   import { t } from '../lib/i18n.svelte';
 
@@ -17,7 +17,8 @@
 
   const st = $derived(app.status);
   const feed = $derived([...st.events].reverse().slice(0, 30));
-  const icon = $derived(artSrc(st.championKey));
+  const tft = $derived(st.game === TFT);
+  const icon = $derived(tft ? '' : artSrc(st.championKey));
 </script>
 
 <div class="dash {layout}">
@@ -31,17 +32,19 @@
   <div class="hero">
     {#if icon}<img src={icon} alt="" />{/if}
     <div class="who">
-      <span class="champ">{championName(sessionChampion(st)) || gameName('League of Legends')}</span>
+      <span class="champ">{tft ? gameName(TFT) : championName(sessionChampion(st)) || gameName(LEAGUE)}</span>
       <span class="mode">{displayTitle(st.title ?? '')} · {st.mode === 'highlights' ? t.dashboard.highlights : st.mode === 'manual' ? t.dashboard.manual : t.dashboard.fullMatch}</span>
     </div>
   </div>
 
-  <div class="score">
-    <div class="cell"><span class="num big k">{st.kda?.kills ?? 0}</span><span>{t.dashboard.kills}</span></div>
-    <div class="cell"><span class="num big d">{st.kda?.deaths ?? 0}</span><span>{t.dashboard.deaths}</span></div>
-    <div class="cell"><span class="num big a">{st.kda?.assists ?? 0}</span><span>{t.dashboard.assists}</span></div>
-    <div class="cell"><span class="num big">{st.apm}</span><span>APM</span></div>
-  </div>
+  {#if !tft}
+    <div class="score">
+      <div class="cell"><span class="num big k">{st.kda?.kills ?? 0}</span><span>{t.dashboard.kills}</span></div>
+      <div class="cell"><span class="num big d">{st.kda?.deaths ?? 0}</span><span>{t.dashboard.deaths}</span></div>
+      <div class="cell"><span class="num big a">{st.kda?.assists ?? 0}</span><span>{t.dashboard.assists}</span></div>
+      <div class="cell"><span class="num big">{st.apm}</span><span>APM</span></div>
+    </div>
+  {/if}
 
   {#if layout === 'full'}
     <div class="feed-head">
@@ -53,7 +56,7 @@
         {@const m = meta(e.kind)}
         <li style="--c:{m.color}"><Icon name={m.icon} size={15} /><span class="lbl">{eventLabel(e)}</span><span class="num t">{clock(e.t)}</span></li>
       {:else}
-        <li class="none">{t.dashboard.empty}</li>
+        <li class="none">{tft ? t.dashboard.noBookmarks : t.dashboard.empty}</li>
       {/each}
     </ol>
   {/if}

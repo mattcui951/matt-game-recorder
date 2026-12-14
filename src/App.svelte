@@ -9,6 +9,7 @@
   import SessionView from './views/SessionView.svelte';
   import Settings from './views/Settings.svelte';
   import { t } from './lib/i18n.svelte';
+  import { TFT } from './lib/format.svelte';
   import { app, artSrc, errorText, init } from './lib/state.svelte';
 
   const isDashboard = location.hash === '#dashboard';
@@ -18,8 +19,10 @@
   // Champion art behind the app: the latest match's splash, heavily dimmed.
   const artKey = $derived.by(() => {
     if (app.settings?.general.layout !== 'art') return null;
+    if (app.route.name === 'settings' && app.route.page === 'tft') return null;
     if (app.route.name === 'session') {
       const s = app.library.sessions.find((x) => x.id === (app.route as { sessionId: string }).sessionId);
+      if (s?.game === TFT || (app.status.sessionId === app.route.sessionId && app.status.game === TFT)) return null;
       if (s?.championKey) return s.championKey;
     }
     return app.library.sessions.find((s) => s.championKey)?.championKey ?? null;

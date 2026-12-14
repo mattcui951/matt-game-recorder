@@ -379,7 +379,7 @@ impl Recorder {
                     Err(e) => {
                         // Keep the fragmented file; it is still playable.
                         log::error!("finalize failed, keeping fragmented file: {e:#}");
-                        let _ = std::fs::rename(&part, &fin);
+                        std::fs::rename(&part, &fin)?;
                         file = Some(fin);
                     }
                 }

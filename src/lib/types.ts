@@ -95,7 +95,10 @@ export type Settings = {
   };
   storage: { mode: 'manual' | 'auto'; limitGb: number; ageLimitEnabled: boolean; ageLimitMonths: number; keepDeletedDays: number; mediaFolder: string };
   notifications: { sessionStart: boolean; matchStart: boolean; matchEnd: boolean; manualCapture: boolean; gameEventCapture: boolean };
-  games: { lol: GameSettings };
+  games: {
+    lol: GameSettings;
+    tft: { enabled: boolean; openAppOnEnd: boolean };
+  };
 };
 
 export type Kda = { kills: number; deaths: number; assists: number };
@@ -155,6 +158,7 @@ export type Snapshot = { sessions: Session[]; recordings: Recording[] };
 
 export type Status = {
   state: 'idle' | 'waiting' | 'recording' | 'saving' | 'error';
+  game?: string | null;
   mode?: string | null;
   sessionId?: string | null;
   title?: string | null;

@@ -18,13 +18,13 @@ One person: Matt, a League of Legends player on Windows (RTX 4060 Ti, 3440x1440 
 
 ## Product Purpose
 
-Matt Game Recorder automatically records League of Legends matches (full match or highlights only) with game audio and microphone, marks game events on the timeline, and lets him review, trim and edit locally. It replaces Outplayed for his use, without ads, cloud, or community features.
+Matt Game Recorder automatically records League of Legends matches with game audio and microphone, marks game events on the timeline, and lets Matt review, trim and edit locally. On Windows he can also enable automatic full-match recording for Teamfight Tactics. It replaces Outplayed for his use, without ads, cloud, or community features.
 
 Success: he finishes a game, opens the match, and jumps straight to the moments that matter (deaths first for review, then fights, objectives) with zero setup, while the recorder never costs him frames in game.
 
 ## Positioning
 
-A personal, local-only recorder tuned for one game and one machine: GPU-only capture pipeline, AV1 files about half the size of Outplayed's, no ads, no account, and an event timeline built from Riot's Live Client Data API.
+A personal, local-only recorder with GPU capture, AV1 files about half the size of Outplayed's, no ads, no account, and a League event timeline built from Riot's Live Client Data API.
 
 ## Operating Context
 
@@ -35,7 +35,8 @@ A personal, local-only recorder tuned for one game and one machine: GPU-only cap
 
 ## Capabilities and Constraints
 
-- Capture modes per game: Manual only, Highlights, Full match, Full session. FPS selectable (10/20/30/60/90/120; 30 and 60 are the ones he cares about).
+- League supports Manual only, Highlights, Full match and Full session. FPS choices are 10, 20, 30, 60, 90 and 120.
+- On Windows, TFT has its own opt-in switch for full matches. Keep the lobby, ready check and introductory tutorial out of TFT recordings. Reuse bookmarks, screenshots, playback, trimming and the editor. Keep League event tracking and match results separate.
 - Audio: selectable output device (loopback) and input device, with volumes; option to capture only the game's audio; force mic to mono.
 - Events: Victory, Kill, Death, Assist, multikills (double to penta), Ultimate, Baron, Dragon, Rift Herald, Turret destroyed, Inhibitor destroyed, manual bookmarks.
 - Library: sessions grouped by game/date, Favorites collection, Recently deleted with retention days.

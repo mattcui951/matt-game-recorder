@@ -22,8 +22,12 @@ mockIPC(
   async (cmd, args) => {
     const a = (args ?? {}) as Record<string, unknown>;
     switch (cmd) {
-      case 'bootstrap':
-        return { settings: await dev('settings'), mediaUrl: media, version, status: await dev('status'), systemLanguage: 'en', platform, update: idleUpdate, updatedFrom: null };
+      case 'bootstrap': {
+        const settings = await dev('settings');
+        // Older preview fixtures predate the native TFT defaults.
+        settings.games.tft ??= { enabled: false, openAppOnEnd: true };
+        return { settings, mediaUrl: media, version, status: await dev('status'), systemLanguage: 'en', platform, update: idleUpdate, updatedFrom: null };
+      }
       case 'permissions':
         return platform === 'macos' ? { screen: true, input: false } : null;
       case 'check_update':

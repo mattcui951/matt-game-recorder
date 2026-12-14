@@ -4,7 +4,7 @@
   import Popover from './Popover.svelte';
   import { api } from '../lib/api';
   import { app, go, updateSettings, ui } from '../lib/state.svelte';
-  import { bytes, clock, displayTitle, gameName } from '../lib/format.svelte';
+  import { bytes, clock, displayTitle, gameName, LEAGUE, TFT } from '../lib/format.svelte';
   import { t } from '../lib/i18n.svelte';
 
   const win = getCurrentWindow();
@@ -26,12 +26,13 @@
   const evColor = $derived(ev === 'down' ? 'var(--death)' : ev === 'partial' ? 'var(--warn)' : 'var(--win)');
   const evText = $derived(ev === 'good' ? t.titleBar.eventsGood : ev === 'down' ? t.titleBar.eventsDown : ev === 'partial' ? t.titleBar.eventsPartial : t.titleBar.eventsIdle);
   const rec = $derived(app.status.state === 'recording');
+  const tft = $derived(app.status.game === TFT);
   const importJob = $derived(Object.values(app.jobs).find((j) => j.kind === 'import' && j.state === 'running'));
 
-  // The session clock: League time played today, from today's sessions (start to end).
+  // Count completed games, excluding screen recordings and editor sessions.
   const today = $derived.by(() => {
     const day = new Date().toDateString();
-    const games = app.library.sessions.filter((s) => s.game === 'League of Legends' && s.endedAt && new Date(s.startedAt).toDateString() === day);
+    const games = app.library.sessions.filter((s) => (s.game === LEAGUE || s.game === TFT) && s.endedAt && new Date(s.startedAt).toDateString() === day);
     const secs = games.reduce((a, s) => a + Math.max(0, (Date.parse(s.endedAt!) - Date.parse(s.startedAt)) / 1000), 0);
     return { n: games.length, secs };
   });
@@ -45,10 +46,12 @@
       <button class="rec-chip" onclick={() => app.status.sessionId && go({ name: 'session', sessionId: app.status.sessionId })}>
         <span class="dot"></span>
         <span class="num">{t.titleBar.rec} {clock(app.status.elapsed)}</span>
-        <span class="what">{displayTitle(app.status.title ?? '')}</span>
+        <span class="what">{#if tft}{gameName(TFT)} · {/if}{displayTitle(app.status.title ?? '')}</span>
       </button>
-    {:else if app.status.state === 'saving'}
-      <span class="rec-chip saving"><span class="num">{app.status.message ?? t.common.saving}</span></span>
+    {:else if app.status.state === 'saving' || (tft && app.status.state === 'waiting')}
+      <span class="rec-chip saving">
+        <span class="num">{#if tft}{gameName(TFT)} · {/if}{app.status.state === 'waiting' ? t.dashboard.waiting : app.status.message ?? t.common.saving}</span>
+      </span>
     {/if}
     {#if importJob && app.route.name !== 'library'}
       <button class="rec-chip imp" onclick={() => go({ name: 'library', tab: 'sessions' })} title={t.titleBar.showImport}>
@@ -91,28 +94,30 @@
       {/snippet}
     </Popover>
 
-    <Popover bind:open={eventsOpen} width={290}>
-      {#snippet anchor(toggle)}
-        <button class="pill" onclick={toggle} aria-label={t.titleBar.gameEventsAria}>
-          <span>{t.titleBar.gameEvents}</span>
-          <span class="light" style="background:{evColor}"></span>
-        </button>
-      {/snippet}
-      {#snippet children()}
-        <div class="pop-body">
-          <div class="game-row">
-            <span>{gameName('League of Legends')}</span>
+    {#if !tft}
+      <Popover bind:open={eventsOpen} width={290}>
+        {#snippet anchor(toggle)}
+          <button class="pill" onclick={toggle} aria-label={t.titleBar.gameEventsAria}>
+            <span>{t.titleBar.gameEvents}</span>
             <span class="light" style="background:{evColor}"></span>
+          </button>
+        {/snippet}
+        {#snippet children()}
+          <div class="pop-body">
+            <div class="game-row">
+              <span>{gameName(LEAGUE)}</span>
+              <span class="light" style="background:{evColor}"></span>
+            </div>
+            <p class="note">{evText}</p>
+            <div class="legend">
+              <span><i style="background:var(--win)"></i>{t.titleBar.legendGood}</span>
+              <span><i style="background:var(--warn)"></i>{t.titleBar.legendConnecting}</span>
+              <span><i style="background:var(--death)"></i>{t.titleBar.legendDown}</span>
+            </div>
           </div>
-          <p class="note">{evText}</p>
-          <div class="legend">
-            <span><i style="background:var(--win)"></i>{t.titleBar.legendGood}</span>
-            <span><i style="background:var(--warn)"></i>{t.titleBar.legendConnecting}</span>
-            <span><i style="background:var(--death)"></i>{t.titleBar.legendDown}</span>
-          </div>
-        </div>
-      {/snippet}
-    </Popover>
+        {/snippet}
+      </Popover>
+    {/if}
 
     <Popover bind:open={screenOpen} width={230}>
       {#snippet anchor(toggle)}
