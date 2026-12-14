@@ -1,7 +1,7 @@
 # Status
 
 Updated: 2026-12-14
-Version: 1.2.2 (1.1.0 on 2026-11-21 was the first macOS release)
+Version: 1.2.3 (pending publication)
 
 ## In progress
 
@@ -53,10 +53,10 @@ Version: 1.2.2 (1.1.0 on 2026-11-21 was the first macOS release)
 
 ## Recently done
 
-- (Unreleased) Folder moves stage files before switching, backups reject nested destinations,
+- (1.2.3) Folder moves stage files before switching, backups reject nested destinations,
   and imports preserve colliding files. A locked file now fails the delete and rolls back the
   selection. Restore and purge report failures. Added three Rust regression tests.
-- (Unreleased) Fixed editor autosave on quick navigation, playback and trim state, keyboard
+- (1.2.3) Fixed editor autosave on quick navigation, playback and trim state, keyboard
   controls, preview sizing, live session navigation, hotkeys and compact layouts. Screen capture
   blocks updates. Short clips now work for encoder benchmarks. Opening the live dashboard skips them.
 - Windows 11 build 26300, isolated QA. The mock game recorded video and audio again (2,205
