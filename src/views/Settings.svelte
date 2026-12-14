@@ -21,6 +21,14 @@
   const deletedCount = $derived(deletedRecs.length);
   const deletedBytes = $derived(deletedRecs.reduce((a, r) => a + r.size, 0));
   const set = updateSettings;
+  const MAX_LIBRARY_LIMIT_GB = 0xffff_ffff; // Rust stores this setting as a u32.
+
+  function setLibraryLimit(e: Event & { currentTarget: HTMLInputElement }) {
+    const input = e.currentTarget;
+    const limit = Math.min(MAX_LIBRARY_LIMIT_GB, Math.max(5, Math.trunc(input.valueAsNumber) || 5));
+    input.value = String(limit);
+    set((x) => (x.storage.limitGb = limit));
+  }
 
   let devices = $state<Devices | null>(null);
   let devicesError = $state('');
@@ -311,7 +319,7 @@
         <div class="row">
           <span>{St.limit}<small>{St.limitHint}</small></span>
           <div class="pair">
-            <div class="unit"><input class="field num" type="number" min="5" disabled={s.storage.mode !== 'auto'} value={s.storage.limitGb} onchange={(e) => set((x) => (x.storage.limitGb = Math.max(5, Number((e.currentTarget as HTMLInputElement).value) || 5)))} aria-label={St.limitAria} /><span>GB</span></div>
+            <div class="unit"><input class="field num" type="number" min="5" max={MAX_LIBRARY_LIMIT_GB} disabled={s.storage.mode !== 'auto'} value={s.storage.limitGb} onchange={setLibraryLimit} aria-label={St.limitAria} /><span>GB</span></div>
             <Toggle label={St.limit} checked={s.storage.mode === 'auto'} onchange={(v) => set((x) => (x.storage.mode = v ? 'auto' : 'manual'))} />
           </div>
         </div>
@@ -849,5 +857,21 @@
     margin-top: -4px;
     border-radius: 2px;
     background: var(--c);
+  }
+
+  @media (max-width: 850px) {
+    .settings {
+      grid-template-columns: 176px minmax(0, 1fr);
+    }
+    .content {
+      padding-inline: 20px;
+    }
+    .row:has(.ctl.wide) {
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .ctl.wide {
+      max-width: 100%;
+    }
   }
 </style>

@@ -51,7 +51,7 @@ export function releaseUrl(version: string): string {
 
 /** Updating closes the app: not while League runs or a match is being recorded or saved. */
 export function updateBlocked(): boolean {
-  return app.status.state === 'recording' || app.status.state === 'saving' || app.status.eventsStatus !== 'idle';
+  return app.status.screenRecording || app.status.state === 'recording' || app.status.state === 'saving' || app.status.eventsStatus !== 'idle';
 }
 
 export async function checkUpdate() {
@@ -108,7 +108,9 @@ let toastId = 0;
 export function toast(text: string, tone: Toast['tone'] = 'info', action?: Toast['action']) {
   const id = ++toastId;
   app.toasts.push({ id, text, tone, action });
-  setTimeout(() => (app.toasts = app.toasts.filter((t) => t.id !== id)), tone === 'error' ? 7000 : 4000);
+  setTimeout(() => {
+    app.toasts = app.toasts.filter((t) => t.id !== id);
+  }, tone === 'error' ? 7000 : 4000);
 }
 
 // Jobs whose result the user is offered when they finish (see `offerResult`).
@@ -288,7 +290,8 @@ export async function init() {
       setTimeout(() => delete app.jobs[j.id], j.state === 'done' ? 6000 : 300);
     }
   });
-  app.cpuAssist = await api.importCpuAssist().catch(() => app.cpuAssist);
+  // Opening the live dashboard at match start must never launch an encoder benchmark.
+  if (location.hash !== '#dashboard') app.cpuAssist = await api.importCpuAssist().catch(() => app.cpuAssist);
   await listen<Appearance>('appearance', (e) => {
     if (app.settings) app.settings.appearance = e.payload;
     applyAppearance(e.payload);

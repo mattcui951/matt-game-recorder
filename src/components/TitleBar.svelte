@@ -190,6 +190,9 @@
     gap: 9px;
     min-width: 0;
   }
+  .brand > svg {
+    flex: none;
+  }
   .name {
     font-family: var(--font-score);
     font-weight: 700;
@@ -197,6 +200,8 @@
     letter-spacing: 0.04em;
     text-transform: uppercase;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .rec-chip {
     display: flex;
@@ -210,9 +215,19 @@
     color: var(--death);
     font-size: 12.5px;
     white-space: nowrap;
+    min-width: 0;
+    overflow: hidden;
   }
   .rec-chip .what {
     color: var(--text-2);
+  }
+  .rec-chip .what,
+  .rec-chip .num {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .rec-chip:has(.dot) .num {
+    flex: none;
   }
   .rec-chip.imp {
     background: color-mix(in oklab, var(--you) 14%, transparent);
@@ -229,6 +244,7 @@
   .dot {
     width: 8px;
     height: 8px;
+    flex: none;
     border-radius: 50%;
     background: var(--death);
     animation: blink 1.2s steps(2, jump-none) infinite;
@@ -240,9 +256,11 @@
   }
   .tools {
     display: flex;
+    flex: none;
     align-items: center;
     gap: 4px;
     height: 100%;
+    margin-left: 8px;
   }
   .today {
     display: flex;
@@ -255,6 +273,7 @@
     line-height: 28px;
     color: var(--text-3);
     font-size: 12px;
+    white-space: nowrap;
   }
   .today .clk {
     font-size: 16px;
@@ -272,6 +291,7 @@
     border-radius: var(--r-md);
     color: var(--text-2);
     font-size: 12.5px;
+    white-space: nowrap;
   }
   .pill:hover {
     background: var(--panel-2);
@@ -449,5 +469,25 @@
   .opt.on {
     background: var(--panel-3);
     color: var(--you);
+  }
+
+  @media (max-width: 850px) {
+    .brand, .rec-chip {
+      gap: 5px;
+    }
+    .rec-chip {
+      margin-left: 0;
+    }
+    .today {
+      gap: 4px;
+      margin-right: 0;
+      padding-right: 6px;
+    }
+    .pill {
+      padding-inline: 6px;
+    }
+    .win-btn {
+      width: 34px;
+    }
   }
 </style>

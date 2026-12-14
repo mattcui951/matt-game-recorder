@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-12-12
+Updated: 2026-12-14
 Version: 1.2.2 (1.1.0 on 2026-11-21 was the first macOS release)
 
 ## In progress
@@ -29,21 +29,19 @@ Version: 1.2.2 (1.1.0 on 2026-11-21 was the first macOS release)
   ad-hoc package needs its own screen permission grant for a full recording smoke test.
 
 - Aatrox key fix: unit-tested only; check his icon on the next Aatrox match. 3 older matches (11-05 Match 04, 11-07 Match 04 and 07) keep kill events naming "Name", champion unknown
-- 0.4.1 full screen player: controls lie over the video and fade when the pointer rests, also
-  while paused. The browser preview cannot enter full screen, so this was not seen working.
+- December 14 fixes still need a live League match, mic and webcam, Discord, a standalone
+  screen-recording bookmark, a real Outplayed library, a cross-volume move and a signed update.
 
 ## Next
 
-- One 543 KB JS chunk (all eight locales); Vite warns over 500 KB. Harmless for a local app;
+- Verify match boundaries in the standalone TFT client on Windows before adding automatic
+  capture. Keep TFT settings and recordings separate from League. Proposal only so far.
+- One 552 kB JS chunk (all eight locales); Vite warns over 500 kB. Harmless for a local app;
   lazy-loading locales would clear it.
-- No open requests. Ideas raised along the way: Highlights mode saves disk but not CPU or GPU,
+- Highlights mode saves disk but not CPU or GPU,
   because the game is still encoded into a memory buffer to have the seconds before each event.
 
 ## Known issues
-
-- `tools/mock_lol.py` on Windows (2026-11-21): window capture gets no frames from the mock
-  window ("hw_frames_ctx must be set" / 15 frames), in both 1.0.1 and 1.1.0. Real matches
-  record fine. The mock or its window needs a fix before it is useful again.
 
 - Black stretches inside a real match (seen 11-15 Match 01, about 19%) happen while the champion
   stands in the fountain, so most likely the player was tabbed out of fullscreen League. A
@@ -55,6 +53,16 @@ Version: 1.2.2 (1.1.0 on 2026-11-21 was the first macOS release)
 
 ## Recently done
 
+- (Unreleased) Folder moves stage files before switching, backups reject nested destinations,
+  and imports preserve colliding files. A locked file now fails the delete and rolls back the
+  selection. Restore and purge report failures. Added three Rust regression tests.
+- (Unreleased) Fixed editor autosave on quick navigation, playback and trim state, keyboard
+  controls, preview sizing, live session navigation, hotkeys and compact layouts. Screen capture
+  blocks updates. Short clips now work for encoder benchmarks. Opening the live dashboard skips them.
+- Windows 11 build 26300, isolated QA. The mock game recorded video and audio again (2,205
+  frames in 73.52 s). All four capture modes saved media using synthetic sources. Checked
+  fullscreen controls hiding while paused, crash recovery, backup, restore, supercuts and vertical
+  export. Passed 32 Rust tests, Clippy, Svelte checks, build and the Windows capture fixture.
 - (1.2.2) The 1.2.1 Windows build stopped before publication because the runner lacked
   `unzip`. Both Windows workflows now extract the verified FFmpeg archive with PowerShell `Expand-Archive`.
 - (1.2.2) Main and live dashboard now set the large window icon from the

@@ -74,9 +74,9 @@ fn busy() -> bool {
 /// Why an update cannot install right now, if it cannot: the installer closes the app, which
 /// would cut a recording short.
 pub fn blocked(core: &Core) -> Option<String> {
-    let state = core.status.read().state.clone();
     let game = crate::platform::find_process(&crate::platform::processes(), crate::game::GAME_EXE).is_some();
-    (game || state == "recording" || state == "saving").then(|| tr!("Update after your game: installing closes the app and would stop the recording.",
+    let status = core.status.read();
+    (game || status.screen_recording || matches!(status.state.as_str(), "recording" | "saving")).then(|| tr!("Update after your game: installing closes the app and would stop the recording.",
         zh: "请在游戏结束后更新：安装会关闭应用并中断录制。", tw: "請在遊戲結束後更新：安裝會關閉應用程式並中斷錄製。",
         es: "Actualiza después de la partida: instalar cierra la app y detendría la grabación.", fr: "Mettez à jour après votre partie : l'installation ferme l'app et arrêterait l'enregistrement.",
         ja: "ゲームが終わってからアップデートしてください。インストールするとアプリが閉じ、録画が止まります。", ko: "게임이 끝난 뒤에 업데이트하세요. 설치하면 앱이 닫혀 녹화가 중지됩니다.", ru: "Обновите после игры: установка закрывает приложение и остановит запись."))
