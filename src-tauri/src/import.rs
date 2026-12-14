@@ -99,7 +99,11 @@ pub fn measure_speed(core: &Arc<Core>, done: impl FnOnce() + Send + 'static) {
 fn bench_source(core: &Core) -> Option<PathBuf> {
     let folder = pending().map(|p| p.folder).or_else(|| scan_outplayed(core, None).folder.map(PathBuf::from));
     let outplayed = folder.and_then(|f| walk_mp4(&f).into_iter().max_by_key(|f| f.metadata().map(|m| m.len()).unwrap_or(0)));
-    outplayed.or_else(|| core.library.snapshot().recordings.into_iter().filter(|r| r.deleted_at.is_none()).map(|r| r.path()).find(|p| p.exists()))
+    outplayed.or_else(|| {
+        core.library.snapshot().recordings.into_iter()
+            .filter(|r| r.deleted_at.is_none() && r.kind != "screenshot" && r.duration > 0.0)
+            .map(|r| r.path()).find(|p| p.is_file())
+    })
 }
 /// Extension of a video still being converted by an import.
 pub const PARTIAL_EXT: &str = "importing.mp4";
@@ -1403,6 +1407,58 @@ fn our_media_fingerprints(core: &Core, ctx: &JobCtx) -> HashSet<String> {
     set
 }
 
+/// Merge a recording without replacing another library's media or orphaning the source on error.
+fn copy_library_recording(
+    library: &crate::library::Library,
+    mut rec: crate::library::Recording,
+    source_sidecar: &Path,
+    dest: &Path,
+    moving: bool,
+) -> Result<crate::library::Recording> {
+    let source_dir = source_sidecar.parent().context("Missing source folder")?;
+    let source = source_dir.join(&rec.file);
+    let source_thumb = rec.thumb.as_ref().map(|name| source_dir.join(name)).filter(|path| path.is_file());
+    let stem = source.file_stem().and_then(|name| name.to_str()).context("Missing recording name")?;
+    let extension = source.extension().and_then(|ext| ext.to_str());
+    let mut file = rec.file.clone();
+    for n in 2.. {
+        if !dest.join(&file).try_exists()?
+            && !crate::library::sidecar_for(dest, &file).try_exists()?
+            && !dest.join(crate::library::thumb_name(&file)).try_exists()?
+        {
+            break;
+        }
+        file = match extension {
+            Some(ext) => format!("{stem} ({n}).{ext}"),
+            None => format!("{stem} ({n})"),
+        };
+    }
+    rec.file = file;
+    rec.dir = dest.to_path_buf();
+    rec.thumb = source_thumb.as_ref().map(|_| crate::library::thumb_name(&rec.file));
+    rec.imported_from.get_or_insert_with(|| source.to_string_lossy().into_owned());
+    let mut copied = crate::library::StagedFiles::default();
+    copied.copy(&source, &rec.path(), moving)?;
+    if let Some((from, to)) = source_thumb.as_ref().zip(rec.thumb_path()) {
+        copied.copy(from, &to, moving)?;
+    }
+    library.save_recording(&mut rec)?;
+    copied.commit();
+    if moving {
+        match std::fs::remove_file(&source) {
+            Ok(()) => {
+                for path in source_thumb.as_deref().into_iter().chain([source_sidecar]) {
+                    if let Err(err) = std::fs::remove_file(path) {
+                        log::warn!("Could not remove {} after importing: {err}", path.display());
+                    }
+                }
+            }
+            Err(err) => log::warn!("Could not remove {} after importing: {err}", source.display()),
+        }
+    }
+    Ok(rec)
+}
+
 fn import_library_inner(core: &Arc<Core>, folder: &Path, ctx: &JobCtx) -> Result<Option<String>> {
     let root = core.library.root();
     if !folder.exists() {
@@ -1443,9 +1499,9 @@ fn import_library_inner(core: &Arc<Core>, folder: &Path, ctx: &JobCtx) -> Result
     }
 
     struct Copy {
-        files: Vec<String>,
+        size: u64,
         sidecar: crate::library::Recording,
-        dir: PathBuf,
+        sidecar_path: PathBuf,
         media_fp: String,
     }
     let mut work: Vec<(Session, PathBuf, Vec<Copy>)> = Vec::new();
@@ -1463,7 +1519,11 @@ fn import_library_inner(core: &Arc<Core>, folder: &Path, ctx: &JobCtx) -> Result
                 continue;
             }
             let Ok(rec) = serde_json::from_slice::<crate::library::Recording>(&std::fs::read(e.path())?) else { continue };
-            if rec.deleted_at.is_some() || !dir.join(&rec.file).exists() {
+            let file_name = |name: &str| Path::new(name).file_name() == Some(std::ffi::OsStr::new(name));
+            if rec.deleted_at.is_some() || !file_name(&rec.file)
+                || rec.thumb.as_deref().is_some_and(|name| !file_name(name))
+                || !dir.join(&rec.file).is_file()
+            {
                 continue;
             }
             // Same recording, same original source, or the same video content under any name.
@@ -1484,10 +1544,10 @@ fn import_library_inner(core: &Arc<Core>, folder: &Path, ctx: &JobCtx) -> Result
                 duplicates += 1;
                 continue;
             }
-            let mut files = vec![rec.file.clone()];
-            files.extend(rec.thumb.clone());
-            total += files.iter().filter_map(|f| dir.join(f).metadata().ok()).map(|m| m.len()).sum::<u64>();
-            copies.push(Copy { files, sidecar: rec, dir: dir.clone(), media_fp });
+            let size = std::iter::once(&rec.file).chain(rec.thumb.as_ref())
+                .filter_map(|f| dir.join(f).metadata().ok()).map(|m| m.len()).sum::<u64>();
+            total += size;
+            copies.push(Copy { size, sidecar: rec, sidecar_path: e.path(), media_fp });
         }
         if !copies.is_empty() {
             work.push((session, dir, copies));
@@ -1506,7 +1566,7 @@ fn import_library_inner(core: &Arc<Core>, folder: &Path, ctx: &JobCtx) -> Result
     let count: usize = work.iter().map(|(_, _, c)| c.len()).sum();
     let mut done = 0u64;
     let mut imported = 0usize;
-    // On the same drive the files move (a rename: instant, no extra space); otherwise they copy.
+    // On the same drive, link the files until the new sidecar is saved. Otherwise copy them.
     let moving = crate::platform::same_volume(folder, &root);
     for (session, src_dir, copies) in work {
         if ctx.cancelled() {
@@ -1530,41 +1590,31 @@ fn import_library_inner(core: &Arc<Core>, folder: &Path, ctx: &JobCtx) -> Result
             }
         };
         for c in copies {
-            for f in &c.files {
-                let from = c.dir.join(f);
-                let size = from.metadata().map(|m| m.len()).unwrap_or(0);
-                if !(moving && std::fs::rename(&from, dest.join(f)).is_ok()) {
-                    std::fs::copy(&from, dest.join(f)).with_context(|| format!("copying {}", from.display()))?;
-                }
-                done += size;
-                if moving {
-                    ctx.update(done as f64 / total as f64, &tr!("{imported} of {count} moved",
-                        zh: "已移动 {imported}/{count}", tw: "已移動 {imported}/{count}",
-                        es: "{imported} de {count} movidas", fr: "{imported} sur {count} déplacés",
-                        ja: "{count} 件中 {imported} 件を移動", ko: "{count}개 중 {imported}개 옮김", ru: "Перемещено {imported} из {count}"));
-                } else {
-                    ctx.update(done as f64 / total as f64, &tr!("{imported} of {count} copied",
-                        zh: "已复制 {imported}/{count}", tw: "已複製 {imported}/{count}",
-                        es: "{imported} de {count} copiadas", fr: "{imported} sur {count} copiés",
-                        ja: "{count} 件中 {imported} 件をコピー", ko: "{count}개 중 {imported}개 복사함", ru: "Скопировано {imported} из {count}"));
-                }
+            if ctx.cancelled() {
+                bail!("cancelled");
             }
-            // A moved recording leaves the other folder entirely (its sidecar goes too).
-            if moving && !c.dir.join(&c.sidecar.file).exists() {
-                let _ = std::fs::remove_file(crate::library::sidecar_for(&c.dir, &c.sidecar.file));
-            }
-            let mut rec = c.sidecar;
-            rec.dir = dest.clone();
-            let from = c.dir.join(&rec.file);
-            rec.imported_from.get_or_insert_with(|| from.to_string_lossy().into_owned());
-            core.library.save_recording(&mut rec)?;
+            let from = src_dir.join(&c.sidecar.file);
+            let rec = copy_library_recording(&core.library, c.sidecar, &c.sidecar_path, &dest, moving)?;
             // Remember both the file itself and, for converted Outplayed videos, its original.
             crate::ledger::record(&c.media_fp, &from, &rec.id);
+            done += c.size;
             if let (Some(sfp), Some(orig)) = (&rec.source_fingerprint, &rec.imported_from) {
                 crate::ledger::record_if_missing(sfp, Path::new(orig), &rec.id);
             }
             crate::ledger::save();
             imported += 1;
+
+            if moving {
+                ctx.update(done as f64 / total as f64, &tr!("{imported} of {count} moved",
+                    zh: "已移动 {imported}/{count}", tw: "已移動 {imported}/{count}",
+                    es: "{imported} de {count} movidas", fr: "{imported} sur {count} déplacés",
+                    ja: "{count} 件中 {imported} 件を移動", ko: "{count}개 중 {imported}개 옮김", ru: "Перемещено {imported} из {count}"));
+            } else {
+                ctx.update(done as f64 / total as f64, &tr!("{imported} of {count} copied",
+                    zh: "已复制 {imported}/{count}", tw: "已複製 {imported}/{count}",
+                    es: "{imported} de {count} copiadas", fr: "{imported} sur {count} copiés",
+                    ja: "{count} 件中 {imported} 件をコピー", ko: "{count}개 중 {imported}개 복사함", ru: "Скопировано {imported} из {count}"));
+            }
         }
         core.library_changed();
         // A session folder whose recordings all moved goes too.
@@ -1666,5 +1716,55 @@ mod tests {
         assert_eq!(match_result(Some(false), &[media("replay", &["kill"])]), None);
         // Outplayed's flag is trusted when it does say victory.
         assert_eq!(match_result(Some(true), &[media("fullMatch", &[])]), Some(true));
+    }
+
+    #[test]
+    fn library_import_preserves_conflicts_and_incomplete_sources() {
+        use crate::library::{Library, Recording};
+        use std::fs;
+
+        let root = std::env::temp_dir().join(format!("mgr-merge-{}", uuid::Uuid::new_v4().simple()));
+        let source = Library::new(root.join("source"));
+        let dest = Library::new(root.join("dest"));
+        let session = dest.create_session("League of Legends", "Match 01", "match").unwrap();
+        let mut source_session = session.clone();
+        source_session.dir = source.root().join("League of Legends").join("fixture");
+        fs::create_dir_all(&source_session.dir).unwrap();
+        source.save_session(&source_session).unwrap();
+        let make_recording = |library: &Library, dir: &Path, id, file, bytes: &[u8]| {
+            let mut r: Recording = serde_json::from_value(serde_json::json!({
+                "id": id, "sessionId": session.id, "kind": "match", "title": "Match 01",
+                "file": file, "thumb": "Match 01.thumb.jpg", "createdAt": session.started_at,
+            })).unwrap();
+            r.dir = dir.to_path_buf();
+            fs::write(r.path(), bytes).unwrap();
+            library.save_recording(&mut r).unwrap();
+            r
+        };
+        let existing = make_recording(&dest, &session.dir, "existing", "Match 01.mp4", b"destination video");
+        let incoming = make_recording(&source, &source_session.dir, "new", "Match 01.mp4", b"source video");
+        let blocker = session.dir.join("Match 01 (2).mgr.json.tmp");
+        fs::create_dir(&blocker).unwrap();
+        assert!(copy_library_recording(&dest, incoming.clone(), &incoming.sidecar(), &session.dir, true).is_err());
+        assert_eq!(fs::read(incoming.path()).unwrap(), b"source video");
+        assert!(incoming.sidecar().exists());
+        assert!(!session.dir.join("Match 01 (2).mp4").exists());
+        fs::remove_dir(blocker).unwrap();
+
+        let imported = copy_library_recording(&dest, incoming.clone(), &incoming.sidecar(), &session.dir, true).unwrap();
+        assert_eq!(imported.file, "Match 01 (2).mp4");
+        assert!(imported.thumb.is_none());
+        assert!(!incoming.path().exists() && !incoming.sidecar().exists());
+        assert_eq!(fs::read(existing.path()).unwrap(), b"destination video");
+        assert_eq!(fs::read(imported.path()).unwrap(), b"source video");
+        assert!(Library::new(dest.root()).has_recording("existing"));
+        assert!(Library::new(dest.root()).has_recording("new"));
+
+        let next = make_recording(&source, &source_session.dir, "copied", "Another.mp4", b"second source video");
+        fs::write(next.thumb_path().unwrap(), b"thumbnail").unwrap();
+        let copied = copy_library_recording(&dest, next.clone(), &next.sidecar(), &session.dir, false).unwrap();
+        assert_eq!(fs::read(copied.thumb_path().unwrap()).unwrap(), b"thumbnail");
+        assert!(next.path().exists() && next.sidecar().exists());
+        fs::remove_dir_all(root).unwrap();
     }
 }

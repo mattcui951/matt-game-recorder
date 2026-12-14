@@ -388,9 +388,9 @@ pub fn benchmark(encoder: &str, input: &Path, bitrate_kbps: u32) -> Result<f64> 
     if family(encoder) == "nvenc" {
         cmd.args(["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"]);
     }
-    // Long enough for any machine; the measurement below stops after a fixed time instead.
+    // A short clip can encode entirely during warm-up. Repeat it for a steady sample.
     let start = (src.duration / 4.0).min(120.0);
-    cmd.args(["-ss", &format!("{start:.1}"), "-t", "120"]).arg("-i").arg(input);
+    cmd.args(["-stream_loop", "-1", "-ss", &format!("{start:.1}"), "-t", "3600"]).arg("-i").arg(input);
     cmd.args(["-map", "0:v:0"]).args(video_encoder_args(encoder, "performance", bitrate_kbps, fps)).args(["-f", "null", "-"]);
     let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().context(crate::i18n::ffmpeg_start_failed())?;
     // Skip the warm-up (encoder setup, first frames), then time the steady part.

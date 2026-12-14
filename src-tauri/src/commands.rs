@@ -154,19 +154,15 @@ fn soft_delete(core: &Core, ids: &[String]) -> Res<()> {
     for id in ids {
         core.library.ensure_not_protected(id, &protected).map_err(e)?;
     }
-    for id in ids {
-        core.library.soft_delete(id).map_err(e)?;
-    }
+    let result = core.library.soft_delete_batch(ids);
     core.library_changed();
-    Ok(())
+    result.map_err(e)
 }
 
 fn purge(core: &Core, ids: Vec<String>) -> Res<()> {
-    for id in ids {
-        core.library.purge(&id).map_err(e)?;
-    }
+    let result = ids.iter().try_for_each(|id| core.library.purge(id));
     core.library_changed();
-    Ok(())
+    result.map_err(e)
 }
 
 #[tauri::command]
@@ -184,11 +180,9 @@ pub fn delete_sessions(core: Core_, ids: Vec<String>) -> Res<usize> {
 
 #[tauri::command]
 pub fn restore_recordings(core: Core_, ids: Vec<String>) -> Res<()> {
-    for id in ids {
-        core.library.restore(&id).map_err(e)?;
-    }
+    let result = ids.iter().try_for_each(|id| core.library.restore(id));
     core.library_changed();
-    Ok(())
+    result.map_err(e)
 }
 
 #[tauri::command]
@@ -543,50 +537,157 @@ pub fn export_project(core: Core_, id: String, codec: String) -> Res<String> {
 
 // ---------- storage ----------
 
-fn copy_tree(from: &std::path::Path, to: &std::path::Path, total: u64, done: &mut u64, ctx: &crate::jobs::JobCtx, delete: bool) -> anyhow::Result<()> {
-    std::fs::create_dir_all(to)?;
-    for entry in std::fs::read_dir(from)?.flatten() {
-        if ctx.cancelled() {
-            anyhow::bail!("cancelled");
-        }
-        let (src, dst) = (entry.path(), to.join(entry.file_name()));
-        if src.is_dir() {
-            copy_tree(&src, &dst, total, done, ctx, delete)?;
-            if delete {
-                let _ = std::fs::remove_dir(&src);
-            }
+fn outside_media_folder() -> String {
+    tr!("Pick a folder outside the current media folder.",
+        zh: "请选择当前媒体文件夹之外的文件夹。", tw: "請選擇目前媒體資料夾以外的資料夾。",
+        es: "Elige una carpeta fuera de la carpeta multimedia actual.", fr: "Choisissez un dossier en dehors du dossier multimédia actuel.",
+        ja: "現在のメディアフォルダーの外にあるフォルダーを選んでください。", ko: "현재 미디어 폴더 밖의 폴더를 고르세요.", ru: "Выберите папку вне текущей папки с медиафайлами.")
+}
+
+fn media_files(root: &std::path::Path, dir: &std::path::Path, entries: &mut Vec<(PathBuf, Option<u64>)>) -> anyhow::Result<()> {
+    for entry in std::fs::read_dir(root.join(dir))? {
+        let entry = entry?;
+        let path = dir.join(entry.file_name());
+        let kind = entry.file_type()?;
+        if kind.is_dir() && entry.path().canonicalize()? == entry.path() {
+            entries.push((path.clone(), None));
+            media_files(root, &path, entries)?;
+        } else if kind.is_file() {
+            entries.push((path, Some(entry.metadata()?.len())));
         } else {
-            let moved = delete && std::fs::rename(&src, &dst).is_ok();
-            if !moved {
-                std::fs::copy(&src, &dst)?;
-                if delete {
-                    std::fs::remove_file(&src)?;
-                }
-            }
-            *done += entry.metadata().map(|m| m.len()).unwrap_or(0);
-            ctx.progress(*done as f64 / total.max(1) as f64);
+            anyhow::bail!("Cannot copy linked or special file: {}", entry.path().display());
         }
     }
     Ok(())
 }
 
-fn tree_size(p: &std::path::Path) -> u64 {
-    std::fs::read_dir(p)
-        .map(|rd| rd.flatten().map(|e| if e.path().is_dir() { tree_size(&e.path()) } else { e.metadata().map(|m| m.len()).unwrap_or(0) }).sum())
-        .unwrap_or(0)
+/// Stage the destination without replacing files or removing anything from the source.
+fn copy_tree(
+    from: &std::path::Path,
+    to: &std::path::Path,
+    moving: bool,
+    mut progress: impl FnMut(u64, u64) -> anyhow::Result<()>,
+    commit: impl FnOnce() -> anyhow::Result<()>,
+) -> anyhow::Result<()> {
+    use anyhow::Context;
+    use std::fs;
+
+    let from = from.canonicalize()?;
+    let to = if to.try_exists()? {
+        to.canonicalize()?
+    } else {
+        to.parent().context("Missing destination parent")?.canonicalize()?
+            .join(to.file_name().context("Missing destination name")?)
+    };
+    if to.starts_with(&from) || (moving && from.starts_with(&to)) {
+        anyhow::bail!(outside_media_folder());
+    }
+    let mut entries = vec![(PathBuf::new(), None)];
+    media_files(&from, std::path::Path::new(""), &mut entries)?;
+    let total = entries.iter().filter_map(|(_, size)| *size).sum::<u64>().max(1);
+    let mut copy = crate::library::StagedFiles::default();
+    let mut done = 0;
+    for (path, size) in &entries {
+        progress(done, total)?;
+        let dest = to.join(path);
+        if let Some(size) = size {
+            copy.copy(&from.join(path), &dest, moving)?;
+            done += size;
+        } else {
+            match copy.create_dir(&dest) {
+                Ok(()) => {}
+                Err(err) if moving && err.kind() == std::io::ErrorKind::AlreadyExists
+                    && dest.is_dir() && dest.canonicalize()? == dest => {}
+                Err(err) => return Err(err).with_context(|| format!("Creating {}", dest.display())),
+            }
+        }
+    }
+    progress(done, total)?;
+    commit()?;
+    copy.commit();
+    if moving {
+        for (path, size) in entries.into_iter().skip(1).rev() {
+            let path = from.join(path);
+            let result = if size.is_some() { fs::remove_file(&path) } else { fs::remove_dir(&path) };
+            if let Err(err) = result {
+                log::warn!("Could not remove {} after moving the media folder: {err}", path.display());
+            }
+        }
+    }
+    Ok(())
+}
+
+fn copy_progress(ctx: &crate::jobs::JobCtx, done: u64, total: u64) -> anyhow::Result<()> {
+    if ctx.cancelled() {
+        anyhow::bail!("cancelled");
+    }
+    ctx.progress(done as f64 / total as f64);
+    Ok(())
+}
+
+#[cfg(test)]
+mod storage_tests {
+    use super::copy_tree;
+    use std::fs;
+
+    #[test]
+    fn preserves_both_folders_when_storage_copy_fails() {
+        let root = std::env::temp_dir().join(format!("mgr-copy-{}", uuid::Uuid::new_v4().simple()));
+        let source = root.join("source");
+        let target = root.join("target");
+        fs::create_dir_all(source.join("session")).unwrap();
+        fs::create_dir_all(target.join("session")).unwrap();
+        fs::write(source.join("session/match.mp4"), b"source video").unwrap();
+        fs::write(source.join("session/clip.mp4"), b"source clip").unwrap();
+        fs::write(target.join("session/match.mp4"), b"other video").unwrap();
+
+        let noop = |_, _| Ok(());
+        let move_tree = || copy_tree(&source, &target, true, noop, || Ok(()));
+        assert!(move_tree().is_err());
+        assert_eq!(fs::read(target.join("session/match.mp4")).unwrap(), b"other video");
+        assert!(!target.join("session/clip.mp4").exists());
+        fs::remove_file(target.join("session/match.mp4")).unwrap();
+
+        let cancelled = |done, _| if done == 0 { Ok(()) } else { anyhow::bail!("cancelled") };
+        assert!(copy_tree(&source, &target, true, cancelled, || Ok(())).is_err());
+        assert!(copy_tree(&source, &target, true, noop, || anyhow::bail!("settings not saved")).is_err());
+        assert_eq!(fs::read_dir(target.join("session")).unwrap().count(), 0);
+        assert_eq!(fs::read_dir(source.join("session")).unwrap().count(), 2);
+
+        let nested = source.join("backup");
+        assert!(copy_tree(&source, &nested, false, noop, || Ok(())).is_err());
+        assert!(!nested.exists());
+        let backup = root.join("backup");
+        copy_tree(&source, &backup, false, noop, || Ok(())).unwrap();
+        assert_eq!(fs::read(backup.join("session/clip.mp4")).unwrap(), b"source clip");
+        assert_eq!(fs::read_dir(source.join("session")).unwrap().count(), 2);
+
+        move_tree().unwrap();
+        assert_eq!(fs::read(target.join("session/match.mp4")).unwrap(), b"source video");
+        assert_eq!(fs::read(target.join("session/clip.mp4")).unwrap(), b"source clip");
+        assert_eq!(fs::read_dir(&source).unwrap().count(), 0);
+        fs::remove_dir_all(root).unwrap();
+    }
 }
 
 /// Point the library at a new folder. With `move_media` the existing media moves there in a job
 /// whose id is returned; otherwise the library switches at once and the old folder is left as it is.
 #[tauri::command]
 pub fn change_media_folder(core: Core_, path: String, move_media: bool) -> Res<Option<String>> {
-    if core.status.read().state == "recording" {
+    let status = core.status.read().clone();
+    if matches!(status.state.as_str(), "recording" | "saving") || status.screen_recording {
         return Err(tr!("Wait until the current recording finishes.",
             zh: "请等当前录制结束。", tw: "請等目前的錄製結束。",
             es: "Espera a que termine la grabación actual.", fr: "Attendez la fin de l'enregistrement en cours.",
             ja: "現在の録画が終わるまでお待ちください。", ko: "현재 녹화가 끝날 때까지 기다리세요.", ru: "Дождитесь окончания текущей записи."));
     }
     let core = core.inner().clone();
+    if core.jobs.list().iter().any(|job| job.kind == "move") {
+        return Err(tr!("A media folder move is already running.",
+            zh: "正在移动媒体文件夹，请稍候。", tw: "正在移動媒體資料夾，請稍候。",
+            es: "Ya se está moviendo la carpeta multimedia.", fr: "Le déplacement du dossier multimédia est déjà en cours.",
+            ja: "メディアフォルダーを移動中です。", ko: "이미 미디어 폴더를 옮기고 있습니다.", ru: "Перенос папки с медиафайлами уже выполняется."));
+    }
     let new_root = PathBuf::from(&path);
     let old_root = core.library.root();
     let same = |a: &std::path::Path, b: &std::path::Path| a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b);
@@ -598,20 +699,26 @@ pub fn change_media_folder(core: Core_, path: String, move_media: bool) -> Res<O
     let inside = new_root.starts_with(&old_root)
         || matches!((new_root.parent().and_then(|p| p.canonicalize().ok()), old_root.canonicalize()), (Some(n), Ok(o)) if n.starts_with(&o));
     if inside {
-        return Err(tr!("Pick a folder outside the current media folder.",
-            zh: "请选择当前媒体文件夹之外的文件夹。", tw: "請選擇目前媒體資料夾以外的資料夾。",
-            es: "Elige una carpeta fuera de la carpeta multimedia actual.", fr: "Choisissez un dossier en dehors du dossier multimédia actuel.",
-            ja: "現在のメディアフォルダーの外にあるフォルダーを選んでください。", ko: "현재 미디어 폴더 밖의 폴더를 고르세요.", ru: "Выберите папку вне текущей папки с медиафайлами."));
+        return Err(outside_media_folder());
     }
     let app = core.app.clone();
     Ok(Some(core.clone().jobs.spawn(&app.clone(), "move", &tr!("Moving media folder",
         zh: "正在移动媒体文件夹", tw: "正在移動媒體資料夾",
         es: "Moviendo la carpeta multimedia", fr: "Déplacement du dossier multimédia",
         ja: "メディアフォルダーを移動中", ko: "미디어 폴더 옮기는 중", ru: "Перенос папки с медиафайлами"), move |ctx| {
-        let total = tree_size(&old_root);
-        let mut done = 0;
-        copy_tree(&old_root, &new_root, total, &mut done, ctx, true)?;
-        set_media_folder(&core, &new_root)?;
+        let generation = core.library.generation();
+        copy_tree(&old_root, &new_root, true, |done, total| copy_progress(ctx, done, total), || {
+            let status = core.status.read().clone();
+            if matches!(status.state.as_str(), "recording" | "saving") || status.screen_recording
+                || core.library.generation() != generation || core.library.root() != old_root
+            {
+                anyhow::bail!(tr!("The library changed during the move. Try again when the app is idle.",
+                    zh: "移动过程中媒体库有变动。请等应用空闲后重试。", tw: "移動過程中媒體庫有變動。請等應用程式閒置後再試。",
+                    es: "La biblioteca cambió durante el traslado. Inténtalo de nuevo cuando la aplicación esté inactiva.", fr: "La bibliothèque a changé pendant le déplacement. Réessayez quand l’application sera inactive.",
+                    ja: "移動中にライブラリが変更されました。処理が終わってからもう一度お試しください。", ko: "이동 중에 라이브러리가 변경되었습니다. 작업이 끝나면 다시 시도하세요.", ru: "Библиотека изменилась во время переноса. Повторите попытку после завершения других задач."));
+            }
+            set_media_folder(&core, &new_root)
+        })?;
         Ok(None)
     })))
 }
@@ -641,10 +748,16 @@ pub fn create_backup(core: Core_, dest: String) -> Res<String> {
         es: "Haciendo copia de seguridad", fr: "Sauvegarde des fichiers",
         ja: "メディアをバックアップ中", ko: "미디어 백업 중", ru: "Резервное копирование"), move |ctx| {
         let root = core.library.root();
-        let target = PathBuf::from(dest).join(format!("Matt Game Recorder backup {}", chrono::Local::now().format("%Y-%m-%d %H-%M")));
-        let total = tree_size(&root);
-        let mut done = 0;
-        copy_tree(&root, &target, total, &mut done, ctx, false)?;
+        let dest = PathBuf::from(dest);
+        let name = format!("Matt Game Recorder backup {}", chrono::Local::now().format("%Y-%m-%d %H-%M"));
+        let mut target = dest.join(&name);
+        for n in 2.. {
+            if !target.try_exists()? {
+                break;
+            }
+            target = dest.join(format!("{name} ({n})"));
+        }
+        copy_tree(&root, &target, false, |done, total| copy_progress(ctx, done, total), || Ok(()))?;
         Ok(None)
     }))
 }

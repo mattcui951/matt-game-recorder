@@ -254,6 +254,51 @@ fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     Ok(())
 }
 
+#[derive(Default)]
+pub(crate) struct StagedFiles {
+    created: Vec<(PathBuf, bool)>,
+    committed: bool,
+}
+
+impl StagedFiles {
+    pub fn create_dir(&mut self, path: &Path) -> std::io::Result<()> {
+        std::fs::create_dir(path)?;
+        self.created.push((path.to_path_buf(), true));
+        Ok(())
+    }
+
+    pub fn copy(&mut self, source: &Path, dest: &Path, link: bool) -> Result<()> {
+        use std::fs;
+        if link && fs::hard_link(source, dest).is_ok() {
+            self.created.push((dest.to_path_buf(), false));
+        } else {
+            let mut output = fs::OpenOptions::new().write(true).create_new(true).open(dest)
+                .with_context(|| format!("Creating {}", dest.display()))?;
+            self.created.push((dest.to_path_buf(), false));
+            std::io::copy(&mut fs::File::open(source)?, &mut output)?;
+            output.sync_all()?;
+        }
+        Ok(())
+    }
+
+    pub fn commit(mut self) {
+        self.committed = true;
+    }
+}
+
+impl Drop for StagedFiles {
+    fn drop(&mut self) {
+        if !self.committed {
+            for (path, is_dir) in self.created.iter().rev() {
+                let result = if *is_dir { std::fs::remove_dir(path) } else { std::fs::remove_file(path) };
+                if let Err(err) = result {
+                    log::warn!("Could not clean up {}: {err}", path.display());
+                }
+            }
+        }
+    }
+}
+
 impl Library {
     pub fn new(root: PathBuf) -> Library {
         let lib = Library { root: RwLock::new(root), inner: RwLock::default(), generation: AtomicU64::new(0) };
@@ -620,78 +665,129 @@ impl Library {
         v
     }
 
-    /// Soft delete: move the files into "Recently Deleted".
-    pub fn soft_delete(&self, id: &str) -> Result<()> {
+    /// Move a recording and its metadata together, restoring any files moved before an error.
+    fn relocate(&self, mut r: Recording, dest: &Path) -> Result<()> {
+        std::fs::create_dir_all(dest)?;
+        let source = r.dir.clone();
+        let mut moved = Vec::new();
+        let result = (|| {
+            for f in Self::files_of(&r) {
+                let from = source.join(&f);
+                if r.thumb.as_ref() == Some(&f) && !from.try_exists()? {
+                    continue;
+                }
+                let to = dest.join(&f);
+                if to.try_exists()? {
+                    bail!("Cannot move {}: destination already exists", to.display());
+                }
+                std::fs::rename(&from, &to).with_context(|| format!("Moving {}", from.display()))?;
+                moved.push((from, to));
+            }
+            r.dir = dest.to_path_buf();
+            self.save_recording(&mut r)
+        })();
+        if result.is_err() {
+            for (from, to) in moved.into_iter().rev() {
+                if let Err(err) = std::fs::rename(&to, &from) {
+                    log::error!("Could not roll back {} to {}: {err}", to.display(), from.display());
+                }
+            }
+        }
+        result
+    }
+
+    /// A failed selection should not leave earlier recordings silently in the trash.
+    pub fn soft_delete_batch(&self, ids: &[String]) -> Result<()> {
+        let mut moved: Vec<&str> = Vec::new();
+        for id in ids {
+            match self.soft_delete(id) {
+                Ok(true) => moved.push(id),
+                Ok(false) => {}
+                Err(err) => {
+                    for id in moved.into_iter().rev() {
+                        if let Err(restore) = self.restore(id) {
+                            log::error!("Could not undo deletion of {id}: {restore:#}");
+                        }
+                    }
+                    return Err(err);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Move files into "Recently Deleted". False means this recording was already there.
+    pub fn soft_delete(&self, id: &str) -> Result<bool> {
         let mut r = self.recording(id).context(crate::i18n::recording_not_found())?;
         if r.deleted_at.is_some() {
-            return Ok(());
+            return Ok(false);
         }
         let root = self.root();
         let dest = root.join(DELETED_DIR).join(&r.id);
-        std::fs::create_dir_all(&dest)?;
-        for f in Self::files_of(&r) {
-            let _ = move_file(&r.dir.join(&f), &dest.join(&f));
-        }
+        let session_id = r.session_id.clone();
         r.original_dir = Some(rel(&root, &r.dir));
         r.deleted_at = Some(Local::now());
-        r.dir = dest;
-        self.save_recording(&mut r)?;
-        self.prune_empty_session(&r.session_id);
-        Ok(())
+        if let Err(err) = self.relocate(r, &dest) {
+            let _ = std::fs::remove_dir(&dest);
+            return Err(err);
+        }
+        self.prune_empty_session(&session_id, None);
+        Ok(true)
     }
 
     pub fn restore(&self, id: &str) -> Result<()> {
         let mut r = self.recording(id).context(crate::i18n::recording_not_found())?;
-        let Some(orig) = r.original_dir.clone() else { return Ok(()) };
+        let Some(orig) = r.original_dir.take() else { return Ok(()) };
         let root = self.root();
         let dest = root.join(&orig);
-        std::fs::create_dir_all(&dest)?;
         let old_dir = r.dir.clone();
-        for f in Self::files_of(&r) {
-            let _ = move_file(&old_dir.join(&f), &dest.join(&f));
-        }
-        let _ = std::fs::remove_dir(&old_dir);
+        let session_id = r.session_id.clone();
         r.deleted_at = None;
-        r.original_dir = None;
-        r.dir = dest.clone();
+        self.relocate(r, &dest)?;
+        let _ = std::fs::remove_dir(&old_dir);
         // Bring the session back too if it was pruned.
-        if self.session(&r.session_id).is_none() {
+        if self.session(&session_id).is_none() {
             if let Some(mut s) = read_json::<Session>(&dest.join(SESSION_FILE)) {
                 s.dir = dest.clone();
                 s.rel_dir = rel(&root, &dest);
                 self.write().sessions.insert(s.id.clone(), s);
             }
         }
-        self.save_recording(&mut r)
+        Ok(())
     }
 
     /// Permanently delete a recording's files.
     pub fn purge(&self, id: &str) -> Result<()> {
         let r = self.recording(id).context(crate::i18n::recording_not_found())?;
         for f in Self::files_of(&r) {
-            let _ = std::fs::remove_file(r.dir.join(f));
+            let path = r.dir.join(f);
+            if let Err(err) = std::fs::remove_file(&path) {
+                if err.kind() != std::io::ErrorKind::NotFound {
+                    return Err(err).with_context(|| format!("Deleting {}", path.display()));
+                }
+            }
         }
         if r.deleted_at.is_some() {
             let _ = std::fs::remove_dir(&r.dir);
         }
         self.write().recordings.remove(id);
-        self.prune_empty_session(&r.session_id);
+        self.prune_empty_session(&r.session_id, r.original_dir.as_deref());
         Ok(())
     }
 
     /// Hide sessions that have no live recordings left (their folder stays for restores).
-    fn prune_empty_session(&self, session_id: &str) {
+    fn prune_empty_session(&self, session_id: &str, original_dir: Option<&str>) {
         if !self.recordings_of(session_id).is_empty() {
             return;
         }
-        let has_deleted = self.inner.read().recordings.values().any(|r| r.session_id == session_id);
+        let root = self.root();
         let mut inner = self.write();
-        if let Some(s) = inner.sessions.get(session_id).cloned() {
-            if !has_deleted {
-                let _ = std::fs::remove_file(s.dir.join(SESSION_FILE));
-                let _ = std::fs::remove_dir(&s.dir);
+        let session = inner.sessions.remove(session_id);
+        if !inner.recordings.values().any(|r| r.session_id == session_id) {
+            if let Some(dir) = session.map(|s| s.dir).or_else(|| original_dir.map(|d| root.join(d))) {
+                let _ = std::fs::remove_file(dir.join(SESSION_FILE));
+                let _ = std::fs::remove_dir(&dir);
             }
-            inner.sessions.remove(session_id);
         }
     }
 
@@ -706,10 +802,13 @@ impl Library {
             .filter(|r| r.deleted_at.is_some_and(|d| d < cutoff))
             .map(|r| r.id.clone())
             .collect();
-        for id in &expired {
-            let _ = self.purge(id);
-        }
-        expired.len()
+        expired.iter().filter(|id| match self.purge(id) {
+            Ok(()) => true,
+            Err(err) => {
+                log::warn!("Could not purge an expired recording: {err:#}");
+                false
+            }
+        }).count()
     }
 
     pub fn total_size(&self) -> u64 {
@@ -737,7 +836,7 @@ impl Library {
             if total <= limit {
                 break;
             }
-            if self.soft_delete(&r.id).is_ok() {
+            if matches!(self.soft_delete(&r.id), Ok(true)) {
                 total = total.saturating_sub(r.size);
                 n += 1;
             }
@@ -758,7 +857,7 @@ impl Library {
         let live: Vec<Recording> =
             self.inner.read().recordings.values().filter(|r| r.deleted_at.is_none() && !r.favorite && !protected.contains(&r.id)).cloned().collect();
         let old: Vec<String> = live.into_iter().filter(|r| self.played_at(r) < cutoff).map(|r| r.id).collect();
-        old.iter().filter(|id| self.soft_delete(id).is_ok()).count()
+        old.iter().filter(|id| matches!(self.soft_delete(id), Ok(true))).count()
     }
 
     /// Finalize recordings left as `.part.mp4` by a crash or power loss. The fragmented file is
@@ -835,18 +934,6 @@ impl Library {
 
 fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
     serde_json::from_slice(&std::fs::read(path).ok()?).ok()
-}
-
-/// Rename, falling back to copy+delete across volumes.
-pub fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
-    if !from.exists() {
-        return Ok(());
-    }
-    if std::fs::rename(from, to).is_ok() {
-        return Ok(());
-    }
-    std::fs::copy(from, to)?;
-    std::fs::remove_file(from)
 }
 
 #[cfg(test)]
@@ -1000,5 +1087,80 @@ mod tests {
         assert_eq!(lib.renumber_all(), 1);
         assert_eq!(lib.recording("a").unwrap().file, "Match 01.mp4");
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn locked_media_keeps_its_library_state() {
+        use std::fs::OpenOptions;
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let root = std::env::temp_dir().join(format!("mgr-trash-{}", uuid::Uuid::new_v4().simple()));
+        let lib = Library::new(root.clone());
+        let session = lib.create_session("League of Legends", "Match 01", "match").unwrap();
+        let file = session.dir.join("Match 01.mp4");
+        std::fs::write(&file, b"original video").unwrap();
+        let mut r: Recording = serde_json::from_value(serde_json::json!({
+            "id": "locked", "sessionId": session.id, "kind": "match", "title": "Match 01",
+            "file": "Match 01.mp4", "thumb": "Match 01.thumb.jpg", "createdAt": session.started_at,
+        })).unwrap();
+        r.dir = session.dir.clone();
+        std::fs::write(r.thumb_path().unwrap(), b"thumbnail").unwrap();
+        lib.save_recording(&mut r).unwrap();
+
+        let lock = |file: &Path| OpenOptions::new().read(true).share_mode(1).open(file).unwrap();
+        let open = lock(&file);
+        let rejected = lib.soft_delete(&r.id).is_err();
+        let mut clip = Recording { id: "clip".into(), file: "clip.mp4".into(), thumb: None, ..r.clone() };
+        std::fs::write(clip.path(), b"second video").unwrap();
+        lib.save_recording(&mut clip).unwrap();
+        assert!(lib.soft_delete_batch(&[clip.id.clone(), r.id.clone()]).is_err());
+        assert!(Library::new(root.clone()).recording(&clip.id).unwrap().deleted_at.is_none());
+        assert_eq!(std::fs::read(clip.path()).unwrap(), b"second video");
+        lib.soft_delete(&clip.id).unwrap();
+        assert!(lib.soft_delete_batch(&[clip.id.clone(), r.id.clone()]).is_err());
+        assert!(lib.recording(&clip.id).unwrap().deleted_at.is_some());
+        lib.purge(&clip.id).unwrap();
+        drop(open);
+        let still_live = Library::new(root.clone()).recording(&r.id).is_some_and(|r| r.deleted_at.is_none());
+        if !rejected || !still_live {
+            std::fs::remove_dir_all(&root).unwrap();
+        }
+        assert!(rejected && still_live, "delete rejected={rejected}, recording still live after reload={still_live}");
+
+        let open = lock(&r.sidecar());
+        assert!(lib.soft_delete(&r.id).is_err());
+        assert_eq!(std::fs::read(&file).unwrap(), b"original video");
+        assert!(r.thumb_path().unwrap().exists());
+        drop(open);
+
+        lib.soft_delete(&r.id).unwrap();
+        let deleted = lib.recording(&r.id).unwrap();
+        assert!(deleted.deleted_at.is_some() && !file.exists());
+        let open = lock(&deleted.path());
+        assert!(lib.restore(&r.id).is_err());
+        assert!(lib.purge(&r.id).is_err());
+        assert_eq!(lib.purge_expired(0), 0);
+        let reopened = Library::new(root.clone()).recording(&r.id).unwrap();
+        assert!(reopened.deleted_at.is_some());
+        assert_eq!(std::fs::read(reopened.path()).unwrap(), b"original video");
+        drop(open);
+
+        std::fs::write(&file, b"conflicting file").unwrap();
+        assert!(lib.restore(&r.id).is_err());
+        assert_eq!(std::fs::read(&file).unwrap(), b"conflicting file");
+        assert!(deleted.path().exists());
+        std::fs::remove_file(&file).unwrap();
+
+        lib.restore(&r.id).unwrap();
+        let restored = Library::new(root.clone()).recording(&r.id).unwrap();
+        assert!(restored.deleted_at.is_none());
+        assert_eq!(restored.path(), file);
+        assert_eq!(std::fs::read(restored.thumb_path().unwrap()).unwrap(), b"thumbnail");
+        lib.soft_delete(&r.id).unwrap();
+        assert_eq!(lib.purge_expired(0), 1);
+        assert!(Library::new(root.clone()).recording(&r.id).is_none());
+        assert!(!session.dir.exists());
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }
