@@ -13,7 +13,7 @@ use tauri::Emitter;
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 /// How often to look for a new version while the app runs.
-const INTERVAL: Duration = Duration::from_secs(6 * 3600);
+const INTERVAL: Duration = Duration::from_secs(30 * 60);
 /// First check after start, once startup work (library scan, resumed imports) has settled.
 const FIRST_CHECK: Duration = Duration::from_secs(30);
 
@@ -82,7 +82,7 @@ pub fn blocked(core: &Core) -> Option<String> {
         ja: "ゲームが終わってからアップデートしてください。インストールするとアプリが閉じ、録画が止まります。", ko: "게임이 끝난 뒤에 업데이트하세요. 설치하면 앱이 닫혀 녹화가 중지됩니다.", ru: "Обновите после игры: установка закрывает приложение и остановит запись."))
 }
 
-/// Checks in the background: shortly after start, then every few hours (if enabled).
+/// Checks for updates in the background while automatic checks are enabled.
 pub fn spawn(core: Arc<Core>) {
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(FIRST_CHECK).await;

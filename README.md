@@ -6,8 +6,8 @@ play you want to see in two clicks. No account, no cloud, no ads.
 
 [**Download the latest release**](https://github.com/mattcui951/matt-game-recorder/releases/latest)
 
-**Teamfight Tactics on Windows** is available in the development build. In Settings, open
-Games and enable Teamfight Tactics. The recorder uses the standalone client's local log to
+**Teamfight Tactics on Windows** is an opt-in preview in 1.2.4. To try it, enable
+**Settings > Games > Teamfight Tactics**. The recorder uses the standalone client's local log to
 detect standard matches. It starts during loading and saves the game window when you leave
 the match. The lobby, ready check and introductory tutorial do not start a TFT recording.
 Use the same bookmark and screenshot shortcuts as League. TFT matches have their own library
@@ -134,10 +134,11 @@ For a bug report, include the Windows build from `winver`, recorder version, gam
 
 ## Updates
 
-The app checks for a new version shortly after it starts and every 6 hours (Settings > Updates
-turns this off). A new version shows a banner; nothing installs until you click **Update now**,
-and never while League is running or a match is being recorded or saved, because the installer
-closes the app. Windows asks for permission (the app installs for all users), then the new
+The app checks for a new version 30 seconds after startup and every 30 minutes after that.
+You can turn off automatic checks in Settings > Updates. When a new version is available,
+click **Update now** in the banner to install it. Because the installer closes the app,
+installation is blocked while League is running or a match is being recorded or saved.
+Windows asks for permission (the app installs for all users), then the new
 version starts by itself. Recordings, settings and an import in progress are kept; the import
 resumes after the restart. Every update is signature-checked before it installs.
 

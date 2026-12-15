@@ -1,11 +1,12 @@
 # Status
 
 Updated: 2026-12-14
-Version: 1.2.3 (released)
+Version: 1.2.4
 
 ## In progress
 
-- Windows TFT auto-recording is on the development branch, off by default. It is not in 1.2.3.
+- Windows TFT auto-recording is an opt-in preview. Defer the major version bump until
+  real matches confirm recording works reliably.
 - 1.1.0 is the first release with macOS: universal DMG and updater bundle, Developer ID signed,
   notarized (Apple: Accepted) and stapled by the release workflow; `latest.json` lists
   windows-x86_64, darwin-aarch64 and darwin-x86_64. The old `macos-v1.0.1` release from Mac
@@ -38,7 +39,8 @@ Version: 1.2.3 (released)
 
 ## Next
 
-- Enable TFT in Settings > Games and verify the saved recording after a real standard match.
+- Enable Teamfight Tactics in Settings > Games in the official Windows app. Verify that
+  a real standard match saves with game-only audio.
   Check early elimination, spectating and reconnects before broadening mode support.
 - One 556 kB JS chunk (all eight locales); Vite warns over 500 kB. Harmless for a local app;
   lazy-loading locales would clear it.
@@ -57,6 +59,13 @@ Version: 1.2.3 (released)
 
 ## Recently done
 
+- (1.2.4) Added an opt-in Windows preview for standard Teamfight Tactics matches.
+  Update checks run 30 seconds after startup and every 30 minutes thereafter.
+  The updater checks for active recordings again after downloading. Outplayed import
+  cleanup now leaves live recordings alone.
+- December 14, isolated Windows TFT Preview 1.2.4-tft.1. Replayed the loading and results
+  markers from a second real game against a synthetic window. One 15.17 s recording
+  opened in the player and decoded with game audio.
 - Windows TFT development build. A live ranked game on December 14 yielded a single
   35:01 interval from server welcome to the results screen. Replaying the log skipped the
   tutorial, matchmaking and ready check. Two synthetic games in one client produced two
