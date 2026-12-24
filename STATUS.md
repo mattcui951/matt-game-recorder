@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-12-14
+Updated: 2026-12-23
 Version: 1.2.4
 
 ## In progress
@@ -37,6 +37,10 @@ Version: 1.2.4
 - December 14 fixes still need a live League match, mic and webcam, Discord, a standalone
   screen-recording bookmark, a real Outplayed library, a cross-volume move and a signed update.
 
+- The Supercut game mode filter was clicked only in the browser preview. Its ARAM clips were
+  rendered by the backend functions, not through the app window. The new translations have not
+  been read by native speakers.
+
 ## Next
 
 - Enable Teamfight Tactics in Settings > Games in the official Windows app. Verify that
@@ -59,6 +63,13 @@ Version: 1.2.4
 
 ## Recently done
 
+- (unreleased) Supercut across matches filters by game mode (All, ARAM, Summoner's Rift). Outplayed
+  stored "lol" for both maps and the import saved it as CLASSIC, so an imported CLASSIC match counts
+  as Summoner's Rift only with a dragon, herald or baron event; the rest are only in All, and the
+  panel says how many. New Outplayed imports store no mode except Arena.
+- (unreleased) Supercuts of imported multikills now run from the first kill to the last. Outplayed's
+  events sit mid-streak; `supercut::timed` corrects them when cutting, the library is unchanged.
+  Checked against 62 hand-made cuts, at most 0.05 s apart.
 - (1.2.4) Added an opt-in Windows preview for standard Teamfight Tactics matches.
   Update checks run 30 seconds after startup and every 30 minutes thereafter.
   The updater checks for active recordings again after downloading. Outplayed import

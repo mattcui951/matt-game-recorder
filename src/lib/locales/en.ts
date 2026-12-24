@@ -149,11 +149,15 @@ export const en = {
     presets: { today: 'Today', week: 'This week', month: 'This month', last30: 'Last 30 days', all: 'All time', custom: 'Custom' } as Record<string, string>,
     from: 'From',
     to: 'To',
+    mode: 'Game mode',
+    allModes: 'All',
     kinds: 'Moments',
     singleKills: 'Single kills',
     summary: (moments: number, matches: number, length: string) => `${s(moments, 'moment', 'moments')} from ${s(matches, 'match', 'matches')}, about ${length}`,
     pickKinds: 'Pick at least one kind of moment.',
     nothing: 'No recorded moments in these dates.',
+    nothingInMode: 'No recorded moments for this game mode in these dates.',
+    unknownMode: (n: number) => (n === 1 ? '1 imported match has no saved game mode, so it is only in All.' : `${n} imported matches have no saved game mode, so they are only in All.`),
   },
   /** Short names for the filter chips. */
   filters: {

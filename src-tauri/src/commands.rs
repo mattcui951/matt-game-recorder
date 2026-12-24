@@ -331,13 +331,15 @@ pub fn supercut(core: Core_, id: String, kinds: Vec<String>, before: f64, after:
 }
 
 /// Supercut across every match from `from` to `to` (inclusive, "YYYY-MM-DD"): the picked kinds
-/// of moment from each match in turn, oldest first, in one video under Video editor.
+/// of moment from each match in turn, oldest first, in one video under Video editor. `mode` keeps
+/// one game mode ("aram", "rift") or "all".
 #[tauri::command]
-pub fn supercut_range(core: Core_, from: String, to: String, kinds: Vec<String>, before: f64, after: f64) -> Res<String> {
+pub fn supercut_range(core: Core_, from: String, to: String, mode: String, kinds: Vec<String>, before: f64, after: f64) -> Res<String> {
     let core = core.inner().clone();
     let day = |d: &str| chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").map_err(e);
     let (from, to) = (day(&from)?, day(&to)?);
-    let parts: Vec<(Recording, Vec<crate::supercut::Window>)> = crate::supercut::sources(&core.library, from, to)
+    let parts: Vec<(Recording, Vec<crate::supercut::Window>)> = crate::supercut::sources(&core.library, from, to, &mode)
+        .map_err(e)?
         .into_iter()
         .map(|r| {
             let w = crate::supercut::windows(&r, &kinds, before, after);
@@ -360,6 +362,11 @@ pub fn supercut_range(core: Core_, from: String, to: String, kinds: Vec<String>,
         zh: "集锦 {a} 至 {b}", tw: "集錦 {a} 至 {b}",
         es: "Resumen del {a} al {b}", fr: "Compilation du {a} au {b}",
         ja: "スーパーカット {a}〜{b}", ko: "슈퍼컷 {a}~{b}", ru: "Нарезка {a} – {b}") };
+    let title = match mode.as_str() {
+        "aram" => format!("{title} - {}", tr!("ARAM", zh: "极地大乱斗", tw: "隨機單中", es: "ARAM", fr: "ARAM", ja: "ARAM", ko: "칼바람 나락", ru: "ARAM")),
+        "rift" => format!("{title} - {}", tr!("Summoner's Rift", zh: "召唤师峡谷", tw: "召喚峽谷", es: "Grieta del Invocador", fr: "Faille de l'invocateur", ja: "サモナーズリフト", ko: "소환사의 협곡", ru: "Ущелье призывателей")),
+        _ => title,
+    };
     Ok(render_supercut(core, parts, session, title, None))
 }
 

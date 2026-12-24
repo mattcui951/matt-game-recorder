@@ -149,6 +149,8 @@ export type Recording = {
   events: RecEvent[];
   apm?: number[];
   sourceId?: string | null;
+  /** Original file this recording was imported from. */
+  importedFrom?: string | null;
   deletedAt?: string | null;
   originalDir?: string | null;
   relDir: string;

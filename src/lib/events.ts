@@ -1,6 +1,6 @@
-import { championName } from './format.svelte';
+import { championName, LEAGUE } from './format.svelte';
 import { t } from './i18n.svelte';
-import type { RecEvent } from './types';
+import type { RecEvent, Recording, Session } from './types';
 
 export type EventMeta = { label: string; color: string; icon: string };
 
@@ -123,6 +123,28 @@ export const MULTIKILL_TIERS = Object.keys(TIERS);
 export function supercutKey(e: RecEvent): string {
   if (e.kind !== 'multikill') return e.kind;
   return ['double', 'double', 'double', 'triple', 'quadra', 'penta'][e.multi ?? 2] ?? 'double';
+}
+
+/** Game mode choices of a supercut across matches. */
+export const SUPERCUT_MODES = ['all', 'aram', 'rift'] as const;
+export type SupercutMode = (typeof SUPERCUT_MODES)[number];
+
+/** The game mode group of a match, given all its recordings. Mirrors `supercut::mode_group`. */
+export function modeGroup(s: Session, recs: Recording[]): 'aram' | 'rift' | 'unknown' | 'other' {
+  if (s.game !== LEAGUE) return 'other';
+  const imported = recs.some((r) => r.importedFrom);
+  if (s.gameMode === 'ARAM' || s.gameMode === 'KIWI') return 'aram';
+  if (s.gameMode === 'CLASSIC' && imported) return recs.some((r) => r.events.some((e) => ['dragon', 'herald', 'baron'].includes(e.kind))) ? 'rift' : 'unknown';
+  if (s.gameMode === 'CLASSIC' || s.gameMode === 'SWIFTPLAY') return 'rift';
+  return !s.gameMode && imported ? 'unknown' : 'other';
+}
+
+/** Seconds from a moment's first kill to its last. Mirrors `supercut::timed`. */
+export function momentSpan(r: Recording, e: RecEvent): number {
+  const span = e.span ?? 0;
+  const half = e.after - span;
+  if (!r.importedFrom || e.kind !== 'multikill' || half < 8 || Math.abs(e.before - half) >= 0.05) return span;
+  return Math.max(0, half - 8 + (half - 12));
 }
 
 /** Label, color and icon of a supercut kind ("Penta Kill", "Single kills", "Deaths"...). */

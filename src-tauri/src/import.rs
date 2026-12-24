@@ -537,7 +537,7 @@ fn read_outplayed() -> Vec<OpMatch> {
                 assists: g("assistCount").and_then(Value::as_u64).unwrap_or(0) as u32,
             }),
             victory: None,
-            game_mode: g("gameMode").and_then(Value::as_str).map(|mode| if mode == "arena" { "CHERRY".to_string() } else { "CLASSIC".to_string() }),
+            game_mode: g("gameMode").and_then(Value::as_str).and_then(game_mode),
             capture_mode: m.get("captureMode").or_else(|| g("captureMode")).and_then(Value::as_str).unwrap_or("fullMatch").to_string(),
             medias: medias
                 .iter()
@@ -581,6 +581,12 @@ fn match_result(is_victory: Option<bool>, medias: &[OpMedia]) -> Option<bool> {
     } else {
         None
     }
+}
+
+/// Outplayed's game mode as the game's own. Its "lol" covers Summoner's Rift and ARAM alike, so
+/// everything but Arena stays unknown.
+fn game_mode(mode: &str) -> Option<String> {
+    (mode == "arena").then(|| "CHERRY".into())
 }
 
 /// Data Dragon key for a champion display name ("Kai'Sa" -> "Kaisa", "Wukong" -> "MonkeyKing").
@@ -1710,6 +1716,12 @@ mod tests {
     fn media(kind: &str, events: &[&str]) -> OpMedia {
         let events = events.iter().map(|k| RecEvent { t: 1.0, kind: k.to_string(), ..Default::default() }).collect();
         OpMedia { path: String::new(), kind: kind.into(), start_ms: 0.0, events }
+    }
+
+    #[test]
+    fn only_arena_names_its_mode() {
+        assert_eq!(game_mode("arena").as_deref(), Some("CHERRY"));
+        assert_eq!(game_mode("lol"), None);
     }
 
     #[test]

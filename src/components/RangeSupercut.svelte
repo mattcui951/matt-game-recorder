@@ -3,13 +3,13 @@
   import Slider from './Slider.svelte';
   import SupercutKinds from './SupercutKinds.svelte';
   import { api } from '../lib/api';
-  import { MULTIKILL_TIERS, supercutCounts, supercutKey } from '../lib/events';
+  import { modeGroup, momentSpan, MULTIKILL_TIERS, SUPERCUT_MODES, supercutCounts, supercutKey, type SupercutMode } from '../lib/events';
   import { clock } from '../lib/format.svelte';
   import { t } from '../lib/i18n.svelte';
   import { app, errorText, go, offerResult, toast, ui } from '../lib/state.svelte';
   import type { Recording } from '../lib/types';
 
-  // A supercut across every match in a date range: pick the dates and the kinds of moment
+  // A supercut across every match in a date range: pick the dates, game mode and kinds of moment
   // (kill tiers too), and they are cut into one video, oldest match first.
   let { onstarted }: { onstarted?: () => void } = $props();
 
@@ -57,21 +57,29 @@
     if (p !== 'custom') [from, to] = presetRange(p);
   }
 
+  let mode = $state<SupercutMode>('all');
+
   // The recordings the backend will use (see supercut::sources): per match, the full recording,
-  // else its highlight and manual clips.
-  const sources = $derived.by(() => {
+  // else its highlight and manual clips. `unknown` counts the matches a game mode choice leaves
+  // out because their mode was not saved.
+  const { sources, unknown } = $derived.by(() => {
     const [a, b] = from <= to ? [from, to] : [to, from];
     const out: Recording[] = [];
+    let unknown = 0;
     const sessions = app.library.sessions.filter((s) => {
       const day = ymd(new Date(s.startedAt));
       return day >= a && day <= b;
     });
     for (const s of [...sessions].sort((p, q) => p.startedAt.localeCompare(q.startedAt))) {
-      const recs = app.library.recordings.filter((r) => r.sessionId === s.id && !r.deletedAt);
+      const all = app.library.recordings.filter((r) => r.sessionId === s.id);
+      const recs = all.filter((r) => !r.deletedAt);
       const full = recs.filter((r) => r.kind === 'match' || r.kind === 'session');
-      out.push(...(full.length ? full : recs.filter((r) => r.kind === 'highlight' || r.kind === 'manual')));
+      const used = full.length ? full : recs.filter((r) => r.kind === 'highlight' || r.kind === 'manual');
+      const group = modeGroup(s, all);
+      if (mode === 'all' || group === mode) out.push(...used);
+      else if (group === 'unknown' && used.length) unknown++;
     }
-    return out;
+    return { sources: out, unknown };
   });
   const counts = $derived(supercutCounts(sources));
 
@@ -88,14 +96,14 @@
 
   const picked = $derived(sources.flatMap((r) => r.events.filter((e) => kinds.includes(supercutKey(e))).map((e) => ({ r, e }))));
   const matches = $derived(new Set(picked.map((p) => p.r.sessionId)).size);
-  const length = $derived(picked.reduce((a, { e }) => a + before + (e.span ?? 0) + after, 0));
+  const length = $derived(picked.reduce((a, { r, e }) => a + before + momentSpan(r, e) + after, 0));
 
   let busy = $state(false);
   async function create() {
     busy = true;
     try {
       const [a, b] = from <= to ? [from, to] : [to, from];
-      const job = await api.supercutRange(a, b, kinds, before, after);
+      const job = await api.supercutRange(a, b, mode, kinds, before, after);
       toast(t.session.buildingSupercut, 'info');
       onstarted?.();
       offerResult(job, (id) => {
@@ -109,6 +117,7 @@
     }
   }
 
+  const modeLabel = (m: SupercutMode) => (m === 'all' ? t.supercut.allModes : m === 'aram' ? t.modes.ARAM : t.modes.CLASSIC);
   const PRESETS: Preset[] = ['today', 'week', 'month', 'last30', 'all', 'custom'];
 </script>
 
@@ -124,6 +133,14 @@
     <label><span>{t.supercut.to}</span><input class="field num" type="date" bind:value={to} min={from} onchange={() => (preset = 'custom')} /></label>
   </div>
 
+  <div class="sub">{t.supercut.mode}</div>
+  <div class="presets" role="group" aria-label={t.supercut.mode}>
+    {#each SUPERCUT_MODES as m (m)}
+      <button class="preset" class:on={mode === m} aria-pressed={mode === m} onclick={() => (mode = m)}>{modeLabel(m)}</button>
+    {/each}
+  </div>
+  {#if unknown}<p class="summary">{t.supercut.unknownMode(unknown)}</p>{/if}
+
   {#if Object.keys(counts).length}
     <div class="sub">{t.supercut.kinds}</div>
     <SupercutKinds {counts} bind:selected={() => kinds, (v) => ((kinds = v), (touched = true))} />
@@ -135,7 +152,7 @@
     </p>
     <button class="btn primary" disabled={!picked.length || busy} onclick={create}><Icon name="bolt" size={15} />{t.session.createSupercut}</button>
   {:else}
-    <p class="summary">{t.supercut.nothing}</p>
+    <p class="summary">{mode === 'all' ? t.supercut.nothing : t.supercut.nothingInMode}</p>
   {/if}
 </div>
 
