@@ -1,7 +1,7 @@
 # Status
 
-Updated: 2026-12-23
-Version: 1.2.4
+Updated: 2026-12-24
+Version: 1.2.5
 
 ## In progress
 
@@ -37,9 +37,8 @@ Version: 1.2.4
 - December 14 fixes still need a live League match, mic and webcam, Discord, a standalone
   screen-recording bookmark, a real Outplayed library, a cross-volume move and a signed update.
 
-- The Supercut game mode filter was clicked only in the browser preview. Its ARAM clips were
-  rendered by the backend functions, not through the app window. The new translations have not
-  been read by native speakers.
+- The Supercut game mode filter: a real Outplayed import with the new mode rule, and the new
+  translations, which native speakers have not read.
 
 ## Next
 
@@ -63,11 +62,14 @@ Version: 1.2.4
 
 ## Recently done
 
-- (unreleased) Supercut across matches filters by game mode (All, ARAM, Summoner's Rift). Outplayed
-  stored "lol" for both maps and the import saved it as CLASSIC, so an imported CLASSIC match counts
+- (1.2.5) Checked the game mode filter in the real app window (development build, Chinese UI) on the
+  real library: 113, 48 and 4 quadras and pentas for All, ARAM and Summoner's Rift, with the
+  imported-matches note. An ARAM penta supercut made there had the mode in its title and played.
+- (1.2.5) Supercut across matches filters by game mode (All, ARAM, Summoner's Rift). Outplayed
+  stored "lol" for both maps and the import saved it as CLASSIC, so an imported match counts
   as Summoner's Rift only with a dragon, herald or baron event; the rest are only in All, and the
   panel says how many. New Outplayed imports store no mode except Arena.
-- (unreleased) Supercuts of imported multikills now run from the first kill to the last. Outplayed's
+- (1.2.5) Supercuts of imported multikills now run from the first kill to the last. Outplayed's
   events sit mid-streak; `supercut::timed` corrects them when cutting, the library is unchanged.
   Checked against 62 hand-made cuts, at most 0.05 s apart.
 - (1.2.4) Added an opt-in Windows preview for standard Teamfight Tactics matches.
