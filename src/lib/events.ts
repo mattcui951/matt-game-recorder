@@ -134,9 +134,8 @@ export function modeGroup(s: Session, recs: Recording[]): 'aram' | 'rift' | 'unk
   if (s.game !== LEAGUE) return 'other';
   const imported = recs.some((r) => r.importedFrom);
   if (s.gameMode === 'ARAM' || s.gameMode === 'KIWI') return 'aram';
-  if (s.gameMode === 'CLASSIC' && imported) return recs.some((r) => r.events.some((e) => ['dragon', 'herald', 'baron'].includes(e.kind))) ? 'rift' : 'unknown';
-  if (s.gameMode === 'CLASSIC' || s.gameMode === 'SWIFTPLAY') return 'rift';
-  return !s.gameMode && imported ? 'unknown' : 'other';
+  if (imported && (s.gameMode === 'CLASSIC' || s.gameMode == null)) return recs.some((r) => r.events.some((e) => ['dragon', 'herald', 'baron'].includes(e.kind))) ? 'rift' : 'unknown';
+  return s.gameMode === 'CLASSIC' || s.gameMode === 'SWIFTPLAY' ? 'rift' : 'other';
 }
 
 /** Seconds from a moment's first kill to its last. Mirrors `supercut::timed`. */

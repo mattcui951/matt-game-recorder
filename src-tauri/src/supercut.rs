@@ -28,10 +28,13 @@ pub fn mode_group(s: &Session, recs: &[&Recording]) -> &'static str {
     let imported = recs.iter().any(|r| r.imported_from.is_some());
     match s.game_mode.as_deref() {
         Some("ARAM" | "KIWI") => "aram",
-        // Outplayed imports were all stored as CLASSIC, ARAM too: only the Rift has these monsters.
-        Some("CLASSIC") if imported && !recs.iter().flat_map(|r| &r.events).any(|e| matches!(e.kind.as_str(), "dragon" | "herald" | "baron")) => "unknown",
+        // Outplayed does not tell ARAM from the Rift; imports were stored as CLASSIC, later without
+        // a mode. Only the Rift has these monsters.
+        Some("CLASSIC") | None if imported => {
+            let monsters = recs.iter().flat_map(|r| &r.events).any(|e| matches!(e.kind.as_str(), "dragon" | "herald" | "baron"));
+            if monsters { "rift" } else { "unknown" }
+        }
         Some("CLASSIC" | "SWIFTPLAY") => "rift",
-        None if imported => "unknown",
         _ => "other",
     }
 }
@@ -208,8 +211,10 @@ mod tests {
             add(k, lol, Some("CLASSIC"), true, &["kill", k]);
         }
         add("imported classic", lol, Some("CLASSIC"), true, &["kill", "turret"]);
-        add("imported no mode", lol, None, true, &["kill", "dragon"]);
+        add("imported no mode", lol, None, true, &["kill", "turret"]);
+        add("imported no mode dragon", lol, None, true, &["kill", "dragon"]);
         add("no mode", lol, None, false, &["kill"]);
+        add("no mode dragon", lol, None, false, &["kill", "dragon"]);
         add("arena", lol, Some("CHERRY"), true, &["kill"]);
         add("tft", "Teamfight Tactics", Some("CLASSIC"), false, &["kill"]);
         add("tft aram", "Teamfight Tactics", Some("ARAM"), false, &["kill"]);
@@ -222,15 +227,19 @@ mod tests {
             v
         };
         assert_eq!(ids("aram"), ["aram", "imported aram", "mayhem"]);
-        assert_eq!(ids("rift"), ["baron", "classic", "dragon", "herald", "swiftplay"]);
-        assert_eq!(ids("all").len(), 14, "All leaves nothing out");
+        assert_eq!(ids("rift"), ["baron", "classic", "dragon", "herald", "imported no mode dragon", "swiftplay"]);
+        assert_eq!(ids("all").len(), 16, "All leaves nothing out");
         for bad in ["", "ARAM", "unknown", "other"] {
             assert!(sources(&lib, from, to, bad).is_err(), "{bad:?}");
         }
         let snap = lib.snapshot();
-        let mut unknown: Vec<&str> = snap.sessions.iter().filter(|s| mode_group(s, &snap.recordings.iter().filter(|r| r.session_id == s.id).collect::<Vec<_>>()) == "unknown").map(|s| s.title.as_str()).collect();
-        unknown.sort();
-        assert_eq!(unknown, ["imported classic", "imported no mode"]);
+        let group = |g: &str| {
+            let mut v: Vec<&str> = snap.sessions.iter().filter(|s| mode_group(s, &snap.recordings.iter().filter(|r| r.session_id == s.id).collect::<Vec<_>>()) == g).map(|s| s.title.as_str()).collect();
+            v.sort();
+            v
+        };
+        assert_eq!(group("unknown"), ["imported classic", "imported no mode"]);
+        assert_eq!(group("other"), ["arena", "no mode", "no mode dragon", "tft", "tft aram"]);
         std::fs::remove_dir_all(root).unwrap();
     }
 }
