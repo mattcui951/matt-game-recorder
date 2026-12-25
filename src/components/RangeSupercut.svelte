@@ -3,7 +3,7 @@
   import Slider from './Slider.svelte';
   import SupercutKinds from './SupercutKinds.svelte';
   import { api } from '../lib/api';
-  import { modeGroup, momentSpan, MULTIKILL_TIERS, SUPERCUT_MODES, supercutCounts, supercutKey, type SupercutMode } from '../lib/events';
+  import { modeGroup, modesCorrected, momentSpan, MULTIKILL_TIERS, SUPERCUT_MODES, supercutCounts, supercutKey, type SupercutMode } from '../lib/events';
   import { clock } from '../lib/format.svelte';
   import { t } from '../lib/i18n.svelte';
   import { app, errorText, go, offerResult, toast, ui } from '../lib/state.svelte';
@@ -66,6 +66,7 @@
     const [a, b] = from <= to ? [from, to] : [to, from];
     const out: Recording[] = [];
     let unknown = 0;
+    const corrected = modesCorrected(app.library.sessions, app.library.recordings);
     const sessions = app.library.sessions.filter((s) => {
       const day = ymd(new Date(s.startedAt));
       return day >= a && day <= b;
@@ -75,7 +76,7 @@
       const recs = all.filter((r) => !r.deletedAt);
       const full = recs.filter((r) => r.kind === 'match' || r.kind === 'session');
       const used = full.length ? full : recs.filter((r) => r.kind === 'highlight' || r.kind === 'manual');
-      const group = modeGroup(s, all);
+      const group = modeGroup(s, all, corrected);
       if (mode === 'all' || group === mode) out.push(...used);
       else if (group === 'unknown' && used.length) unknown++;
     }

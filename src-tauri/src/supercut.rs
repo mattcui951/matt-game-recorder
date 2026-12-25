@@ -4,7 +4,7 @@
 //! Kinds are event kinds, except that kills come in tiers: "kill" is a single kill and
 //! "double" ... "penta" are multikill streaks, so a supercut can be "triples and up" only.
 
-use crate::library::{Library, RecEvent, Recording, Session};
+use crate::library::{Library, RecEvent, Recording, Session, Snapshot};
 use anyhow::{bail, Result};
 use chrono::NaiveDate;
 
@@ -19,9 +19,18 @@ pub fn key(e: &RecEvent) -> &str {
     }
 }
 
-/// The game mode group of a match, given all its recordings: "aram", "rift", "unknown" (an import
-/// whose mode was not saved) or "other". Mirrored by `modeGroup` in src/lib/events.ts.
-pub fn mode_group(s: &Session, recs: &[&Recording]) -> &'static str {
+/// Whether the modes of the library's imported matches were corrected by hand. The import never
+/// saved ARAM itself, so one imported ARAM match, of any date, shows it. Mirrored by
+/// `modesCorrected` in src/lib/events.ts.
+pub fn modes_corrected(snap: &Snapshot) -> bool {
+    let aram = |s: &Session| s.game == crate::game::LOL_GAME && s.game_mode.as_deref() == Some("ARAM");
+    snap.sessions.iter().filter(|s| aram(s)).any(|s| snap.recordings.iter().any(|r| r.session_id == s.id && r.imported_from.is_some()))
+}
+
+/// The game mode group of a match, given all its recordings and `modes_corrected` of the library:
+/// "aram", "rift", "unknown" (an import whose mode was not saved) or "other". Mirrored by
+/// `modeGroup` in src/lib/events.ts.
+pub fn mode_group(s: &Session, recs: &[&Recording], corrected: bool) -> &'static str {
     if s.game != crate::game::LOL_GAME {
         return "other";
     }
@@ -29,7 +38,9 @@ pub fn mode_group(s: &Session, recs: &[&Recording]) -> &'static str {
     match s.game_mode.as_deref() {
         Some("ARAM" | "KIWI") => "aram",
         // Outplayed does not tell ARAM from the Rift; imports were stored as CLASSIC, later without
-        // a mode. Only the Rift has these monsters.
+        // a mode. In a corrected library the ARAM ones were changed, so CLASSIC is the Rift.
+        Some("CLASSIC") if corrected => "rift",
+        // Only the Rift has these monsters.
         Some("CLASSIC") | None if imported => {
             let monsters = recs.iter().flat_map(|r| &r.events).any(|e| matches!(e.kind.as_str(), "dragon" | "herald" | "baron"));
             if monsters { "rift" } else { "unknown" }
@@ -91,12 +102,13 @@ pub fn sources(library: &Library, from: NaiveDate, to: NaiveDate, mode: &str) ->
         bail!("unknown game mode filter: {mode}");
     }
     let snap = library.snapshot();
+    let corrected = modes_corrected(&snap);
     let mut sessions: Vec<_> = snap.sessions.into_iter().filter(|s| (from..=to).contains(&s.started_at.date_naive())).collect();
     sessions.sort_by_key(|s| s.started_at);
     let mut out = Vec::new();
     for s in sessions {
         let all: Vec<&Recording> = snap.recordings.iter().filter(|r| r.session_id == s.id).collect();
-        if mode != "all" && mode_group(&s, &all) != mode {
+        if mode != "all" && mode_group(&s, &all, corrected) != mode {
             continue;
         }
         let mut recs: Vec<Recording> = all.into_iter().filter(|r| r.deleted_at.is_none()).cloned().collect();
@@ -204,7 +216,6 @@ mod tests {
         let lol = crate::game::LOL_GAME;
         add("aram", lol, Some("ARAM"), false, &["kill"]);
         add("mayhem", lol, Some("KIWI"), false, &["kill"]);
-        add("imported aram", lol, Some("ARAM"), true, &["kill"]);
         add("classic", lol, Some("CLASSIC"), false, &["kill"]);
         add("swiftplay", lol, Some("SWIFTPLAY"), false, &["kill"]);
         for k in ["dragon", "herald", "baron"] {
@@ -226,20 +237,33 @@ mod tests {
             v.sort();
             v
         };
-        assert_eq!(ids("aram"), ["aram", "imported aram", "mayhem"]);
+        // A native ARAM match alone does not make the library a corrected one.
+        assert_eq!(ids("aram"), ["aram", "mayhem"]);
         assert_eq!(ids("rift"), ["baron", "classic", "dragon", "herald", "imported no mode dragon", "swiftplay"]);
-        assert_eq!(ids("all").len(), 16, "All leaves nothing out");
+        assert_eq!(ids("all").len(), 15, "All leaves nothing out");
         for bad in ["", "ARAM", "unknown", "other"] {
             assert!(sources(&lib, from, to, bad).is_err(), "{bad:?}");
         }
-        let snap = lib.snapshot();
         let group = |g: &str| {
-            let mut v: Vec<&str> = snap.sessions.iter().filter(|s| mode_group(s, &snap.recordings.iter().filter(|r| r.session_id == s.id).collect::<Vec<_>>()) == g).map(|s| s.title.as_str()).collect();
+            let snap = lib.snapshot();
+            let corrected = modes_corrected(&snap);
+            let mut v: Vec<String> = snap.sessions.iter().filter(|s| mode_group(s, &snap.recordings.iter().filter(|r| r.session_id == s.id).collect::<Vec<_>>(), corrected) == g).map(|s| s.title.clone()).collect();
             v.sort();
             v
         };
         assert_eq!(group("unknown"), ["imported classic", "imported no mode"]);
-        assert_eq!(group("other"), ["arena", "no mode", "no mode dragon", "tft", "tft aram"]);
+        let other = ["arena", "no mode", "no mode dragon", "tft", "tft aram"];
+        assert_eq!(group("other"), other);
+
+        // An imported ARAM match was corrected by hand, here outside the chosen dates.
+        add("imported aram", lol, Some("ARAM"), true, &["kill"]);
+        let mut s = lib.snapshot().sessions.into_iter().find(|s| s.title == "imported aram").unwrap();
+        s.started_at -= chrono::Duration::days(30);
+        lib.save_session(&s).unwrap();
+        assert_eq!(ids("aram"), ["aram", "mayhem"]);
+        assert_eq!(ids("rift"), ["baron", "classic", "dragon", "herald", "imported classic", "imported no mode dragon", "swiftplay"]);
+        assert_eq!(group("unknown"), ["imported no mode"]);
+        assert_eq!(group("other"), other);
         std::fs::remove_dir_all(root).unwrap();
     }
 }

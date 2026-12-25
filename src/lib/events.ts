@@ -129,11 +129,20 @@ export function supercutKey(e: RecEvent): string {
 export const SUPERCUT_MODES = ['all', 'aram', 'rift'] as const;
 export type SupercutMode = (typeof SUPERCUT_MODES)[number];
 
-/** The game mode group of a match, given all its recordings. Mirrors `supercut::mode_group`. */
-export function modeGroup(s: Session, recs: Recording[]): 'aram' | 'rift' | 'unknown' | 'other' {
+/** Whether the modes of the library's imported matches were corrected by hand: the import never
+ *  saves ARAM itself. Mirrors `supercut::modes_corrected`. */
+export function modesCorrected(sessions: Session[], recs: Recording[]): boolean {
+  return sessions.some((s) => s.game === LEAGUE && s.gameMode === 'ARAM' && recs.some((r) => r.sessionId === s.id && r.importedFrom));
+}
+
+/** The game mode group of a match, given all its recordings and `modesCorrected` of the library.
+ *  Mirrors `supercut::mode_group`. */
+export function modeGroup(s: Session, recs: Recording[], corrected: boolean): 'aram' | 'rift' | 'unknown' | 'other' {
   if (s.game !== LEAGUE) return 'other';
   const imported = recs.some((r) => r.importedFrom);
   if (s.gameMode === 'ARAM' || s.gameMode === 'KIWI') return 'aram';
+  // In a corrected library the imported ARAM matches were changed, so CLASSIC is the Rift.
+  if (corrected && s.gameMode === 'CLASSIC') return 'rift';
   if (imported && (s.gameMode === 'CLASSIC' || s.gameMode == null)) return recs.some((r) => r.events.some((e) => ['dragon', 'herald', 'baron'].includes(e.kind))) ? 'rift' : 'unknown';
   return s.gameMode === 'CLASSIC' || s.gameMode === 'SWIFTPLAY' ? 'rift' : 'other';
 }

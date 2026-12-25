@@ -62,6 +62,9 @@ Version: 1.2.5
 
 ## Recently done
 
+- (Unreleased) The Supercut game mode filter counts imported CLASSIC matches as Summoner's Rift
+  when the library has an imported ARAM match. The import never saves ARAM, so that match shows
+  the modes were corrected by hand. Other libraries keep the 1.2.5 rule below.
 - (1.2.5) Checked the game mode filter in the real app window (development build, Chinese UI) on the
   real library: 113, 48 and 4 quadras and pentas for All, ARAM and Summoner's Rift, with the
   imported-matches note. An ARAM penta supercut made there had the mode in its title and played.
