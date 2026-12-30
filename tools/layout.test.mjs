@@ -399,6 +399,76 @@ test('under 540 px of height the library scrolls as one page, tabs included', { 
 });
 
 // Both sliders move what is under the pointer, so applying while dragging made the value jump.
+test('library rows keep Length and Size right of the dashed divider and the tags left of it', { timeout: 600_000 }, async () => {
+  const looks = [{ fontScore: 'Rajdhani', textSize: 90, density: 'standard', detail: 'standard' }]; // the old look
+  for (const textSize of [80, 100, 125, 150])
+    for (const density of ['compact', 'standard', 'spacious'])
+      for (const detail of ['simple', 'standard', 'full']) looks.push({ fontScore: '', textSize, density, detail });
+  let cut = 0, measured = 0;
+  for (const lang of ['en', 'zh-CN']) {
+    const page = await preview.open({ lang, full: true });
+    await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important }' });
+    await page.evaluate(async () => {
+      const S = await import('/src/lib/state.svelte.ts');
+      const seen = new Set();
+      for (const r of S.app.library.recordings) {
+        r.duration = 3765; // 1:02:45
+        r.size = seen.has(r.sessionId) ? 0 : 12.4 * 1024 ** 3;
+        seen.add(r.sessionId);
+      }
+    });
+    await go(page, { name: 'library', tab: 'sessions' });
+    for (const look of looks) {
+      await setAppearance(page, look, { libraryView: 'table' });
+      // 810, 990 and 1210 are widths where a tag used to run across the divider.
+      for (const width of [720, 810, 960, 990, 1100, 1200, 1210, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+        const got = await page.evaluate(() => {
+          const bad = [];
+          let rows = 0, cut = 0;
+          for (const row of document.querySelectorAll('.table .row')) {
+            const rcpt = row.querySelector('.r-rcpt');
+            const tags = [...row.querySelectorAll('.tag')].filter((e) => e.checkVisibility());
+            // Narrow lists drop the receipt, and the tags with it.
+            if (!rcpt.checkVisibility()) {
+              if (tags.length) bad.push('tags without a receipt');
+              continue;
+            }
+            rows++;
+            const holder = row.querySelector('.r-tags');
+            if (holder?.checkVisibility() && holder.clientWidth >= 40 && holder.querySelector('.tag') && !tags.length) bad.push(`tags hidden in ${holder.clientWidth}px`);
+            const line = rcpt.getBoundingClientRect().left;
+            const walk = document.createTreeWalker(rcpt, NodeFilter.SHOW_TEXT);
+            for (let n; (n = walk.nextNode()); ) {
+              if (!n.textContent.trim() || !n.parentElement.checkVisibility()) continue;
+              const range = document.createRange();
+              range.selectNodeContents(n);
+              const r = range.getBoundingClientRect();
+              if (r.left < line + 0.5 || r.right > row.getBoundingClientRect().right) bad.push(`${n.textContent} is not right of the divider`);
+            }
+            for (const tag of tags) {
+              const box = tag.getBoundingClientRect(), icon = tag.querySelector('svg').getBoundingClientRect(), text = tag.querySelector('span');
+              if (box.right > line + 0.5) bad.push(`tag ${tag.title} passes the divider by ${box.right - line}px`);
+              if (icon.right > box.right + 0.5) bad.push(`tag ${tag.title} cuts its icon`);
+              if (text && text.scrollWidth > text.clientWidth) cut++;
+            }
+          }
+          return { rows, cut, bad };
+        });
+        const where = `${lang} ${look.textSize}% ${look.density} ${look.detail} ${width}px`;
+        assert.deepEqual(got.bad, [], where);
+        cut += got.cut;
+        measured += got.rows;
+      }
+    }
+    assert.deepEqual(page.errors, []);
+    await page.context().close();
+  }
+  assert.ok(measured > 0, 'no rows measured');
+  assert.ok(cut > 0, 'no width shortened a tag');
+});
+
 test('Text size and Zoom apply on release; keys, clicks and buttons apply at once', async () => {
   const page = await preview.open();
   await show(page, 'settings-appearance');

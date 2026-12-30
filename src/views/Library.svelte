@@ -523,11 +523,11 @@
                   </span>
                   {#if detail !== 'simple'}
                     <span class="r-tags">
-                      {#if st.multis}<span class="tag you"><Icon name="swords" size={12} />{t.library.multi(st.multis)}</span>{/if}
+                      {#if st.multis}<span class="tag you" title={t.library.multi(st.multis)}><Icon name="swords" size={12} /><span>{t.library.multi(st.multis)}</span></span>{/if}
                       {#if detail === 'full'}
-                        {#each st.byKind as [k, n] (k)}<span class="tag obj" title={meta(k).label}><Icon name={meta(k).icon} size={12} />{n}</span>{/each}
-                      {:else if st.objectives}<span class="tag obj"><Icon name="turret" size={12} />{st.objectives}</span>{/if}
-                      {#if st.clips}<span class="tag"><Icon name="scissors" size={12} />{t.library.clips(st.clips)}</span>{/if}
+                        {#each st.byKind as [k, n] (k)}<span class="tag obj" title="{meta(k).label} {n}"><Icon name={meta(k).icon} size={12} /><span>{n}</span></span>{/each}
+                      {:else if st.objectives}<span class="tag obj" title={String(st.objectives)}><Icon name="turret" size={12} /><span>{st.objectives}</span></span>{/if}
+                      {#if st.clips}<span class="tag" title={t.library.clips(st.clips)}><Icon name="scissors" size={12} /><span>{t.library.clips(st.clips)}</span></span>{/if}
                     </span>
                   {/if}
                   <span class="r-rcpt num">
@@ -1199,6 +1199,9 @@
     gap: calc(6px * var(--sp));
     flex-wrap: wrap;
     min-width: 0;
+    /* 1em here is a pill with its whole icon, for the query below; the tags set their own size. */
+    container: tags / inline-size;
+    font-size: calc(14px * var(--sp) + 12px * var(--ik));
   }
   .tag {
     display: inline-flex;
@@ -1211,12 +1214,24 @@
     font-size: var(--fs-note);
     white-space: nowrap;
     min-height: calc(22px * var(--hk));
+    /* Never past its column, so never over the receipt's divider. */
+    max-width: 100%;
+    overflow: hidden;
+  }
+  .tag span {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .tag.you {
     color: var(--you);
   }
   .tag.obj {
     color: var(--objective);
+  }
+  @container tags (width < 1em) {
+    .tag {
+      display: none;
+    }
   }
   /* The row ends like a session receipt: a dashed tear line, then what it cost. */
   .r-rcpt {
