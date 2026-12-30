@@ -18,6 +18,25 @@ use tauri_plugin_notification::NotificationExt;
 static CORE: OnceLock<Arc<Core>> = OnceLock::new();
 
 /// Debug builds: `MGR_DEVTOOLS_PORT=9333` opens the webviews to DevTools-protocol test scripts.
+/// A monitor's size without the taskbar (macOS: menu bar and Dock), in the units windows are sized in.
+fn free_area(m: &tauri::Monitor) -> (f64, f64) {
+    let size = m.work_area().size.to_logical::<f64>(m.scale_factor());
+    (size.width, size.height)
+}
+
+/// The main window's first and smallest size: 1440x900 and 1100x680, each no larger than the screen.
+fn main_window_size(free: Option<(f64, f64)>) -> ((f64, f64), (f64, f64)) {
+    let (w, h) = free.unwrap_or((f64::MAX, f64::MAX));
+    ((w.min(1440.0), h.min(900.0)), (w.min(1100.0), h.min(680.0)))
+}
+
+/// The live dashboard grows with the text size (percent), and keeps 24 px to the screen's edges.
+fn dashboard_size(text_size: u32, free: Option<(f64, f64)>) -> (f64, f64) {
+    let k = 0.35 + 0.65 * f64::from(text_size) / 100.0;
+    let (w, h) = free.unwrap_or((f64::MAX, f64::MAX));
+    ((400.0 * k).min(w - 48.0), (640.0 * k).min(h - 48.0))
+}
+
 /// Every window must use the same arguments, since they share one WebView2 environment.
 /// Debug builds get a WebView data folder of their own, so a test run never changes what the
 /// installed app's windows remember; and the DevTools port when `MGR_DEVTOOLS_PORT` is set.
@@ -239,10 +258,12 @@ impl Core {
             }
         }
         let _opening = Opening(self);
+        let free = self.app.primary_monitor().ok().flatten().map(|m| free_area(&m));
+        let (size, smallest) = main_window_size(free);
         let built = WebviewWindowBuilder::new(&self.app, "main", WebviewUrl::App("index.html".into()))
             .title("Matt Game Recorder")
-            .inner_size(1440.0, 900.0)
-            .min_inner_size(1100.0, 680.0)
+            .inner_size(size.0, size.1)
+            .min_inner_size(smallest.0, smallest.1)
             .background_color(self.window_color())
             .center();
         // The app draws its own title bar. Windows: no frame at all, the bar has its own window
@@ -336,7 +357,9 @@ impl Core {
         let game_mon = crate::platform::monitor_of_window(game_hwnd);
         let Some(mon) = crate::platform::monitors().into_iter().find(|m| m.handle != game_mon) else { return };
         let scale = 1.0_f64.max(self.app.primary_monitor().ok().flatten().map(|m| m.scale_factor()).unwrap_or(1.0));
-        let (w, h) = (400.0, 640.0);
+        let monitors = self.app.available_monitors().unwrap_or_default();
+        let free = monitors.iter().find(|m| (m.position().x, m.position().y) == (mon.x, mon.y)).map(free_area);
+        let (w, h) = dashboard_size(self.settings().appearance.text_size, free);
         let x = mon.x as f64 / scale + mon.width as f64 / scale - w - 24.0;
         let y = mon.y as f64 / scale + 24.0;
         let built = WebviewWindowBuilder::new(&self.app, "dashboard", WebviewUrl::App("index.html#dashboard".into()))
@@ -526,6 +549,17 @@ mod tests {
             std::thread::sleep(Duration::from_millis(50));
         }
         panic!("{or_else}");
+    }
+
+    #[test]
+    fn windows_fit_the_screen_and_the_dashboard_grows_with_the_text() {
+        assert_eq!(main_window_size(Some((2752.0, 1104.0))), ((1440.0, 900.0), (1100.0, 680.0)));
+        // 1920x1080 at 200%: both sizes shrink to what is free.
+        assert_eq!(main_window_size(Some((960.0, 516.0))), ((960.0, 516.0), (960.0, 516.0)));
+        assert_eq!(main_window_size(None), ((1440.0, 900.0), (1100.0, 680.0)));
+        assert_eq!(dashboard_size(100, Some((2752.0, 1104.0))), (400.0, 640.0));
+        assert_eq!(dashboard_size(150, None), (530.0, 848.0));
+        assert_eq!(dashboard_size(150, Some((960.0, 516.0))), (530.0, 468.0));
     }
 
     /// A second launch while the main window is still being created must not freeze the app, and
