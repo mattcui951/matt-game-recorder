@@ -117,6 +117,8 @@ pub struct MatchTracker {
     pub result: Option<String>,
     pub ult_level: u32,
     seen: HashSet<i64>,
+    /// An unrecognized structure name was already logged.
+    odd_structure: bool,
 }
 
 impl MatchTracker {
@@ -172,13 +174,18 @@ impl MatchTracker {
         }
     }
 
-    /// Structures are named e.g. "Turret_T2_C_05_A" / "Barracks_T1_L1": T1 belongs to ORDER, T2 to CHAOS.
-    fn is_enemy_structure(&self, name: &str) -> bool {
-        let owner = if name.contains("_T1_") {
+    /// Structures are named e.g. "Turret_T2_C_05_A" / "Turret_TChaos_L1_P2_..." / "Barracks_T1_L1":
+    /// T1 or TOrder belongs to ORDER, T2 or TChaos to CHAOS.
+    fn is_enemy_structure(&mut self, name: &str) -> bool {
+        let upper = name.to_ascii_uppercase();
+        let owner = if upper.contains("_T1_") || upper.contains("_TORDER_") {
             "ORDER"
-        } else if name.contains("_T2_") {
+        } else if upper.contains("_T2_") || upper.contains("_TCHAOS_") {
             "CHAOS"
         } else {
+            if !std::mem::replace(&mut self.odd_structure, true) {
+                log::warn!("unrecognized structure name: {name}");
+            }
             return false;
         };
         self.my_team.as_deref().is_some_and(|t| t != owner)
@@ -388,6 +395,26 @@ mod tests {
         let pairs: Vec<(&str, Option<&str>)> = got.iter().map(|e| (e.kind.as_str(), e.champion.as_deref())).collect();
         assert_eq!(pairs, [("kill", Some("MonkeyKing")), ("death", Some("Pyke")), ("kill", Some("MonkeyKing"))]);
         assert_eq!(tr.champion_key.as_deref(), Some("Tryndamere"));
+    }
+
+    #[test]
+    fn enemy_structures_in_both_name_forms() {
+        let kill = |id: i64, event: &str, key: &str, name: &str| {
+            let mut v = json!({ "EventID": id, "EventName": event, "EventTime": 60.0 });
+            v[key] = json!(name);
+            v
+        };
+        for (team, enemy, own) in [("ORDER", ["T2", "TChaos", "tchaos"], ["T1", "TOrder", "TORDER"]), ("CHAOS", ["T1", "TOrder", "torder"], ["T2", "TChaos", "TCHAOS"])] {
+            let mut tr = MatchTracker { my_team: Some(team.into()), ..Default::default() };
+            let mut raw = Vec::new();
+            for (i, t) in enemy.iter().chain(own.iter()).enumerate() {
+                raw.push(kill(i as i64 * 2, "TurretKilled", "TurretKilled", &format!("Turret_{t}_L1_P2_2237424422")));
+                raw.push(kill(i as i64 * 2 + 1, "InhibKilled", "InhibKilled", &format!("Barracks_{t}_L1")));
+            }
+            raw.push(kill(99, "TurretKilled", "TurretKilled", "Obelisk"));
+            let kinds: Vec<String> = tr.ingest(&raw).into_iter().map(|e| e.kind).collect();
+            assert_eq!(kinds, ["turret", "inhibitor"].repeat(3), "{team}");
+        }
     }
 
     /// Raw names with a suffix after the key still give the Data Dragon key.
