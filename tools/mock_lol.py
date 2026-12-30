@@ -1,13 +1,15 @@
 """
 Simulate a League of Legends match for end-to-end testing of Matt Game Recorder.
 
-  py -I tools/mock_lol.py [--length 90]
+  py -I tools/mock_lol.py [--length 90] [--long-fight] [--no-events]
 
 * Starts a stand-in game: a copy of ffplay named "League of Legends.exe" showing moving
   test video with a tone, so window capture and audio loopback have real content.
 * Serves the Live Client Data API on https://127.0.0.1:2999 (self-signed cert), playing a
   scripted match: kill, double kill, death, assist, enemy turret, ally dragon, victory.
 * Exits the stand-in game a few seconds after GameEnd, like the real client does.
+* --long-fight: a fight of chained events longer than the clip buffer, then a quadra and its penta.
+* --no-events: no Live Client API at all (use --length 260 or more to pass the 180 s deadline).
 """
 
 import argparse
@@ -51,10 +53,29 @@ def script(length: float):
     ]
 
 
+def long_fight():
+    me = ME["riotIdGameName"]
+    events = [{"EventName": "GameStart", "EventTime": 0.05}]
+
+    def kill(t, killer=me, victim=ENEMY, assisters=()):
+        events.append({"EventName": "ChampionKill", "EventTime": t, "KillerName": killer, "VictimName": victim, "Assisters": list(assisters)})
+
+    # One clip, about 120 s long: every window reaches the one before.
+    for i in range(9):
+        kill(20 + i * 12, ALLY, ENEMY, [me])
+    # A quadra, then the penta 28 s later: one mark, one clip.
+    for n, t in enumerate((180, 188, 196, 204, 232), 1):
+        kill(t)
+        if n > 1:
+            events.append({"EventName": "Multikill", "EventTime": t, "KillerName": me, "KillStreak": n})
+    events.append({"EventName": "GameEnd", "EventTime": 280, "Result": "Win"})
+    return events
+
+
 class State:
-    def __init__(self, length):
+    def __init__(self, events):
         self.start = time.time()
-        self.events = script(length)
+        self.events = events
         for i, e in enumerate(self.events):
             e["EventID"] = i
 
@@ -132,6 +153,8 @@ def main():
     global STATE
     ap = argparse.ArgumentParser()
     ap.add_argument("--length", type=float, default=90, help="seconds of game time until GameEnd is ~85%% of this")
+    ap.add_argument("--long-fight", action="store_true", help="chained events and a late penta (about 5 minutes)")
+    ap.add_argument("--no-events", action="store_true", help="do not serve the Live Client API")
     args = ap.parse_args()
 
     work = Path(tempfile.mkdtemp(prefix="mock-lol-"))
@@ -144,18 +167,20 @@ def main():
     graph = r"testsrc2=s=1600x900:r=60,drawtext=text='MOCK LEAGUE %{localtime\:%X}':fontsize=64:fontcolor=white:x=40:y=40[out0];sine=f=330:b=2,volume=0.15[out1]"
     game = subprocess.Popen([str(exe), "-hide_banner", "-loglevel", "error", "-window_title", "League of Legends (TM) Client", "-f", "lavfi", graph])
     print(f"stand-in game pid {game.pid}", flush=True)
-    STATE = State(args.length)
+    STATE = State(long_fight() if args.long_fight else script(args.length))
     game_zero = time.localtime(STATE.start + LOADING)
     print(f"game time 0 = {time.strftime('%H:%M:%S', game_zero)} (+{(STATE.start + LOADING) % 1:.2f}s)", flush=True)
     for e in STATE.events:
         print(f"  {e['EventName']:<13} at {time.strftime('%H:%M:%S', time.localtime(STATE.start + LOADING + e['EventTime']))}", flush=True)
 
-    httpd = ThreadingHTTPServer(("127.0.0.1", 2999), Handler)
-    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    ctx.load_cert_chain(cert, key)
-    httpd.socket = ctx.wrap_socket(httpd.socket, server_side=True)
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    print("live client API on https://127.0.0.1:2999", flush=True)
+    httpd = None
+    if not args.no_events:
+        httpd = ThreadingHTTPServer(("127.0.0.1", 2999), Handler)
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(cert, key)
+        httpd.socket = ctx.wrap_socket(httpd.socket, server_side=True)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        print("live client API on https://127.0.0.1:2999", flush=True)
 
     end_time = next(e["EventTime"] for e in STATE.events if e["EventName"] == "GameEnd")
     try:
@@ -169,7 +194,8 @@ def main():
             time.sleep(0.5)
     finally:
         game.terminate()
-        httpd.shutdown()
+        if httpd:
+            httpd.shutdown()
         shutil.rmtree(work, ignore_errors=True)
     print(f"match over (game time {STATE.game_time():.1f}s), KDA {STATE.kda()}", flush=True)
 

@@ -15,6 +15,12 @@ On Windows:
 - **Files**: ffmpeg writes fragmented MP4 to a pipe. Full match: fragments go to a file that is
   finalized at the end. Highlights/manual: fragments sit in a RAM (or disk) ring buffer and clips
   are cut by copying fragments, no re-encode. Keyframes every 2 s.
+- **Highlights**: `src-tauri/src/highlights.rs` holds the rules, without I/O. Events whose windows
+  are at most 1 s apart share a clip, cut once nothing can still join it (longest "before" + 3 s;
+  24 s after a quadra), at most 300 s long. The buffer is pinned from the oldest waiting event.
+  If the Live Client API is silent 180 s into a match, the whole buffer (kept from second 0 until
+  then) becomes the start of a full-match file, which is dropped again if the service answers
+  while every event so far is still buffered.
 - **Teamfight Tactics** uses the window and audio process of `TFTClient-Win64-Shipping.exe`.
   The same process hosts both the lobby and the game. When enabled, the detector reads
   `%LOCALAPPDATA%\TFT\Saved\Logs\TFT.log` and recognizes the standard match map in the
@@ -87,7 +93,10 @@ py -I tools/mock_lol.py --length 90
 ```
 
 Starts a stand-in "League of Legends.exe" window with moving video and a tone, and a fake
-Live Client API that plays a scripted match. The running app records it like a real game.
+Live Client API that plays a scripted match. The running app records it like a real game, so
+never run it next to the installed app: it would save into the real library. `--long-fight` plays
+a two-minute fight and a late penta (about 5 minutes); `--no-events --length 260` serves no API,
+for the Highlights fallback.
 
 On macOS, put the matching `ffplay` executable next to `ffmpeg` in `src-tauri/binaries/`,
 then run `python3 tools/mock_lol.py --length 90`. The stand-in process is named

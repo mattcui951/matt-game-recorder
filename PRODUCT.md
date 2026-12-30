@@ -35,7 +35,8 @@ A personal, local-only recorder with GPU capture, AV1 files about half the size 
 
 ## Capabilities and Constraints
 
-- League supports Manual only, Highlights, Full match and Full session. FPS choices are 10, 20, 30, 60, 90 and 120.
+- League supports Manual only, Highlights only, Full match and Full session. FPS choices are 10, 20, 30, 60, 90 and 120.
+- Highlights only keeps event clips and no full match. Without event data it records the full match (default) or saves nothing.
 - On Windows, TFT has its own opt-in switch for full matches. Keep the lobby, ready check and introductory tutorial out of TFT recordings. Reuse bookmarks, screenshots, playback, trimming and the editor. Keep League event tracking and match results separate.
 - Audio: selectable output device (loopback) and input device, with volumes; option to capture only the game's audio; force mic to mono.
 - Events: Victory, Kill, Death, Assist, multikills (double to penta), Ultimate, Baron, Dragon, Rift Herald, Turret destroyed, Inhibitor destroyed, manual bookmarks.

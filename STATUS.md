@@ -18,6 +18,14 @@ Version: 1.2.7
 
 ## Unverified
 
+- Highlights only repair (branch `mattcui951/highlights-only`, not released): unit tests, the
+  capture fixture (including starting and dropping a full-match file mid-capture) and a browser
+  preview passed. The mock match was not run because the installed app was running, so clip
+  length, sound, event position, the 180 s fallback and the notifications are unproven in the
+  app. The new turret names (`_TOrder_`, `_TChaos_`) need one real match (`app.log` names an
+  unrecognized structure). Then the owner plays one match in Highlights only. New translations
+  have not been read by native speakers.
+
 - The real TFT ranked match supplied log signals only. Check video, game-only audio and
   window changes in a real match. Double Up and special modes need their own observations.
   In the second short simulated match the audio track ended 0.25 s before video.
@@ -65,6 +73,12 @@ Version: 1.2.7
   The FFmpeg option alone cannot identify which application required the indicator.
 
 ## Recently done
+
+- Highlights only repaired: long fights keep their start, nearby events share a clip, an earlier
+  multikill clip survives a new one, turrets and inhibitors are detected again (also in Full
+  match), crashes keep champion and mode and lose the disk buffer file, failed clips and matches
+  without highlights are reported, and matches without event data record in full (new setting:
+  or save nothing). Clips show their time in the match; Moments lists all of a match's clips.
 
 - (1.2.7, 2026-12-30) A second launch while a window was being created froze the app for good, and a
   recording in progress was never finished (seen 2026-12-29). The single-instance callback now
