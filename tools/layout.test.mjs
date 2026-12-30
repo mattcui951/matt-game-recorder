@@ -325,3 +325,26 @@ test('under 540 px of height the library scrolls as one page, tabs included', { 
   await pool(jobs);
   assert.deepEqual(found.report(), []);
 });
+
+test('"Use the old look" changes four settings and "Reset text and layout" brings every one back', async () => {
+  const appearance = { theme: 'rose-pine-moon', fontUi: 'Verdana', textSize: 120, textColor: 'warm', density: 'spacious', detail: 'full', corners: 'round', uiScale: 125 };
+  const page = await preview.open({ appearance, ui: { zoom: 150 } });
+  await show(page, 'settings-appearance');
+  const state = () => page.evaluate(async () => {
+    const S = await import('/src/lib/state.svelte.ts');
+    const { windowBg, ...a } = JSON.parse(JSON.stringify(S.app.settings.appearance));
+    return { ...a, zoom: S.app.settings.ui.zoom };
+  });
+  const old = page.getByRole('button', { name: '使用旧外观' });
+  const reset = page.getByRole('button', { name: '重置文字和布局' });
+  const before = await state();
+  await old.click();
+  const after = await state();
+  assert.deepEqual(Object.fromEntries(Object.entries(after).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(before[k]))), { fontUi: '', fontScore: 'Rajdhani', textSize: 90, density: 'standard' });
+  assert.ok(await old.isDisabled(), 'the old look is offered while it is on');
+  await reset.click();
+  assert.deepEqual(await state(), { ...before, fontUi: '', fontScore: '', textSize: 100, textColor: '', density: 'standard', detail: 'standard', corners: 'default', uiScale: 100, zoom: 100 });
+  assert.ok(await reset.isDisabled(), 'reset is offered when everything is at its default');
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});

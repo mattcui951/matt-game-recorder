@@ -27,6 +27,14 @@ export const DEFAULT_APPEARANCE: Appearance = {
   windowBg: '#0d1014',
 };
 
+/** What "Use the old look" sets, and nothing else. */
+export const OLD_LOOK: Partial<Appearance> = { fontUi: '', fontScore: 'Rajdhani', textSize: 90, density: 'standard' };
+/** What "Reset text and layout" sets back, besides the zoom; theme and colors stay. */
+export const DEFAULT_LOOK: Partial<Appearance> = Object.fromEntries(
+  (['fontUi', 'fontScore', 'textSize', 'textColor', 'density', 'detail', 'corners', 'uiScale'] as const).map((k) => [k, DEFAULT_APPEARANCE[k]]),
+);
+export const hasLook = (a: Appearance, look: Partial<Appearance>) => Object.entries(look).every(([k, v]) => a[k as keyof Appearance] === v);
+
 /** Windows' UI font; on macOS the system font (SF Pro), which CSS can only reach as system-ui. */
 export const DEFAULT_FONT_UI = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform) ? 'System UI' : 'Segoe UI Variable Text';
 export const DEFAULT_FONT_SCORE = 'Rajdhani';
@@ -195,9 +203,12 @@ let lastBg = '';
 let uiScale = 100;
 let windowZoom = 100;
 
+const sizeOf = (a: Appearance) => Math.min(150, Math.max(80, a.uiScale || 100));
+/** The zoom the main window has: the level, times an "Interface size" left from before it. */
+export const shownZoom = (a: Appearance, level: number) => resultZoom(sizeOf(a), level);
+
 /** The webview zoom factor in use. */
 export const pageZoom = () => resultZoom(uiScale, windowZoom) / 100;
-export const sizeInUse = () => uiScale;
 
 function applyZoom() {
   const zoom = pageZoom();
@@ -206,7 +217,8 @@ function applyZoom() {
   getCurrentWebview().setZoom(zoom).catch(() => {});
 }
 
-export function setWindowZoom(level: number) {
+export function setWindowZoom(level: number, size = uiScale) {
+  uiScale = size;
   windowZoom = level;
   applyZoom();
 }
@@ -223,7 +235,7 @@ export function applyAppearance(a: Appearance) {
     /* storage unavailable */
   }
   if (!HAS_TAURI) return;
-  uiScale = Math.min(150, Math.max(80, a.uiScale || 100));
+  uiScale = sizeOf(a);
   applyZoom();
   if (colors.bg !== lastBg) {
     lastBg = colors.bg;

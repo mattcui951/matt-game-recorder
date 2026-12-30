@@ -1,6 +1,6 @@
 import { emit, listen } from '@tauri-apps/api/event';
 import { api } from './api';
-import { activeThemeId, applyAppearance, broadcastAppearance, DEFAULT_APPEARANCE, pageZoom, setWindowZoom, sizeInUse, themeColors } from './appearance';
+import { activeThemeId, applyAppearance, broadcastAppearance, DEFAULT_APPEARANCE, pageZoom, setWindowZoom, shownZoom, themeColors } from './appearance';
 import { championsLocal } from './format.svelte';
 import { applyLanguage, i18n, resolveLanguage, t, type LanguageSetting } from './i18n.svelte';
 import { nextZoom, wheelNotches, zoomKey, type ZoomAction } from './zoom';
@@ -253,14 +253,24 @@ export function recordingsOf(sessionId: string): Recording[] {
   return app.library.recordings.filter((r) => r.sessionId === sessionId && !r.deletedAt).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
+/**
+ * Set the main window's zoom, from the Zoom row or the keyboard. An "Interface size" left from
+ * before is part of the number shown, so the first change folds it into the zoom.
+ */
+export function setZoom(level: number) {
+  if (!app.settings) return;
+  updateSettings((s) => (s.ui.zoom = level));
+  setWindowZoom(level, 100);
+  if (app.settings.appearance.uiScale !== 100) setAppearance((a) => (a.uiScale = 100));
+}
+
 /** Ctrl+wheel and Ctrl/Cmd +, -, 0. For the main window only. */
 function startZoom() {
   const zoom = (action: ZoomAction) => {
     if (!app.settings) return;
-    const level = nextZoom(app.settings.ui.zoom, action, sizeInUse());
-    if (level === app.settings.ui.zoom) return;
-    updateSettings((s) => (s.ui.zoom = level));
-    setWindowZoom(level);
+    const shown = shownZoom(app.settings.appearance, app.settings.ui.zoom);
+    const level = nextZoom(shown, action, 100);
+    if (level !== shown) setZoom(level);
   };
   setWindowZoom(app.settings!.ui.zoom);
   // Capture phase: some buttons stop keydown. A hotkey field that is listening keeps the keys.
