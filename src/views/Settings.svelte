@@ -173,7 +173,7 @@
   <div class="row gap"><span>{G.screenshot}</span><HotkeyInput label={G.screenshot} value={g.hotkeys.screenshot} onchange={(v) => set((x) => (x.games.lol.hotkeys.screenshot = v))} /></div>
 {/snippet}
 
-<div class="settings">
+<div class="setc"><div class="settings">
   <nav class="snav" aria-label={t.settings.sections}>
     <div class="sgroup">{t.settings.general}</div>
     {#each NAV as n (n.id)}
@@ -508,12 +508,17 @@
       </section>
     {/if}
   </div>
-</div>
+</div></div>
 
 <style>
+  .setc {
+    height: 100%;
+    container: set / inline-size;
+    font-size: var(--fs-body);
+  }
   .settings {
     display: grid;
-    grid-template-columns: calc(236px * var(--wk)) minmax(0, 1fr);
+    grid-template-columns: 16em minmax(0, 1fr);
     height: 100%;
     min-height: 0;
   }
@@ -539,11 +544,11 @@
     display: flex;
     align-items: center;
     gap: calc(10px * var(--sp));
-    height: max(24px, calc(34px * var(--hk)));
     padding: 0 calc(10px * var(--sp));
     border-radius: var(--r-md);
     color: var(--text-2);
     text-align: left;
+    min-height: max(24px, calc(34px * var(--hk)));
   }
   .snav button:hover {
     background: var(--panel-2);
@@ -656,10 +661,10 @@
     margin: calc(6px * var(--sp)) 0 calc(14px * var(--sp));
   }
   .cards4 {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(10.5em, 1fr));
   }
   .cards3 {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(13em, 1fr));
   }
   .perm {
     display: flex;
@@ -695,14 +700,14 @@
     border-radius: 50%;
   }
   .cards2 {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16em), 1fr));
   }
   .mcard {
     position: relative;
     display: grid;
     gap: 2px;
     align-content: start;
-    padding: calc(12px * var(--sp)) calc(14px * var(--sp)) calc(12px * var(--sp)) calc(36px * var(--sp));
+    padding: calc(12px * var(--sp)) calc(14px * var(--sp)) calc(12px * var(--sp)) 38px;
     min-height: calc(64px * var(--hk));
     border-radius: var(--r-lg);
     background: var(--panel);
@@ -765,6 +770,7 @@
     border: 1px solid var(--seam);
     border-radius: var(--r-lg);
     color: var(--text-2);
+    flex-wrap: wrap;
   }
   .callout .btns {
     display: flex;
@@ -826,7 +832,7 @@
   }
   .evgrid {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16em), 1fr));
     gap: calc(6px * var(--sp));
   }
   .evtoggle {
@@ -834,13 +840,13 @@
     grid-template-columns: calc(20px * var(--wk)) 1fr calc(16px * var(--wk));
     align-items: center;
     gap: calc(10px * var(--sp));
-    height: max(24px, calc(40px * var(--hk)));
     padding: 0 calc(12px * var(--sp));
     border-radius: var(--r-md);
     background: var(--panel);
     border: 1px solid var(--seam);
     color: var(--text-3);
     text-align: left;
+    min-height: max(24px, calc(40px * var(--hk)));
   }
   .evtoggle:hover {
     background: var(--panel-2);
@@ -910,19 +916,66 @@
     background: var(--c);
   }
 
-  @media (max-width: 850px) {
+  .content > * {
+    max-width: 52em;
+  }
+  .callout > span {
+    flex: 1 1 14em;
+  }
+  /* Narrow for the text size: the section list becomes a row of tabs on top. */
+  @container set (max-width: 58em) {
     .settings {
-      grid-template-columns: calc(176px * var(--wk)) minmax(0, 1fr);
+      display: flex;
+      flex-direction: column;
+    }
+    .snav {
+      flex: none;
+      flex-direction: row;
+      padding: 8px 12px;
+      overflow-x: auto;
+      border-right: 0;
+      border-bottom: 1px solid var(--seam);
+    }
+    .snav button {
+      flex: none;
+    }
+    .sgroup,
+    .snav .grow {
+      display: none;
+    }
+    .ver {
+      flex: none;
+      gap: 12px;
+      padding: 0 8px;
     }
     .content {
-      padding-inline: calc(20px * var(--sp));
+      flex: 1;
+      min-height: 0;
+      padding-inline: 20px;
     }
-    .row:has(.ctl.wide) {
+  }
+  @container set (max-width: 40em) {
+    .ctl,
+    .ctl.wide,
+    .row :global(.hk) {
+      width: 100%;
+    }
+    .game-card {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+    }
+    .game-card > :global(.btn) {
+      grid-column: 2;
+      grid-row: 2;
+      justify-self: start;
+    }
+    .usage {
+      grid-template-columns: 1fr;
+    }
+    .path-row {
       flex-wrap: wrap;
-      gap: calc(8px * var(--sp));
     }
-    .ctl.wide {
-      max-width: 100%;
+    .path {
+      flex: 1 1 100%;
     }
   }
 </style>

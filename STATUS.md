@@ -15,8 +15,15 @@ Version: 1.2.7
   on 1.1.0 install it with the old updater code: it installs but sits at "Installing" until they
   quit and reopen once (said in the release notes). From 1.1.1 on, Mac updates restart by
   themselves.
+- Appearance settings (branch `mattcui951/appearance-settings`, not released): part 1 is done and
+  waits for review - the stored settings, the shared sizes, spacing and font roles, and layouts that
+  fold by container width. Next: steps 5 to 10 of the plan (text colour and the controls come
+  there) and the wording commit.
 
 ## Unverified
+
+- Appearance settings part 1: browser preview only (`npm run test:layout`), never the real window
+  on Windows or macOS. The Less and More match detail settings change nothing until step 8.
 
 - Highlights only repair (branch `mattcui951/highlights-only`, not released): unit tests, the
   capture fixture (including starting and dropping a full-match file mid-capture) and a browser

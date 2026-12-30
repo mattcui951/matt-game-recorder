@@ -70,6 +70,7 @@
     flex-direction: column;
     background: var(--bg);
     border: 1px solid var(--seam-strong);
+    font-size: var(--fs-body);
   }
   header {
     display: flex;
@@ -79,6 +80,7 @@
     padding: 0 calc(6px * var(--sp)) 0 calc(12px * var(--sp));
     background: var(--bg-sunk);
     border-bottom: 1px solid var(--seam);
+    flex: none;
   }
   .live {
     display: flex;
@@ -116,6 +118,7 @@
     align-items: center;
     gap: calc(12px * var(--sp));
     padding: calc(14px * var(--sp)) calc(14px * var(--sp)) calc(10px * var(--sp));
+    flex: none;
   }
   .hero img {
     width: max(24px, calc(52px * var(--hk)));
@@ -124,15 +127,22 @@
   }
   .who {
     display: grid;
+    min-width: 0;
   }
   .champ {
     font-family: var(--font-display);
     font-weight: 700;
     font-size: var(--fs-page);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .mode {
     color: var(--text-3);
     font-size: var(--fs-label);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .score {
     display: grid;
@@ -141,6 +151,7 @@
     border: 1px solid var(--seam);
     border-radius: var(--r-lg);
     background: var(--panel);
+    flex: none;
   }
   .cell {
     display: grid;
@@ -149,6 +160,7 @@
     color: var(--text-3);
     font-size: var(--fs-note);
     border-left: 1px solid var(--seam);
+    min-width: 0;
   }
   .cell:first-child {
     border-left: 0;
@@ -175,6 +187,7 @@
     font-family: var(--font-title);
     font-weight: 600;
     font-size: var(--fs-label);
+    flex: none;
   }
   .dim {
     color: var(--text-3);
@@ -190,14 +203,14 @@
   }
   .feed li {
     display: grid;
-    grid-template-columns: calc(22px * var(--wk)) 1fr auto;
+    grid-template-columns: calc(22px * var(--wk)) minmax(0, 1fr) auto;
     align-items: center;
     gap: calc(8px * var(--sp));
-    height: max(24px, calc(32px * var(--hk)));
     padding: 0 calc(8px * var(--sp));
     border-radius: var(--r-md);
     color: var(--c);
     animation: slide 300ms var(--ease-out);
+    min-height: max(24px, calc(32px * var(--hk)));
   }
   .feed li:first-child {
     background: var(--panel);

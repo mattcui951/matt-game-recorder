@@ -1,8 +1,10 @@
 // Layout checks in Playwright's headless shell with made-up matches. `npm run test:layout`.
+// LAYOUT_SIZES=550x340,1100x680 narrows a run to those windows while working on a fault.
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { go, setAppearance, startPreview } from './preview.mjs';
+import { hidden, probe } from './layout-probe.mjs';
+import { go, SCREENS, setAppearance, settle, show, startPreview } from './preview.mjs';
 
 let preview;
 before(async () => (preview = await startPreview()));
@@ -44,4 +46,158 @@ test('the timeline groups moments as 1.2.7 did, at default, small text and every
   }
   assert.equal(cases, 384);
   assert.deepEqual(different, []);
+});
+
+const LANGS = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'ru'];
+const size = (s) => s.split('x').map(Number);
+const only = process.env.LAYOUT_SIZES?.split(',');
+const sizes = (list) => list.filter((s) => !only || only.includes(s));
+
+/** Run `jobs` six at a time. */
+async function pool(jobs) {
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    for (let job; (job = jobs.shift()); ) await job();
+  }));
+}
+
+/** Problems by "screen: fault", each with the places it showed up. */
+function faults() {
+  const found = new Map();
+  return {
+    add: (what, where) => (found.get(what) ?? found.set(what, []).get(what)).push(where),
+    report: () => [...found].map(([what, where]) => `${what}  [${where.length}: ${where.slice(0, 5).join(', ')}]`),
+  };
+}
+
+/** Every screen of the main window in one window size and language, for each [text size, spacing]. */
+const screens = (found, window, lang, looks) => async () => {
+  const [w, h] = size(window);
+  const page = await preview.open({ w, h, lang });
+  for (const [textSize, density] of looks) {
+    await setAppearance(page, { textSize, density });
+    const where = `${window} ${lang} ${textSize}% ${density}`;
+    for (const name of [...Object.keys(SCREENS), 'match-supercut']) {
+      try {
+        if (name === 'match-supercut') {
+          await show(page, 'match');
+          await page.locator('.toolbar .pop-root .icon-btn').first().click({ timeout: 5000 });
+          await settle(page);
+          assert.equal(await page.locator('.pop').count(), 1, 'the supercut panel did not open');
+        } else {
+          await show(page, name);
+        }
+        if (name.startsWith('settings-')) {
+          await page.evaluate(() => document.querySelectorAll('details').forEach((d) => (d.open = true)));
+          await settle(page, 50);
+        }
+        for (const fault of await page.evaluate(probe)) found.add(`${name}: ${fault}`, where);
+      } catch (e) {
+        found.add(`${name}: ${e.message.split('\n')[0]}`, where);
+      }
+    }
+  }
+  for (const error of page.errors) found.add(`page error: ${error}`, `${window} ${lang}`);
+  await page.context().close();
+};
+
+test('every screen fits its window at every size, text size, spacing and language', { timeout: 3_600_000 }, async () => {
+  const found = faults();
+  const large = [[150, 'compact'], [150, 'spacious']];
+  const other = [[80, 'compact'], [80, 'spacious'], [100, 'standard'], [100, 'compact'], [100, 'spacious'], [150, 'standard']];
+  const jobs = [];
+  // The screen sizes of common monitors at 100 to 200% scaling.
+  for (const window of sizes(['683x384', '911x512', '960x540', '1100x680', '1280x720', '1366x768', '1707x960', '1920x1080', '2560x1440', '2752x1152', '3440x1440', '3840x2160'])) {
+    for (const lang of LANGS) jobs.push(screens(found, window, lang, lang === 'zh-CN' ? [...large, ...other] : large));
+  }
+  // The smallest window at 200, 150 and 130% zoom, and zoomed wide and ultrawide screens.
+  for (const window of sizes(['550x340', '733x453', '846x523', '1376x576', '2293x960', '1720x720'])) {
+    for (const lang of LANGS) jobs.push(screens(found, window, lang, large));
+  }
+  await pool(jobs);
+  assert.deepEqual(found.report(), []);
+});
+
+test('the live dashboard fits at every text size and spacing', { timeout: 600_000 }, async () => {
+  const found = faults();
+  const jobs = [];
+  for (const lang of LANGS) {
+    for (const textSize of [80, 100, 125, 150]) {
+      for (const density of ['compact', 'standard', 'spacious']) {
+        // Its own size, and the size a window grows to with the text.
+        const f = 0.35 + (0.65 * textSize) / 100;
+        for (const [w, h] of [[400, 640], [Math.round(400 * f), Math.round(640 * f)]]) {
+          jobs.push(async () => {
+            const page = await preview.open({ w, h, lang, dashboard: true, appearance: { textSize, density } });
+            const where = `${w}x${h} ${lang} ${textSize}% ${density}`;
+            for (const fault of [...(await page.evaluate(probe)), ...page.errors]) found.add(`dashboard: ${fault}`, where);
+            await page.context().close();
+          });
+        }
+      }
+    }
+  }
+  await pool(jobs);
+  assert.deepEqual(found.report(), []);
+});
+
+// From the smallest window up, at zoom 100%, the match view never needs scrolling.
+const TALL = ['1100x680', '1280x720', '1366x768', '1440x900', '1707x960', '1920x1080', '2293x960', '2560x1440', '2752x1152', '3440x1440'];
+
+/** Open the usual match in one of the four states of the match view. */
+async function openMatch(page, mode) {
+  await setAppearance(page, {}, { showApm: mode === 'apm' });
+  await go(page, { name: 'session', sessionId: 's0' });
+  // The tool buttons: supercut, select for the editor, trim.
+  if (mode === 'select') await page.locator('.toolbar .tools .icon-btn').nth(1).click();
+  if (mode === 'trim') await page.locator('.toolbar .tools .icon-btn').nth(2).click();
+  if (mode === 'trim' || mode === 'select') {
+    await settle(page, 50);
+    assert.equal(await page.locator('.trim-bar').count(), 1, `${mode} did not open`);
+  }
+}
+
+test('the match view shows controls, filters and timeline without scrolling', { timeout: 3_600_000 }, async () => {
+  const found = faults();
+  const jobs = [];
+  let cases = 0;
+  for (const window of sizes(TALL)) {
+    for (const lang of LANGS) {
+      for (const full of [false, true]) {
+        jobs.push(async () => {
+          const [w, h] = size(window);
+          const page = await preview.open({ w, h, lang, full });
+          for (const mode of ['view', 'apm', 'trim', 'select']) {
+            for (const density of ['compact', 'standard', 'spacious']) {
+              for (const textSize of [80, 100, 125, 150]) {
+                await setAppearance(page, { density, textSize });
+                await openMatch(page, mode);
+                const { bad, over } = await page.evaluate(hidden);
+                cases++;
+                for (const fault of bad) found.add(`${full ? 'every kind of event' : 'usual match'}, ${mode}: ${fault}`, `${window} ${lang} ${textSize}% ${density} (${over}px)`);
+              }
+            }
+          }
+          await page.context().close();
+        });
+      }
+    }
+  }
+  const expected = jobs.length * 48;
+  await pool(jobs);
+  assert.equal(cases, expected);
+  assert.deepEqual(found.report(), []);
+});
+
+test('the height check fails on the layout before the height rule', async () => {
+  const page = await preview.open({ w: 1100, h: 680, full: true, appearance: { textSize: 150, density: 'spacious' } });
+  // As it was: the video takes its natural height and only shrinks along with everything else.
+  await page.addStyleTag({
+    content: `.stage { overflow: visible !important; }
+      .stage > * { flex: 0 1 auto !important; }
+      .stage > .video { flex: 0 1 calc(100cqw / var(--ar) + 44px) !important; max-height: none !important; }`,
+  });
+  await openMatch(page, 'view');
+  const { bad } = await page.evaluate(hidden);
+  assert.ok(bad.includes('hidden timeline'), `expected a hidden timeline, got ${JSON.stringify(bad)}`);
+  await page.context().close();
 });

@@ -499,6 +499,7 @@
                     <span class="s">
                       {championName(sessionChampion(s)) || (s.captureMode === 'screen' ? t.library.screenRecording : gameName(s.game))}{s.gameMode ? ` · ${modeName(s.gameMode)}` : ''} · {g.day ? timeOfDay(s.startedAt) : `${dayLabel(s.startedAt)} ${timeOfDay(s.startedAt)}`}
                     </span>
+                    <span class="s s-res r-result {s.result ?? 'none'}">{s.result === 'win' ? t.common.victory : s.result === 'loss' ? t.common.defeat : ''}</span>
                   </span>
                   <span class="r-result {s.result ?? 'none'}">{s.result === 'win' ? t.common.victory : s.result === 'loss' ? t.common.defeat : ''}</span>
                   <span class="r-kda num" aria-label={s.kda ? t.library.kda : undefined}>
@@ -627,6 +628,18 @@
     height: 100%;
     min-height: 0;
     container: lib / inline-size;
+    --res: 4.6em;
+    --cols: var(--thumb) calc(44px * var(--hk)) minmax(11em, 1.5fr) var(--res) 9.5em minmax(0, 1fr) 12.5em calc(30px * var(--hk));
+    font-size: var(--fs-body);
+  }
+  /* The result column follows the longest word for victory or defeat. */
+  :global(:lang(en)) .lib,
+  :global(:lang(es)) .lib,
+  :global(:lang(fr)) .lib {
+    --res: 5em;
+  }
+  :global(:lang(ru)) .lib {
+    --res: 6.6em;
   }
   .head {
     display: flex;
@@ -634,15 +647,15 @@
     justify-content: space-between;
     gap: calc(16px * var(--sp));
     padding: 0 calc(24px * var(--sp));
-    height: max(24px, calc(52px * var(--hk)));
     border-bottom: 1px solid var(--seam);
     flex: none;
+    min-height: calc(52px * var(--hk));
   }
   .tabs {
     display: flex;
     flex: none;
     gap: calc(4px * var(--sp));
-    height: 100%;
+    align-self: stretch;
   }
   .tabs button {
     position: relative;
@@ -652,6 +665,7 @@
     font-family: var(--font-title);
     font-weight: 600;
     font-size: var(--fs-title);
+    min-height: calc(50px * var(--hk));
   }
   .tabs button:hover {
     color: var(--text);
@@ -683,8 +697,6 @@
   }
   .search {
     position: relative;
-    flex: 0 1 220px;
-    min-width: calc(120px * var(--wk));
     color: var(--text-3);
   }
   .search :global(svg) {
@@ -699,29 +711,14 @@
   }
   .sortsel {
     flex: none;
-    width: min(calc(150px * var(--wk)), 100%);
+    width: 9.5em;
   }
   .find > :global(*) {
     flex-shrink: 0;
   }
   .find > .search {
-    flex-shrink: 1;
-  }
-  /* Narrow windows (and long labels): the toolbar keeps every control by dropping labels to
-     icons, Supercut and Import plus the view switch first, then Select. */
-  @container lib (max-width: 1320px) {
-    .find .squeeze:not(.last) .b-lbl,
-    .find :global(.seg-lbl) {
-      display: none;
-    }
-    .find :global(.seg button) {
-      padding: 0 calc(8px * var(--sp));
-    }
-  }
-  @container lib (max-width: 1120px) {
-    .find .squeeze.last .b-lbl {
-      display: none;
-    }
+    flex: 0 1 15em;
+    min-width: 8em;
   }
   .sel-on {
     background: var(--you);
@@ -748,7 +745,7 @@
     min-width: calc(128px * var(--wk));
     padding-right: calc(14px * var(--sp));
     border-right: 1px solid var(--seam);
-    max-height: 76px;
+    max-height: 7em;
     overflow-y: auto;
   }
   .yr {
@@ -790,7 +787,7 @@
   .months {
     display: flex;
     gap: calc(4px * var(--sp));
-    height: 60px;
+    min-height: 60px;
   }
   .days {
     display: flex;
@@ -821,7 +818,6 @@
   /* The count as its own tag, with its unit, so it can't be read as part of the date. */
   .dy .n {
     margin-left: 2px;
-    height: calc(20px * var(--hk));
     padding: 0 calc(7px * var(--sp));
     display: inline-flex;
     align-items: center;
@@ -987,7 +983,7 @@
     flex: 1;
     overflow: auto;
     scrollbar-gutter: stable;
-    padding: calc(8px * var(--sp)) calc(24px * var(--sp)) calc(32px * var(--sp));
+    padding: 8px calc(24px * var(--sp)) calc(32px * var(--sp));
   }
   .group {
     margin-top: calc(18px * var(--sp));
@@ -1019,7 +1015,7 @@
   }
   .row {
     display: grid;
-    grid-template-columns: var(--thumb) calc(44px * var(--hk)) minmax(180px, 1.4fr) 92px 150px minmax(120px, 1fr) 196px 32px;
+    grid-template-columns: var(--cols);
     cursor: pointer;
     align-items: center;
     gap: calc(16px * var(--sp));
@@ -1036,7 +1032,7 @@
     background: var(--panel-2);
   }
   .row.selecting {
-    grid-template-columns: calc(22px * var(--hk)) var(--thumb) calc(44px * var(--hk)) minmax(180px, 1.4fr) 92px 150px minmax(120px, 1fr) 196px 32px;
+    grid-template-columns: calc(22px * var(--hk)) var(--cols);
   }
   .row.picked,
   .card.picked {
@@ -1180,13 +1176,13 @@
     display: inline-flex;
     align-items: center;
     gap: calc(4px * var(--sp));
-    height: calc(22px * var(--hk));
     padding: 0 calc(7px * var(--sp));
     border-radius: var(--r-sm);
     background: var(--panel-3);
     color: var(--text-2);
     font-size: var(--fs-note);
     white-space: nowrap;
+    min-height: calc(22px * var(--hk));
   }
   .tag.you {
     color: var(--you);
@@ -1220,7 +1216,7 @@
 
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, max(calc(var(--thumb) * 1.85), 15em)), 1fr));
     gap: calc(12px * var(--sp));
   }
   .card {
@@ -1320,7 +1316,7 @@
   }
   .void {
     display: grid;
-    grid-template-columns: var(--thumb) 1fr auto auto auto;
+    grid-template-columns: var(--thumb) minmax(0, 1fr) auto auto auto;
     align-items: center;
     gap: calc(16px * var(--sp));
     padding: calc(8px * var(--sp)) calc(12px * var(--sp)) calc(8px * var(--sp)) calc(8px * var(--sp));
@@ -1368,39 +1364,49 @@
     font-size: var(--fs-label);
   }
 
-  @media (max-width: 1280px) {
+  .r-size {
+    white-space: nowrap;
+  }
+  /* The result under the title, for rows too narrow for their own result column. */
+  .s-res {
+    display: none;
+  }
+  /* The page folds by its width in em of the reading size, so larger text folds it earlier.
+     The toolbar keeps every control: labels drop to icons, Supercut and Import plus the view
+     switch first, then Select. */
+  @container lib (max-width: 88em) {
+    .find .squeeze:not(.last) .b-lbl,
+    .find :global(.seg-lbl) {
+      display: none;
+    }
+    .find :global(.seg button) {
+      padding: 0 8px;
+    }
+  }
+  @container lib (max-width: 76em) {
+    .find .squeeze.last .b-lbl {
+      display: none;
+    }
     .row {
-      grid-template-columns: 112px 40px minmax(160px, 1.4fr) 80px 132px minmax(0, 1fr) 96px 32px;
+      --cols: var(--thumb) calc(40px * var(--hk)) minmax(9em, 1.4fr) var(--res) 8.5em minmax(0, 1fr) 5.5em calc(30px * var(--hk));
     }
-    .row.selecting {
-      grid-template-columns: 22px 112px 40px minmax(160px, 1.4fr) 80px 132px minmax(0, 1fr) 96px 32px;
-    }
-    .r-size {
+    .r-rcpt > .r-size {
       display: none;
     }
   }
-  /* Narrow page (high zoom): tabs above the toolbar, rows without tags, receipt and delete
-     (all reachable by opening the match). */
-  @media (max-width: 899.98px) {
+  /* Tabs above the toolbar, rows without tags. */
+  @container lib (max-width: 62em) {
     .head {
-      flex-direction: column;
-      align-items: flex-start;
-      height: auto;
-      gap: 0;
-    }
-    .tabs {
-      height: max(24px, calc(44px * var(--hk)));
-    }
-    .head > .btn {
-      margin-bottom: calc(8px * var(--sp));
+      flex-wrap: wrap;
+      padding-bottom: 6px;
+      row-gap: 0;
     }
     .find {
-      flex: none;
-      align-self: stretch;
-      flex-wrap: wrap;
+      flex: 1 1 100%;
       justify-content: flex-start;
-      padding: calc(8px * var(--sp)) 0;
-      border-top: 1px solid var(--seam);
+    }
+    .find > .search {
+      flex: 1 1 8em;
     }
     /* Supercut and Import sit at the left here, so their panels open rightwards. */
     .find > :global(.pop-root:nth-child(-n + 2) .pop) {
@@ -1408,20 +1414,100 @@
       right: auto;
     }
     .row {
-      grid-template-columns: 96px 40px minmax(0, 1fr) 92px 132px;
-      gap: calc(12px * var(--sp));
-    }
-    .row.selecting {
-      grid-template-columns: 22px 96px 40px minmax(0, 1fr) 92px 132px;
+      --cols: min(var(--thumb), 17cqw) calc(40px * var(--hk)) minmax(0, 1fr) var(--res) 8em 5.5em calc(30px * var(--hk));
     }
     .row .t,
     .row .s {
       white-space: normal;
     }
-    .r-tags,
-    .r-rcpt,
-    .row .del {
+    .r-tags {
       display: none;
+    }
+    .void {
+      grid-template-columns: min(var(--thumb), 17cqw) minmax(0, 1fr) auto auto;
+    }
+    .void > * {
+      grid-row: 1 / 3;
+    }
+    .void .v-title {
+      grid-area: 1 / 2;
+      align-self: end;
+    }
+    .void .v-left {
+      grid-area: 2 / 2;
+      align-self: start;
+    }
+  }
+  /* No pictures: champion, title with the result under it, date, delete. */
+  @container lib (max-width: 54em) {
+    .r-thumb,
+    .r-rcpt,
+    .row > .r-result,
+    .v-thumb {
+      display: none;
+    }
+    .s-res {
+      display: block;
+    }
+    .row {
+      --cols: calc(40px * var(--hk)) minmax(0, 1fr) auto calc(30px * var(--hk));
+      padding-left: 12px;
+    }
+    .period {
+      flex-direction: column;
+      gap: 6px;
+    }
+    .years {
+      flex-direction: row;
+      border-right: 0;
+      max-height: none;
+      overflow-x: auto;
+    }
+    .summary {
+      flex-direction: column;
+      gap: 4px;
+    }
+    .months {
+      overflow-x: auto;
+    }
+    .mo {
+      flex: 1 0 3.2em;
+    }
+    .void {
+      grid-template-columns: auto auto 1fr;
+    }
+    .void > * {
+      grid-row: 3;
+    }
+    .void .v-title {
+      grid-area: 1 / 1 / 2 / -1;
+    }
+    .void .v-left {
+      grid-area: 2 / 1 / 3 / -1;
+    }
+  }
+  @container lib (max-width: 34em) {
+    .tabs {
+      max-width: 100%;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .tabs button {
+      padding: 0 6px;
+      flex: none;
+    }
+    .sortsel {
+      width: auto;
+      flex: 1 1 6em;
+    }
+    .find {
+      flex-wrap: wrap;
+    }
+    .find > .search {
+      flex: 1 1 100%;
+    }
+    .selbar {
+      flex-wrap: wrap;
     }
   }
 </style>

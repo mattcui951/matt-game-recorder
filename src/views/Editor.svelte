@@ -430,7 +430,7 @@
 {:else if loadError}
   <div class="empty"><h3>{t.editor.unavailable}</h3><p>{loadError}</p><button class="btn sm" onclick={() => go({ name: 'editor' })}>{t.editor.allProjects}</button></div>
 {:else if project}
-  <section class="ed">
+  <section class="ed"><div class="edi">
     <header class="ehead">
       <button class="icon-btn" onclick={() => go({ name: 'editor' })} aria-label={t.editor.allProjects}><Icon name="chevron-left" size={18} /></button>
       <h1 class="crumb"><span class="dim">{t.editor.title}</span> <Icon name="chevron-right" size={14} /> <span class="crumb-name">{displayTitle(project.name)}</span></h1>
@@ -440,7 +440,7 @@
       <button class="icon-btn" onclick={redo} disabled={!future.length} aria-label={t.editor.redo} title={t.editor.redo}><Icon name="redo" size={17} /></button>
       <Popover bind:open={exportOpen} width={280}>
         {#snippet anchor(toggleOpen)}
-          <button class="btn primary" onclick={toggleOpen} disabled={!project?.clips.length || job?.state === 'running'}><Icon name="export" size={16} />{t.editor.exportVideo}</button>
+          <button class="btn primary" onclick={toggleOpen} disabled={!project?.clips.length || job?.state === 'running'} aria-label={t.editor.exportVideo}><Icon name="export" size={16} /><span class="x-lbl">{t.editor.exportVideo}</span></button>
         {/snippet}
         {#snippet children()}
           <div class="exp">
@@ -629,7 +629,7 @@
         </div>
       </div>
     {/if}
-  </section>
+  </div></section>
 {/if}
 
 <style>
@@ -642,7 +642,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    height: max(24px, calc(64px * var(--hk)));
+    min-height: calc(64px * var(--hk));
   }
   h1 {
     font-size: var(--fs-page);
@@ -705,6 +705,7 @@
     color: var(--text-3);
     font-size: var(--fs-note);
     padding: 0 calc(4px * var(--sp));
+    white-space: normal;
   }
   .p-del {
     position: absolute;
@@ -714,6 +715,12 @@
   }
 
   .ed {
+    height: 100%;
+    min-height: 0;
+    container: ed / size;
+    font-size: var(--fs-body);
+  }
+  .edi {
     display: flex;
     flex-direction: column;
     height: 100%;
@@ -766,7 +773,7 @@
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: calc(280px * var(--wk)) minmax(0, 1fr);
+    grid-template-columns: 19em minmax(0, 1fr);
   }
   .panel {
     display: flex;
@@ -941,6 +948,7 @@
     display: flex;
     align-items: center;
     gap: calc(10px * var(--sp));
+    flex-wrap: wrap;
   }
   .ptime {
     font-size: var(--fs-body);
@@ -1088,5 +1096,34 @@
     display: flex;
     justify-content: flex-end;
     gap: calc(8px * var(--sp));
+  }
+  .crumb-name {
+    min-width: 0;
+  }
+  /* Narrow or short for the text size: the preview on top, the panel below, and the page scrolls. */
+  @container ed (max-width: 56em) or (max-height: 32em) {
+    .edi {
+      overflow-y: auto;
+    }
+    .work {
+      display: flex;
+      flex-direction: column-reverse;
+      flex: none;
+    }
+    .panel {
+      border-right: 0;
+      border-top: 1px solid var(--seam);
+    }
+    .frame-wrap {
+      flex: none;
+      height: min(56cqw, 70vh);
+    }
+  }
+  @container ed (max-width: 40em) {
+    .crumb > .dim,
+    .crumb > :global(svg),
+    .x-lbl {
+      display: none;
+    }
   }
 </style>

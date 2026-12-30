@@ -401,12 +401,14 @@
   /* Theme cards: a tiny mock of the app in that theme. */
   .themes {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(11.5em, 1fr));
     gap: calc(10px * var(--sp));
   }
   .tc {
     position: relative;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
     gap: calc(8px * var(--sp));
     padding: calc(6px * var(--sp)) calc(6px * var(--sp)) calc(8px * var(--sp));
     border-radius: var(--r-lg);
@@ -415,6 +417,9 @@
     text-align: left;
     color: var(--text);
     transition: box-shadow 140ms var(--ease-out);
+  }
+  .tc-name > span:first-child {
+    min-width: 0;
   }
   .tc:hover {
     box-shadow: inset 0 0 0 1px var(--seam-strong);

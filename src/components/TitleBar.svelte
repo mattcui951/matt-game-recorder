@@ -72,7 +72,7 @@
     <Popover bind:open={diskOpen} width={260}>
       {#snippet anchor(toggle)}
         <button class="pill" onclick={toggle} aria-label={t.titleBar.diskButton(bytes(disk?.free ?? 0), Math.round(usedPct))}>
-          <span class="num">{t.titleBar.diskFree(bytes(disk?.free ?? 0))}</span>
+          <span class="num p-lbl">{t.titleBar.diskFree(bytes(disk?.free ?? 0))}</span>
           <span class="meter"><span style="width:{Math.max(4, usedPct)}%;background:{diskColor}"></span></span>
         </button>
       {/snippet}
@@ -98,7 +98,7 @@
       <Popover bind:open={eventsOpen} width={290}>
         {#snippet anchor(toggle)}
           <button class="pill" onclick={toggle} aria-label={t.titleBar.gameEventsAria}>
-            <span>{t.titleBar.gameEvents}</span>
+            <span class="p-lbl">{t.titleBar.gameEvents}</span>
             <span class="light" style="background:{evColor}"></span>
           </button>
         {/snippet}
@@ -180,6 +180,8 @@
     background: var(--bg-sunk);
     border-bottom: 1px solid var(--seam);
     flex: none;
+    container: bar / inline-size;
+    font-size: var(--fs-body);
   }
   /* Room for the traffic lights (three 12px buttons from x = 14). */
   .bar.mac {
@@ -290,6 +292,7 @@
   .today .clk {
     font-size: var(--fs-title);
     color: var(--you);
+    font-family: var(--font-num);
   }
   .today.none .clk {
     color: var(--text-3);
@@ -469,11 +472,12 @@
     display: flex;
     align-items: center;
     gap: calc(10px * var(--sp));
-    height: max(24px, calc(34px * var(--hk)));
     padding: 0 calc(10px * var(--sp));
     border-radius: var(--r-md);
     color: var(--text-2);
     text-align: left;
+    min-height: max(24px, calc(32px * var(--hk)));
+    white-space: normal;
   }
   .opt:hover {
     background: var(--panel-2);
@@ -484,23 +488,37 @@
     color: var(--you);
   }
 
-  @media (max-width: 850px) {
-    .brand, .rec-chip {
-      gap: calc(5px * var(--sp));
+  .today small {
+    font-size: var(--fs-tag);
+  }
+  .rec-chip .num {
+    min-width: 0;
+  }
+  /* The bar folds by its width in em of the reading size. */
+  @container bar (max-width: 66em) {
+    .today small {
+      display: none;
     }
-    .rec-chip {
-      margin-left: 0;
+  }
+  @container bar (max-width: 50em) {
+    .name {
+      display: none;
     }
+  }
+  @container bar (max-width: 44em) {
+    .p-lbl {
+      display: none;
+    }
+  }
+  @container bar (max-width: 34em) {
     .today {
-      gap: calc(4px * var(--sp));
-      margin-right: 0;
-      padding-right: calc(6px * var(--sp));
-    }
-    .pill {
-      padding-inline: calc(6px * var(--sp));
+      display: none;
     }
     .win-btn {
       width: 34px;
+    }
+    .sep {
+      margin: 0 2px;
     }
   }
 </style>

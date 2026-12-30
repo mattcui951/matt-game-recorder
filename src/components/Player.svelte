@@ -20,7 +20,6 @@
   let muted = $state(false);
   let rate = $state(1);
   let showControls = $state(true);
-  let controlsHeight = $state(0);
   let hideTimer: ReturnType<typeof setTimeout> | undefined;
   // In the window the controls sit under the video, so they never cover the game's HUD.
   // Full screen has no room beside the video: they lie over it and fade out when the pointer rests.
@@ -106,7 +105,7 @@
   const rates = [0.25, 0.5, 1, 1.5, 2];
 </script>
 
-<div class="player" bind:this={box} style:--controls="{controlsHeight}px" onpointermove={nudge} class:fs class:hide={!showControls && (fs || !paused)} role="region" aria-label={t.player.region}>
+<div class="player" bind:this={box} onpointermove={nudge} class:fs class:hide={!showControls && (fs || !paused)} role="region" aria-label={t.player.region}>
   {#if image}
     <img class="still" {src} alt="" />
   {:else}
@@ -125,7 +124,7 @@
       onclick={toggle}
       ondblclick={fullscreen}
     ></video>
-    <div class="controls" bind:clientHeight={controlsHeight}>
+    <div class="controls">
       <button class="c-btn" onclick={toggle} aria-label={paused ? t.player.play : t.player.pause}><Icon name={paused ? 'play' : 'pause'} size={18} /></button>
       <span class="time num">{clock(time)} <span class="dim">/ {clock(duration)}</span></span>
       <div class="grow"></div>
@@ -151,6 +150,8 @@
     overflow: hidden;
     display: flex;
     flex-direction: column;
+    font-size: var(--fs-body);
+    container: player / inline-size;
   }
   .player.hide {
     cursor: none;
@@ -174,6 +175,8 @@
     --text-3: var(--media-ink-2);
     --you: var(--media-accent);
     color: var(--media-ink);
+    flex-wrap: wrap;
+    row-gap: 0;
   }
   .fs .controls {
     position: absolute;
@@ -200,6 +203,7 @@
   }
   .time {
     font-size: var(--fs-body);
+    white-space: nowrap;
   }
   .dim {
     color: var(--text-3);
@@ -246,30 +250,12 @@
     border-radius: 50%;
     background: var(--text);
   }
-  /* Narrow page (high zoom): speeds on their own row; in the window the video keeps its own
-     shape and the player is as tall as video plus controls. A short window caps the picture, so
-     that it and the controls fit the scroll area (100cqh, less the 14px above the player). */
-  @media (max-width: 899.98px) {
-    .controls {
-      flex-wrap: wrap;
+  @container player (max-width: 34em) {
+    .vol {
+      width: 48px;
     }
-    .time {
-      white-space: nowrap;
-    }
-    .rates {
-      order: 1;
-      flex-basis: 100%;
-      justify-content: flex-end;
-    }
-    .player:not(.fs) {
-      height: auto;
-    }
-    .player:not(.fs) video,
-    .player:not(.fs) .still {
-      flex: none;
-      height: auto;
-      aspect-ratio: var(--ar);
-      max-height: max(160px, calc(100cqh - 14px - var(--controls)));
+    .rates button {
+      padding: 3px 4px;
     }
   }
 </style>
