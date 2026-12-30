@@ -1,10 +1,10 @@
-// Applies the Appearance settings: theme colors, fonts, corners and interface size.
+// Applies the Appearance settings: theme colors, fonts, text size, spacing, corners and interface size.
 // Everything is CSS custom properties on <html>, so every view follows without its own code.
 
 import { emit } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { t } from './i18n.svelte';
+import { i18n, t } from './i18n.svelte';
 import { bestInk, contrast, DEFAULT_THEME, isHex, THEMES, TOKENS, type Colors, type ThemeDef, type TokenKey } from './themes';
 import type { Appearance, CustomTheme } from './types';
 import { resultZoom } from './zoom';
@@ -36,6 +36,11 @@ export const BUNDLED_FONTS = ['Rajdhani', 'Chakra Petch'];
 // The Rust reader validates the settings file; these repeat it for what does not pass through Rust.
 export const clampSize = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(150, Math.max(80, Math.round(v / 5) * 5)) : 100);
 const oneOf = <T extends string>(v: unknown, fallback: T, ...others: T[]): T => others.find((o) => o === v) ?? fallback;
+export const textK = (a: Appearance) => clampSize(a.textSize) / 100;
+/** Size of the timeline marks: unchanged up to 100 % text size, then a slow growth. Never spacing. */
+export const markK = (ts: number) => 1 + 0.4 * Math.max(0, ts - 1);
+/** Spacing choice: factor for padding and gaps, for control heights, library picture width, line height. */
+const DENSITY = { compact: [0.7, 0.88, 88, 1.4], standard: [1, 1, 128, 1.5], spacious: [1.35, 1.18, 168, 1.6] };
 export const densityOf = (a: Appearance) => oneOf(a.density, 'standard', 'compact', 'spacious');
 export const detailOf = (a: Appearance) => oneOf(a.detail, 'standard', 'simple', 'full');
 export const textColorOf = (a: Appearance) => (['soft', 'bright', 'warm'].includes(a.textColor) || (typeof a.textColor === 'string' && isHex(a.textColor)) ? a.textColor : '');
@@ -90,6 +95,21 @@ function mix(a: string, b: string, t: number): string {
 
 const font = (name: string, fallback: string) => `"${name.replace(/"/g, '')}", ${fallback}`;
 
+// Windows' face first, then its macOS equivalent.
+const CJK: Record<string, string> = {
+  'zh-CN': "'Microsoft YaHei UI', 'PingFang SC'",
+  'zh-TW': "'Microsoft JhengHei UI', 'PingFang TC'",
+  ja: "'Yu Gothic UI', 'Hiragino Sans'",
+  ko: "'Malgun Gothic', 'Apple SD Gothic Neo'",
+};
+
+/** What follows the chosen font, so names in every script show: the interface language's face first. */
+function fallbackFonts(): string {
+  const first = CJK[i18n.locale];
+  const cjk = [...(first ? [first] : []), ...Object.values(CJK).filter((f) => f !== first)].join(', ');
+  return `'Segoe UI Variable Text', 'Segoe UI', ${cjk}, system-ui, sans-serif`;
+}
+
 /** Every CSS variable the appearance controls. */
 export function cssVars(a: Appearance, th: ThemeDef, c: Colors): Record<string, string> {
   const v: Record<string, string> = {};
@@ -109,23 +129,43 @@ export function cssVars(a: Appearance, th: ThemeDef, c: Colors): Record<string, 
   v['--r-sm'] = `${sm}px`;
   v['--r-md'] = `${md}px`;
   v['--r-lg'] = `${lg}px`;
-  v['--font-ui'] = font(a.fontUi || DEFAULT_FONT_UI, "'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif");
+  // macOS's own font is only reachable as system-ui, which must then come before the other fallbacks.
+  const ui = !a.fontUi && DEFAULT_FONT_UI === 'System UI' ? `system-ui, ${fallbackFonts()}` : font(a.fontUi || DEFAULT_FONT_UI, fallbackFonts());
+  v['--font-ui'] = ui;
+  // Titles and numbers use the interface font; big scores keep the scoreboard face.
+  v['--font-title'] = v['--font-num'] = a.fontScore ? font(a.fontScore, ui) : ui;
+  v['--font-display'] = font(a.fontScore || DEFAULT_FONT_SCORE, ui);
   v['--font-score'] = font(a.fontScore || DEFAULT_FONT_SCORE, "'Segoe UI', sans-serif");
+
+  const ts = textK(a);
+  const [sp, height, thumb, lineHeight] = DENSITY[densityOf(a)];
+  v['--ts'] = String(ts);
+  v['--sp'] = String(sp);
+  v['--hk'] = (height * (0.25 + 0.75 * ts) * 1.08).toFixed(3); // control heights
+  v['--wk'] = (ts * 1.08).toFixed(3); // fixed widths of fields and panels
+  v['--ik'] = ((0.4 + 0.6 * ts) * 1.06).toFixed(3); // icons
+  v['--thumb'] = `${thumb}px`;
+  v['--lh'] = String(lineHeight);
   return v;
 }
 
-function setVars(vars: Record<string, string>, dark: boolean) {
+/** What `applyAppearance` puts on <html>, and caches for the first paint. */
+type Look = { vars: Record<string, string>; dark: boolean; detail?: string; density?: string };
+
+function setLook({ vars, dark, detail = 'standard', density = 'standard' }: Look) {
   const root = document.documentElement;
   for (const [k, val] of Object.entries(vars)) root.style.setProperty(k, val);
   root.style.colorScheme = dark ? 'dark' : 'light';
   root.dataset.scheme = dark ? 'dark' : 'light';
+  root.dataset.detail = detail;
+  root.dataset.density = density;
 }
 
 /** Apply the cached look before the app has loaded its settings, so a light theme never flashes dark. */
 export function applyCachedAppearance() {
   try {
-    const cached = JSON.parse(localStorage.getItem(CACHE_KEY) ?? 'null') as { vars: Record<string, string>; dark: boolean } | null;
-    if (cached?.vars) setVars(cached.vars, cached.dark);
+    const cached = JSON.parse(localStorage.getItem(CACHE_KEY) ?? 'null') as Look | null;
+    if (cached?.vars) setLook(cached);
   } catch {
     /* no cache yet */
   }
@@ -157,10 +197,10 @@ export function setWindowZoom(level: number) {
 export function applyAppearance(a: Appearance) {
   const th = themeById(a, activeThemeId(a));
   const colors = themeColors(a, th.id);
-  const vars = cssVars(a, th, colors);
-  setVars(vars, th.dark);
+  const look: Look = { vars: cssVars(a, th, colors), dark: th.dark, detail: detailOf(a), density: densityOf(a) };
+  setLook(look);
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ vars, dark: th.dark }));
+    localStorage.setItem(CACHE_KEY, JSON.stringify(look));
   } catch {
     /* storage unavailable */
   }

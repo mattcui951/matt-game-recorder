@@ -29,7 +29,29 @@
   --warn: #ff8a3d;       /* low disk, partial events */
   --mark: #e8ecef;       /* bookmarks, manual */
 
-  --font-ui: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  /* Text size, spacing and fonts; appearance.ts sets the ones in use. */
+  --ts: 1;
+  --sp: 1; /* padding, margin, gap */
+  --hk: 1.08; /* control heights */
+  --wk: 1.08; /* fixed widths of fields and panels */
+  --ik: 1.06; /* icons */
+  --lh: 1.5;
+  --thumb: 128px;
+  /* Small roles follow the text size fully, big ones more slowly. None goes under 11px. */
+  --fs-tag: max(11px, calc(12px * var(--ts)));
+  --fs-note: max(11px, calc(13px * var(--ts)));
+  --fs-label: max(11px, calc(14px * var(--ts)));
+  --fs-body: calc(15px * var(--ts));
+  --fs-title: calc(16px * var(--ts));
+  --fs-section: calc(18px * (0.25 + 0.75 * var(--ts)));
+  --fs-page: calc(24px * (0.5 + 0.5 * var(--ts)));
+  --fs-score: calc(27px * (0.5 + 0.5 * var(--ts)));
+  --fs-hero: calc(33px * (0.5 + 0.5 * var(--ts)));
+
+  --font-ui: 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', system-ui, sans-serif;
+  --font-title: var(--font-ui); /* titles */
+  --font-num: var(--font-ui); /* numbers */
+  --font-display: 'Rajdhani', var(--font-ui); /* scores of 20px and larger only */
   --font-score: 'Rajdhani', 'Segoe UI', sans-serif;
 
   --r-sm: 4px;
@@ -65,14 +87,22 @@ body {
   height: 100%;
   background: var(--bg);
   color: var(--text);
-  font: 400 13.5px/1.45 var(--font-ui);
+  font: 400 var(--fs-body) / var(--lh) var(--font-ui);
   -webkit-font-smoothing: antialiased;
-  overflow: hidden;
+  /* Clipped, not hidden: focusing a control never scrolls the window itself. */
+  overflow: clip;
   user-select: none;
 }
 
 #app {
   height: 100%;
+}
+
+/* Extra letter spacing is meant for Latin capitals. */
+:lang(zh),
+:lang(ja),
+:lang(ko) {
+  letter-spacing: 0 !important;
 }
 
 ::selection {

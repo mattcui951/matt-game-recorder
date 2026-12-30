@@ -230,6 +230,8 @@ export function setLanguage(language: LanguageSetting) {
 function useLanguage(language: string | undefined) {
   applyLanguage(language);
   const locale = i18n.locale;
+  // The fallback fonts follow the language.
+  if (app.settings) applyAppearance($state.snapshot(app.settings.appearance) as Appearance);
   if (locale !== 'en' && championsLocal.locale !== locale) {
     api.championNames(locale).then((names) => {
       if (i18n.locale !== locale) return;
