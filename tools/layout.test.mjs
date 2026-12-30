@@ -69,14 +69,18 @@ function faults() {
   };
 }
 
-/** Every screen of the main window in one window size and language, for each [text size, spacing]. */
-const screens = (found, window, lang, looks) => async () => {
+const ALL_SCREENS = [...Object.keys(SCREENS), 'match-supercut'];
+
+/** The screens of the main window in one window size and language, for each look: [text size,
+ *  spacing] or a patch of the appearance settings. */
+const screens = (found, window, lang, looks, names = ALL_SCREENS) => async () => {
   const [w, h] = size(window);
   const page = await preview.open({ w, h, lang });
-  for (const [textSize, density] of looks) {
-    await setAppearance(page, { textSize, density });
-    const where = `${window} ${lang} ${textSize}% ${density}`;
-    for (const name of [...Object.keys(SCREENS), 'match-supercut']) {
+  for (const look of looks) {
+    const patch = Array.isArray(look) ? { textSize: look[0], density: look[1] } : look;
+    await setAppearance(page, patch);
+    const where = `${window} ${lang} ${Object.values(patch).map((v) => JSON.stringify(v)).join(' ')}`;
+    for (const name of names) {
       try {
         if (name === 'match-supercut') {
           await show(page, 'match');
@@ -112,6 +116,32 @@ test('every screen fits its window at every size, text size, spacing and languag
   // The smallest window at 200, 150 and 130% zoom, and zoomed wide and ultrawide screens.
   for (const window of sizes(['550x340', '733x453', '846x523', '1376x576', '2293x960', '1720x720'])) {
     for (const lang of LANGS) jobs.push(screens(found, window, lang, large));
+  }
+  await pool(jobs);
+  assert.deepEqual(found.report(), []);
+});
+
+test('the old look, Less, More and a chosen text color fit too', { timeout: 1_800_000 }, async () => {
+  const found = faults();
+  const jobs = [];
+  const base = { fontScore: '', textSize: 100, density: 'standard', detail: 'standard', textColor: '', overrides: {} };
+  const old = [{ ...base, fontScore: 'Rajdhani', textSize: 90 }];
+  const details = ['simple', 'full'].flatMap((detail) => [
+    { ...base, detail },
+    { ...base, detail, textSize: 80, density: 'compact' },
+    { ...base, detail, textSize: 150, density: 'spacious' },
+  ]);
+  // The Appearance page's other state: a text color in place of the theme's, a changed color badge.
+  const picked = [
+    { ...base, textColor: '#808080', overrides: { cafe: { death: '#aa2233' } } },
+    { ...base, textColor: '#808080', overrides: { cafe: { death: '#aa2233' } }, textSize: 150, density: 'spacious' },
+  ];
+  for (const window of sizes(['550x340', '1100x680', '1440x900', '2752x1152'])) {
+    for (const lang of LANGS) {
+      jobs.push(screens(found, window, lang, old));
+      jobs.push(screens(found, window, lang, details, ['library-list', 'library-grid', 'favourites', 'recently-deleted']));
+      jobs.push(screens(found, window, lang, picked, ['settings-appearance']));
+    }
   }
   await pool(jobs);
   assert.deepEqual(found.report(), []);

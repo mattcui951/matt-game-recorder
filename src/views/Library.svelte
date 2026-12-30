@@ -9,6 +9,7 @@
   import Segmented from '../components/Segmented.svelte';
   import Select from '../components/Select.svelte';
   import { api } from '../lib/api';
+  import { detailOf } from '../lib/appearance';
   import { app, artSrc, errorText, go, mediaSrc, toast, ui } from '../lib/state.svelte';
   import { bytes, championId, championName, clock, dayLabel, displayTitle, gameName, modeName, sessionChampion, TFT, timeOfDay } from '../lib/format.svelte';
   import { FILTER_KINDS, filterKey, meta } from '../lib/events';
@@ -67,6 +68,10 @@
     return true;
   }
 
+  /** How much each match shows. */
+  const detail = $derived(detailOf(app.settings!.appearance));
+  const OBJECTIVES = ['turret', 'dragon', 'baron', 'herald', 'inhibitor'];
+
   function sessionStats(s: Session) {
     const recs = bySession.get(s.id) ?? [];
     const full = recs.find((r) => r.kind === 'match' || r.kind === 'session');
@@ -76,7 +81,10 @@
     // A full recording holds every mark; otherwise the clips together do.
     const evs = full ? full.events : recs.flatMap((r) => r.events);
     const count = (k: string) => evs.filter((e) => filterKey(e) === k).length;
-    return { duration, size, clips, multis: evs.filter((e) => e.kind === 'multikill').length, objectives: ['turret', 'inhibitor', 'dragon', 'herald', 'baron'].reduce((a, k) => a + count(k), 0) };
+    const byKind = OBJECTIVES.map((k) => [k, count(k)] as const).filter(([, n]) => n);
+    // Actions are counted per second of the full recording.
+    const apm = full?.apm?.length ? Math.round((full.apm.reduce((a, b) => a + b, 0) / full.apm.length) * 60) : 0;
+    return { duration, size, clips, multis: evs.filter((e) => e.kind === 'multikill').length, objectives: byKind.reduce((a, [, n]) => a + n, 0), byKind, apm };
   }
 
   // Everything the search and filters allow; the date bar narrows this further and counts from it.
@@ -208,6 +216,10 @@
     }
     return out;
   });
+
+  /** Resolution, frame rate, codec and APM; what is not known is left out. */
+  const technical = (r: Recording | undefined, apm: number) =>
+    [r?.height && `${r.height}p`, r?.fps && `${Math.round(r.fps)} fps`, r?.codec.toUpperCase(), apm && `APM ${apm}`].filter(Boolean).join(' · ');
 
   function lead(s: Session): Recording | undefined {
     const recs = bySession.get(s.id) ?? [];
@@ -474,7 +486,7 @@
             </h2>
           {/if}
           {#if ui.libraryView === 'table'}
-            <div class="table">
+            <div class="table" class:less={detail === 'simple'}>
               {#each g.sessions as s (s.id)}
                 {@const st = sessionStats(s)}
                 {@const lr = lead(s)}
@@ -499,22 +511,28 @@
                     <span class="s">
                       {championName(sessionChampion(s)) || (s.captureMode === 'screen' ? t.library.screenRecording : gameName(s.game))}{s.gameMode ? ` · ${modeName(s.gameMode)}` : ''} · {g.day ? timeOfDay(s.startedAt) : `${dayLabel(s.startedAt)} ${timeOfDay(s.startedAt)}`}
                     </span>
+                    {#if detail === 'full'}<span class="s">{technical(lr, st.apm)}</span>{/if}
                     <span class="s s-res r-result {s.result ?? 'none'}">{s.result === 'win' ? t.common.victory : s.result === 'loss' ? t.common.defeat : ''}</span>
                   </span>
                   <span class="r-result {s.result ?? 'none'}">{s.result === 'win' ? t.common.victory : s.result === 'loss' ? t.common.defeat : ''}</span>
                   <span class="r-kda num" aria-label={s.kda ? t.library.kda : undefined}>
                     {#if s.kda}
                       <span class="k">{s.kda.kills}</span><i>/</i><span class="d">{s.kda.deaths}</span><i>/</i><span class="a">{s.kda.assists}</span>
+                      {#if detail === 'full'}<small class="ratio">{((s.kda.kills + s.kda.assists) / Math.max(1, s.kda.deaths)).toFixed(1)} KDA</small>{/if}
                     {:else if s.game !== TFT}<span class="muted">-</span>{/if}
                   </span>
-                  <span class="r-tags">
-                    {#if st.multis}<span class="tag you"><Icon name="swords" size={12} />{t.library.multi(st.multis)}</span>{/if}
-                    {#if st.objectives}<span class="tag obj"><Icon name="turret" size={12} />{st.objectives}</span>{/if}
-                    {#if st.clips}<span class="tag"><Icon name="scissors" size={12} />{t.library.clips(st.clips)}</span>{/if}
-                  </span>
+                  {#if detail !== 'simple'}
+                    <span class="r-tags">
+                      {#if st.multis}<span class="tag you"><Icon name="swords" size={12} />{t.library.multi(st.multis)}</span>{/if}
+                      {#if detail === 'full'}
+                        {#each st.byKind as [k, n] (k)}<span class="tag obj" title={meta(k).label}><Icon name={meta(k).icon} size={12} />{n}</span>{/each}
+                      {:else if st.objectives}<span class="tag obj"><Icon name="turret" size={12} />{st.objectives}</span>{/if}
+                      {#if st.clips}<span class="tag"><Icon name="scissors" size={12} />{t.library.clips(st.clips)}</span>{/if}
+                    </span>
+                  {/if}
                   <span class="r-rcpt num">
-                    <span><small>{t.library.rcptLength}</small>{clock(st.duration)}</span>
-                    <span class="r-size"><small>{t.library.rcptSize}</small>{bytes(st.size)}</span>
+                    <span>{#if detail !== 'simple'}<small>{t.library.rcptLength}</small>{/if}{clock(st.duration)}</span>
+                    {#if detail !== 'simple'}<span class="r-size"><small>{t.library.rcptSize}</small>{bytes(st.size)}</span>{/if}
                   </span>
                   <button class="del" onclick={(e) => (e.stopPropagation(), deleteSessions([s.id]))} onkeydown={(e) => e.stopPropagation()} aria-label={t.library.deleteThis(displayTitle(s.title))} title={t.common.delete}>
                     <Icon name="trash" size={16} />
@@ -553,7 +571,7 @@
                     <span>{championName(sessionChampion(s)) || gameName(s.game)}</span>
                     {#if s.result}<span class="r-result {s.result}">{s.result === 'win' ? t.common.victory : t.common.defeat}</span>{/if}
                     <span>{g.day ? timeOfDay(s.startedAt) : dayLabel(s.startedAt)}</span>
-                    <span class="num">{bytes(st.size)}</span>
+                    {#if detail !== 'simple'}<span class="num">{bytes(st.size)}</span>{/if}
                   </span>
                 </div>
               {/each}
@@ -629,7 +647,6 @@
     min-height: 0;
     container: lib / inline-size;
     --res: 4.6em;
-    --cols: var(--thumb) calc(44px * var(--hk)) minmax(11em, 1.5fr) var(--res) 9.5em minmax(0, 1fr) 12.5em calc(30px * var(--hk));
     font-size: var(--fs-body);
   }
   /* The result column follows the longest word for victory or defeat. */
@@ -1024,6 +1041,7 @@
     overflow: hidden;
   }
   .row {
+    --cols: var(--thumb) calc(44px * var(--hk)) minmax(11em, 1.5fr) var(--res) 9.5em var(--tail, minmax(0, 1fr) 12.5em) calc(30px * var(--hk));
     display: grid;
     grid-template-columns: var(--cols);
     cursor: pointer;
@@ -1377,6 +1395,17 @@
   .r-size {
     white-space: nowrap;
   }
+  /* Less: no tags and no file size, so their room goes to the title. */
+  .less {
+    --tail: 5.5em; /* the receipt alone, instead of tags and receipt */
+  }
+  .ratio {
+    display: block;
+    font-family: var(--font-num);
+    font-size: var(--fs-note);
+    font-weight: 500;
+    color: var(--text-3);
+  }
   /* The result under the title, for rows too narrow for their own result column. */
   .s-res {
     display: none;
@@ -1398,7 +1427,7 @@
       display: none;
     }
     .row {
-      --cols: var(--thumb) calc(40px * var(--hk)) minmax(9em, 1.4fr) var(--res) 8.5em minmax(0, 1fr) 5.5em calc(30px * var(--hk));
+      --cols: var(--thumb) calc(40px * var(--hk)) minmax(9em, 1.4fr) var(--res) 8.5em var(--tail, minmax(0, 1fr) 5.5em) calc(30px * var(--hk));
     }
     .r-rcpt > .r-size {
       display: none;
