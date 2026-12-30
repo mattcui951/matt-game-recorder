@@ -249,6 +249,49 @@ test('the supercut panel keeps its summary and button in view while the choices 
   assert.deepEqual(found.report(), []);
 });
 
+test('under 540 px of height the whole supercut panel scrolls as one and the button can be reached', { timeout: 1_800_000 }, async () => {
+  const found = faults();
+  const jobs = [];
+  for (const window of sizes(['550x340', '720x450', '960x539'])) {
+    for (const lang of LANGS) {
+      jobs.push(async () => {
+        const [w, h] = size(window);
+        const page = await preview.open({ w, h, lang, full: true });
+        for (const [screen, opener] of [['library-list', '.find .pop-root > button'], ['match', '.toolbar .pop-root > button']]) {
+          for (const density of ['compact', 'standard', 'spacious']) {
+            for (const textSize of [80, 100, 125, 150]) {
+              await setAppearance(page, { density, textSize });
+              await show(page, screen);
+              await page.locator(opener).first().click();
+              await settle(page, 50);
+              const bad = await page.evaluate(() => {
+                const pop = document.querySelector('.pop');
+                const bad = [];
+                // Nothing inside the panel scrolls on its own, so there is one thing to scroll.
+                for (const e of pop.querySelectorAll('*')) if (/auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1) bad.push(`.${e.classList[0]} scrolls on its own`);
+                if (getComputedStyle(pop.querySelector('.pop-foot')).borderTopWidth !== '0px') bad.push('the foot has a line');
+                for (const [name, e] of [['button', pop.querySelector('.btn.primary')], ['last slider', [...pop.querySelectorAll('input[type=range]')].at(-1)]]) {
+                  e.scrollIntoView({ block: 'nearest' });
+                  const r = e.getBoundingClientRect();
+                  const p = pop.getBoundingClientRect();
+                  if (!(r.top >= Math.max(0, p.top) && r.bottom <= Math.min(p.bottom, innerHeight) + 1 && e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))))
+                    bad.push(`${name} cannot be scrolled into view`);
+                }
+                return bad;
+              });
+              for (const fault of bad) found.add(`${screen}: ${fault}`, `${window} ${lang} ${textSize}% ${density}`);
+            }
+          }
+        }
+        for (const error of page.errors) found.add(`page error: ${error}`, `${window} ${lang}`);
+        await page.context().close();
+      });
+    }
+  }
+  await pool(jobs);
+  assert.deepEqual(found.report(), []);
+});
+
 test('under 540 px of height the library scrolls as one page, tabs included', { timeout: 600_000 }, async () => {
   const found = faults();
   const jobs = [];

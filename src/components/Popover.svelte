@@ -83,24 +83,32 @@
     overflow-y: auto;
     animation: pop-in 160ms var(--ease-out);
   }
-  /* A panel with a fixed foot: the body above it scrolls instead of the whole panel. */
-  .pop:has(> :global(.pop-foot)) {
-    display: flex;
-    flex-direction: column;
-  }
-  .pop > :global(.pop-scroll) {
-    min-height: 0;
-    overflow-y: auto;
-    /* Rows keep their height and scroll; they are never squeezed to fit. */
-    grid-auto-rows: max-content;
-    margin: -12px -12px 0;
-    padding: 12px 12px 2px;
-  }
   .pop > :global(.pop-foot) {
-    flex: none;
     display: grid;
     gap: calc(8px * var(--sp));
     padding-top: calc(8px * var(--sp));
+  }
+  /* A panel with a fixed foot: the body above it scrolls and the foot stays put. In a window
+     under 540 px high there is no room for that, so the whole panel scrolls as one. */
+  @media (min-height: 540px) {
+    .pop:has(> :global(.pop-foot)) {
+      display: flex;
+      flex-direction: column;
+    }
+    .pop > :global(.pop-scroll) {
+      min-height: 0;
+      overflow-y: auto;
+      /* Rows keep their height and scroll; they are never squeezed to fit. */
+      grid-auto-rows: max-content;
+      margin: -12px -12px 0;
+      padding: 12px 12px 2px;
+    }
+    .pop > :global(.pop-foot) {
+      flex: none;
+      margin: 0 -12px;
+      padding-inline: 12px;
+      border-top: 1px solid var(--seam);
+    }
   }
   .below {
     top: calc(100% + 8px);

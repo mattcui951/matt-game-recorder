@@ -799,11 +799,6 @@
       max-height: none;
     }
   }
-  @container sv (max-height: 539.98px) {
-    .stage > .video {
-      min-height: 140px;
-    }
-  }
   @container sv (max-width: 46em) {
     .d-lbl,
     .gap {
