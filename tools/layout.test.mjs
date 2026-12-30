@@ -49,6 +49,45 @@ test('the timeline groups moments as 1.2.7 did, at default, small text and every
   assert.deepEqual(different, []);
 });
 
+// 10:05 puts the 10:00 label against the right edge. An hour, over many widths, also makes the
+// moved label reach the one before it, which then has to go.
+test("the ruler's time labels are complete and never overlap", async () => {
+  const page = await preview.open();
+  let covered = 0;
+  for (const [duration, widths, end] of [[605, [null], '10:00'], [3605, Array.from({ length: 141 }, (_, i) => 400 + 5 * i), null]]) {
+    await page.evaluate(async (duration) => {
+      const S = await import('/src/lib/state.svelte.ts');
+      for (const r of S.app.library.recordings) if (r.sessionId === 's0') r.duration = duration;
+    }, duration);
+    await go(page, { name: 'session', sessionId: 's0' });
+    for (const textSize of [100, 125, 150]) {
+      await setAppearance(page, { textSize });
+      for (const width of widths) {
+        if (width) await page.evaluate((width) => Object.assign(document.querySelector('.tl').style, { width: width + 'px', flex: 'none' }), width);
+        // The timeline follows its new width, then the labels' own sizes are read back.
+        await page.waitForFunction(() => document.querySelector('.tl .inner').style.width === document.querySelector('.tl .scroller').clientWidth + 'px');
+        await settle(page, 20);
+        const got = await page.evaluate(() => {
+          const all = [...document.querySelectorAll('.tl .lbl')];
+          const shown = all.filter((e) => getComputedStyle(e).visibility !== 'hidden').map((e) => ({ text: e.textContent, ...e.getBoundingClientRect().toJSON() }));
+          const scroller = document.querySelector('.tl .scroller');
+          return { shown, covered: all.length - shown.length, edge: document.querySelector('.tl .ruler').getBoundingClientRect().right, scrolls: scroller.scrollWidth - scroller.clientWidth };
+        });
+        const where = `${duration} s at ${textSize}%${width ? `, ${width}px` : ''}`;
+        const last = got.shown.at(-1);
+        if (end) assert.equal(last.text, end, where);
+        assert.ok(last.right <= got.edge + 0.5, `${where}: ${last.text} passes the edge by ${last.right - got.edge}px`);
+        got.shown.slice(1).forEach((l, i) => assert.ok(got.shown[i].right <= l.left + 0.5, `${where}: ${got.shown[i].text} overlaps ${l.text}`));
+        assert.equal(got.scrolls, 0, `${where}: the timeline scrolls sideways`);
+        covered += got.covered;
+      }
+    }
+  }
+  assert.ok(covered > 0, 'no width hid a label');
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 const LANGS = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'ru'];
 const size = (s) => s.split('x').map(Number);
 const only = process.env.LAYOUT_SIZES?.split(',');

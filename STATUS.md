@@ -81,7 +81,6 @@ Version: 1.2.7
 
 ## Known issues
 
-- The last time label of the match timeline can be cut off at the right edge ("10:0" for 10:00).
 - Black stretches inside a real match (seen 11-15 Match 01, about 19%) happen while the champion
   stands in the fountain, so most likely the player was tabbed out of fullscreen League. A
   minimized mock game does not reproduce it (Windows keeps the last frame).

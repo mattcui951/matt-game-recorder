@@ -111,6 +111,13 @@
     for (let t = 0; t <= d; t += step / 2) out.push({ t, major: Math.round(t / step) * step === Math.round(t) });
     return out;
   });
+  // A label that would pass the ruler's right edge ends there instead (CSS, --room), and the label
+  // before it makes way if the two would then overlap. Only the last label can reach the edge.
+  let lblW = $state<Record<number, number>>({});
+  const covered = $derived.by(() => {
+    const [a, b] = ticks.filter((k) => k.major).slice(-2);
+    return b && x(a.t) + 4 + lblW[a.t] > innerW - lblW[b.t] ? a.t : -1;
+  });
 
   // APM: actions in a 10 s window, scaled to a minute.
   const apmSeries = $derived.by(() => {
@@ -299,7 +306,7 @@
       {/if}
       <div class="ruler">
         {#each ticks as tk (tk.t)}
-          <span class="tick" class:major={tk.major} style="left:{x(tk.t)}px">{#if tk.major}<span class="lbl num">{clock(tk.t)}</span>{/if}</span>
+          <span class="tick" class:major={tk.major} style="left:{x(tk.t)}px">{#if tk.major}<span class="lbl num" class:covered={tk.t === covered} style="--room:{innerW - x(tk.t) - 4}px" bind:offsetWidth={lblW[tk.t]}>{clock(tk.t)}</span>{/if}</span>
         {/each}
       </div>
 
@@ -494,6 +501,11 @@
     line-height: 1.25;
     color: var(--text-3);
     white-space: nowrap;
+    /* --room: from the label's usual start to the ruler's right edge. */
+    translate: min(0px, var(--room) - 100%);
+  }
+  .lbl.covered {
+    visibility: hidden;
   }
   .playhead {
     position: absolute;

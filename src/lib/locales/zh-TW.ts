@@ -647,7 +647,7 @@ export const zhTW: Messages = {
     notifications: {
       title: '通知',
       lead: (os) => `適用於所有遊戲的 ${os} 通知。`,
-      sessionStart: '整個時段開始錄製',
+      sessionStart: '整段錄製開始',
       matchStart: '對局開始',
       matchEnd: '對局結束',
       manualCapture: '手動擷取和螢幕錄製',
