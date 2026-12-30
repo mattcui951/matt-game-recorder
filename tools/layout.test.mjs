@@ -201,3 +201,84 @@ test('the height check fails on the layout before the height rule', async () => 
   assert.ok(bad.includes('hidden timeline'), `expected a hidden timeline, got ${JSON.stringify(bad)}`);
   await page.context().close();
 });
+
+/** The open supercut panel: what of the summary and the button cannot be seen, before and after
+ *  the choices are scrolled to their end, and whether the last slider can then be reached. */
+const supercutFold = () => {
+  const pop = document.querySelector('.pop');
+  const seen = (e) => {
+    const r = e.getBoundingClientRect();
+    const p = pop.getBoundingClientRect();
+    return r.top >= p.top && r.bottom <= Math.min(p.bottom, innerHeight) + 1 && e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+  };
+  const parts = { button: pop.querySelector('.btn.primary'), summary: [...pop.querySelectorAll('p')].at(-1) };
+  const bad = [];
+  const check = (when) => Object.entries(parts).forEach(([name, e]) => e && !seen(e) && bad.push(`${name} out of view ${when}`));
+  check('on opening');
+  for (const e of [pop, ...pop.querySelectorAll('*')]) e.scrollTop = e.scrollHeight;
+  check('after scrolling');
+  if (!seen([...pop.querySelectorAll('input[type=range]')].at(-1))) bad.push('last slider cannot be reached');
+  return bad;
+};
+
+test('the supercut panel keeps its summary and button in view while the choices scroll', { timeout: 1_800_000 }, async () => {
+  const found = faults();
+  const jobs = [];
+  for (const window of sizes(TALL)) {
+    for (const lang of LANGS) {
+      jobs.push(async () => {
+        const [w, h] = size(window);
+        const page = await preview.open({ w, h, lang, full: true });
+        for (const [screen, opener] of [['library-list', '.find .pop-root > button'], ['match', '.toolbar .pop-root > button']]) {
+          for (const density of ['compact', 'standard', 'spacious']) {
+            for (const textSize of [80, 100, 125, 150]) {
+              await setAppearance(page, { density, textSize });
+              await show(page, screen);
+              await page.locator(opener).first().click();
+              await settle(page, 50);
+              for (const fault of await page.evaluate(supercutFold)) found.add(`${screen}: ${fault}`, `${window} ${lang} ${textSize}% ${density}`);
+            }
+          }
+        }
+        for (const error of page.errors) found.add(`page error: ${error}`, `${window} ${lang}`);
+        await page.context().close();
+      });
+    }
+  }
+  await pool(jobs);
+  assert.deepEqual(found.report(), []);
+});
+
+test('under 540 px of height the library scrolls as one page, tabs included', { timeout: 600_000 }, async () => {
+  const found = faults();
+  const jobs = [];
+  for (const window of ['550x340', '720x450', '960x539', '960x540', '1100x680']) {
+    for (const [textSize, density] of [[100, 'standard'], [150, 'spacious']]) {
+      jobs.push(async () => {
+        const [w, h] = size(window);
+        const page = await preview.open({ w, h, appearance: { textSize, density } });
+        for (const name of ['library-list', 'library-grid', 'favourites', 'recently-deleted']) {
+          await show(page, name);
+          const got = await page.evaluate(() => {
+            const all = [...document.querySelectorAll('.lib, .lib *')];
+            const scroller = all.find((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 2);
+            if (!scroller) return null;
+            const tabs = document.querySelector('.lib .tabs');
+            const before = tabs.getBoundingClientRect().top;
+            scroller.scrollTop = 200;
+            const moved = before - tabs.getBoundingClientRect().top;
+            scroller.scrollTop = 0;
+            return { moved, visible: scroller.clientHeight, view: document.querySelector('.lib').clientHeight };
+          });
+          const where = `${window} ${textSize}% ${density}`;
+          if (!got) continue;
+          if (h < 540 && !(got.moved > 0 && got.visible >= got.view - 2)) found.add(`${name}: tabs stay put, the list has ${got.visible} of ${got.view} px`, where);
+          if (h >= 540 && got.moved !== 0) found.add(`${name}: the tabs scroll away`, where);
+        }
+        await page.context().close();
+      });
+    }
+  }
+  await pool(jobs);
+  assert.deepEqual(found.report(), []);
+});

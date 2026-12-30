@@ -700,7 +700,7 @@
     border-radius: 50%;
   }
   .cards2 {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16em), 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .mcard {
     position: relative;
@@ -832,7 +832,7 @@
   }
   .evgrid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16em), 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: calc(6px * var(--sp));
   }
   .evtoggle {
@@ -955,6 +955,10 @@
     }
   }
   @container set (max-width: 40em) {
+    .cards2,
+    .evgrid {
+      grid-template-columns: minmax(0, 1fr);
+    }
     .ctl,
     .ctl.wide,
     .row :global(.hk) {

@@ -985,6 +985,16 @@
     scrollbar-gutter: stable;
     padding: 8px calc(24px * var(--sp)) calc(32px * var(--sp));
   }
+  /* A short window: tabs, toolbar, date bar and list scroll together. */
+  @media (max-height: 539.98px) {
+    .lib {
+      overflow-y: auto;
+    }
+    .body {
+      flex: none;
+      overflow: visible;
+    }
+  }
   .group {
     margin-top: calc(18px * var(--sp));
   }

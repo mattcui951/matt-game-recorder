@@ -122,7 +122,7 @@
   const PRESETS: Preset[] = ['today', 'week', 'month', 'last30', 'all', 'custom'];
 </script>
 
-<div class="rs">
+<div class="rs pop-scroll">
   <div class="title">{t.supercut.title}</div>
   <div class="presets" role="group" aria-label={t.supercut.dates}>
     {#each PRESETS as p (p)}
@@ -148,14 +148,18 @@
     <div class="sub">{t.session.clipBuffer}</div>
     <label class="row"><span>{t.session.before}</span><Slider value={before} min={0} max={20} onchange={(v) => (before = v)} label={t.session.secondsBefore} suffix={t.common.seconds} /></label>
     <label class="row"><span>{t.session.after}</span><Slider value={after} min={0} max={20} onchange={(v) => (after = v)} label={t.session.secondsAfter} suffix={t.common.seconds} /></label>
-    <p class="summary">
-      {#if picked.length}{t.supercut.summary(picked.length, matches, clock(length))}{:else}{t.supercut.pickKinds}{/if}
-    </p>
-    <button class="btn primary" disabled={!picked.length || busy} onclick={create}><Icon name="bolt" size={15} />{t.session.createSupercut}</button>
   {:else}
     <p class="summary">{mode === 'all' ? t.supercut.nothing : t.supercut.nothingInMode}</p>
   {/if}
 </div>
+{#if Object.keys(counts).length}
+  <div class="pop-foot">
+    <p class="summary">
+      {#if picked.length}{t.supercut.summary(picked.length, matches, clock(length))}{:else}{t.supercut.pickKinds}{/if}
+    </p>
+    <button class="btn primary" disabled={!picked.length || busy} onclick={create}><Icon name="bolt" size={15} />{t.session.createSupercut}</button>
+  </div>
+{/if}
 
 <style>
   .rs {

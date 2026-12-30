@@ -312,12 +312,14 @@
                   <button class="icon-btn" class:on={scOpen} onclick={toggleOpen} aria-label={t.session.supercutKey} title={t.session.supercutKey} disabled={!rec.events.length}><Icon name="bolt" size={17} /></button>
                 {/snippet}
                 {#snippet children()}
-                  <div class="sc">
+                  <div class="sc pop-scroll">
                     <div class="sc-title">{t.session.supercut}</div>
                     <SupercutKinds counts={scCounts} bind:selected={scKinds} />
                     <div class="sc-title sub">{t.session.clipBuffer}</div>
                     <label class="sc-row"><span>{t.session.before}</span><Slider value={scBefore} min={0} max={20} onchange={(v) => (scBefore = v)} label={t.session.secondsBefore} suffix={t.common.seconds} /></label>
                     <label class="sc-row"><span>{t.session.after}</span><Slider value={scAfter} min={0} max={20} onchange={(v) => (scAfter = v)} label={t.session.secondsAfter} suffix={t.common.seconds} /></label>
+                  </div>
+                  <div class="pop-foot">
                     <button class="btn primary" disabled={!scKinds.some((k) => scCounts[k])} onclick={createSupercut}><Icon name="bolt" size={15} />{t.session.createSupercut}</button>
                   </div>
                 {/snippet}
@@ -795,6 +797,11 @@
     }
     .in-session {
       max-height: none;
+    }
+  }
+  @container sv (max-height: 539.98px) {
+    .stage > .video {
+      min-height: 140px;
     }
   }
   @container sv (max-width: 46em) {
