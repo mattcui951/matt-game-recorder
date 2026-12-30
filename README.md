@@ -73,8 +73,9 @@ session from client to close, or nothing until you press a hotkey. Choose which 
 bookmarked, and whether the app opens itself when the game ends.
 
 Highlights only keeps a clip for each of your events, with events close together sharing one, and
-no full-match file. If League's event data does not answer within 3 minutes, it records the full
-match instead, or saves nothing if you prefer (bookmarks you press are kept either way).
+no full-match file. If League's event data does not answer within 3 minutes (or before a shorter
+match ends), it records the full match instead, or saves nothing if you prefer (bookmarks you
+press are kept either way).
 
 ![League of Legends settings: capture modes and the events that get bookmarked](docs/screenshots/league-settings.webp)
 

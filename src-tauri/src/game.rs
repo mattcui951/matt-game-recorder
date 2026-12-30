@@ -5,7 +5,7 @@
 use crate::capture::audio::{AudioConfig, SystemSource};
 use crate::capture::{self, CaptureOptions, Recorder, RingOptions, Target};
 use crate::core::{Core, Hotkey};
-use crate::highlights::{self, Marks, Safety};
+use crate::highlights::{self, Ending, FailedClips, Marks, Safety};
 use crate::input::InputMonitor;
 use crate::library::{RecEvent, Session};
 use crate::lol::{GameEvent, LiveClient, MatchTracker};
@@ -28,7 +28,6 @@ pub const GAME_EXE: &str = "LeagueofLegends";
 #[cfg(target_os = "macos")]
 const CLIENT_EXE: &str = "LeagueClientUx";
 const SCREEN_GAME: &str = "Screen recorder";
-const MIN_FREE_BYTES: u64 = 200 * 1024 * 1024;
 
 pub enum Cmd {
     Hotkey(Hotkey),
@@ -77,7 +76,7 @@ struct MatchSession {
     /// Keeps the whole buffer while the full match may still have to be saved.
     keep_all: Option<u64>,
     clips_saved: u32,
-    clip_failed: bool,
+    failed: FailedClips,
     apm: Vec<u16>,
     input: Option<InputMonitor>,
     last_ult: f64,
@@ -327,7 +326,7 @@ fn tick(core: &Arc<Core>, live: &LiveClient, active: &mut Option<MatchSession>, 
                 save_identity(core, m);
             }
             if m.safety.start_due(m.rec.started.elapsed().as_secs_f64()) {
-                start_full_match(core, m);
+                start_full_match(core, m, true);
             }
 
             // APM and the ultimate heuristic.
@@ -552,7 +551,7 @@ fn start_match(core: &Arc<Core>, settings: &Settings, target: GameTarget) -> any
         safety: Safety::new(want_full),
         keep_all,
         clips_saved: 0,
-        clip_failed: false,
+        failed: FailedClips::default(),
         apm: Vec::new(),
         input,
         last_ult: -100.0,
@@ -611,15 +610,18 @@ fn first_answer(m: &mut MatchSession, events: &[GameEvent]) {
     }
 }
 
-fn start_full_match(core: &Core, m: &mut MatchSession) {
+/// Turn the buffer into a full-match file. `announce` tells the player recording carries on.
+fn start_full_match(core: &Core, m: &mut MatchSession, announce: bool) {
     let file = m.session.dir.join(format!("{}.mp4", crate::paths::sanitize(&m.session.title)));
     match m.rec.start_file(file) {
         Ok(()) => {
             log::info!("no game events, recording the full match");
-            core.notify("Matt Game Recorder", &tr!("Game events are not available. Recording the full match instead.",
-                zh: "游戏事件不可用，改为录制整场对局。", tw: "遊戲事件無法使用，改為錄製整場對局。",
-                es: "Los eventos de partida no están disponibles. Se grabará la partida completa.", fr: "Les événements de jeu ne sont pas disponibles. La partie complète est enregistrée à la place.",
-                ja: "ゲームイベントを取得できません。代わりに試合全体を録画します。", ko: "게임 이벤트를 사용할 수 없습니다. 대신 게임 전체를 녹화합니다.", ru: "Игровые события недоступны. Записывается весь матч."));
+            if announce {
+                core.notify("Matt Game Recorder", &tr!("Game events are not available. Recording the full match instead.",
+                    zh: "游戏事件不可用，改为录制整场对局。", tw: "遊戲事件無法使用，改為錄製整場對局。",
+                    es: "Los eventos de partida no están disponibles. Se grabará la partida completa.", fr: "Les événements de jeu ne sont pas disponibles. La partie complète est enregistrée à la place.",
+                    ja: "ゲームイベントを取得できません。代わりに試合全体を録画します。", ko: "게임 이벤트를 사용할 수 없습니다. 대신 게임 전체를 녹화합니다.", ru: "Игровые события недоступны. Записывается весь матч."));
+            }
         }
         Err(e) => {
             log::error!("could not start the full-match file: {e:#}");
@@ -634,7 +636,7 @@ fn start_full_match(core: &Core, m: &mut MatchSession) {
 
 /// Once per match.
 fn clip_failed(core: &Core, m: &mut MatchSession) {
-    if std::mem::replace(&mut m.clip_failed, true) {
+    if !m.failed.first() {
         return;
     }
     core.notify("Matt Game Recorder", &tr!("A highlight could not be saved. Check the free space on your recording drive.",
@@ -705,7 +707,7 @@ fn save_clip(core: &Core, m: &mut MatchSession, clip: highlights::Clip) {
     let best = events.iter().max_by_key(|e| rank(e)).cloned().unwrap();
     let title = kind_title(&best);
     // Stop short of filling the drive; capturing carries on.
-    if platform::disk_space(&m.session.dir).is_some_and(|(free, _)| free < MIN_FREE_BYTES) {
+    if highlights::drive_full(platform::disk_space(&m.session.dir).map(|(free, _)| free)) {
         log::warn!("clip {title} skipped: the recording drive is almost full");
         return clip_failed(core, m);
     }
@@ -754,16 +756,18 @@ fn finish_match(core: &Arc<Core>, mut m: MatchSession) {
         end_manual_capture(&mut m, start, pin);
     }
     process_pending(core, &mut m, true);
+    let ending = (m.target.game == Game::League && m.mode == "highlights").then(|| m.safety.ending());
+    // Over before the deadline with no answer: the buffer still holds the whole match.
+    if ending == Some(Ending::SaveBuffer) {
+        start_full_match(core, &mut m, false);
+    }
     m.input = None;
     core.register_hotkeys(false);
     core.close_dashboard();
     drop(m.discord.take());
 
-    let MatchSession { target, mut session, rec, tracker, marks, apm, mode, clips_saved, clip_failed, safety, .. } = m;
+    let MatchSession { target, mut session, rec, tracker, marks, apm, mode, clips_saved, failed, .. } = m;
     let events = marks.events;
-    let highlights = target.game == Game::League && mode == "highlights";
-    let no_events = highlights && safety.unavailable(rec.started.elapsed().as_secs_f64());
-    let full_file = safety.full;
     let finished = rec.stop();
     session.ended_at = Some(chrono::Local::now());
     if target.game == Game::League {
@@ -801,12 +805,12 @@ fn finish_match(core: &Arc<Core>, mut m: MatchSession) {
     }
 
     let settings = core.settings();
-    if no_events && !full_file {
+    if ending == Some(Ending::NoEvents) {
         core.notify("Matt Game Recorder", &tr!("Game events were not available. No automatic clips were saved.",
             zh: "游戏事件不可用，未保存自动片段。", tw: "遊戲事件無法使用，未儲存自動片段。",
             es: "Los eventos de partida no estaban disponibles. No se guardaron clips automáticos.", fr: "Les événements de jeu n'étaient pas disponibles. Aucun clip automatique n'a été enregistré.",
             ja: "ゲームイベントを取得できませんでした。自動クリップは保存されていません。", ko: "게임 이벤트를 사용할 수 없었습니다. 자동 클립이 저장되지 않았습니다.", ru: "Игровые события были недоступны. Автоматические клипы не сохранены."));
-    } else if highlights && nothing_saved && !clip_failed && settings.notifications.match_end {
+    } else if ending == Some(Ending::Answered) && nothing_saved && !failed.any() && settings.notifications.match_end {
         let shown = crate::i18n::title(&session.title);
         core.notify("Matt Game Recorder", &tr!("No highlights in {shown}. Nothing was saved.",
             zh: "{shown} 没有高光，未保存任何内容。", tw: "{shown} 沒有精華，未儲存任何內容。",

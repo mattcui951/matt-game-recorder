@@ -14,6 +14,40 @@ const MAX_CLIP: f64 = 300.0;
 const PENTA_WINDOW: f64 = 32.0;
 /// The event service gets this long after recording starts before it counts as unavailable.
 pub const EVENTS_DEADLINE: f64 = 180.0;
+/// Below this much free space on the recording drive no clip is cut.
+const MIN_FREE_BYTES: u64 = 200 * 1024 * 1024;
+
+pub fn drive_full(free: Option<u64>) -> bool {
+    free.is_some_and(|f| f < MIN_FREE_BYTES)
+}
+
+/// Whether a clip of this match failed; the player is told about the first one only.
+#[derive(Clone, Copy, Default)]
+pub struct FailedClips(bool);
+
+impl FailedClips {
+    /// Record a failure. True when it is the match's first.
+    pub fn first(&mut self) -> bool {
+        !std::mem::replace(&mut self.0, true)
+    }
+
+    pub fn any(self) -> bool {
+        self.0
+    }
+}
+
+/// What the end of a Highlights match still owes the player.
+#[derive(Debug, PartialEq)]
+pub enum Ending {
+    /// Too short for the deadline and never answered: save the buffer as the full match.
+    SaveBuffer,
+    /// Never answered, and the setting is to save nothing: say no automatic clips were saved.
+    NoEvents,
+    /// The service answered: say so if the match left nothing.
+    Answered,
+    /// The full-match file is already recording.
+    FullMatch,
+}
 
 /// An event waiting for its clip. `start` is the first second its clip has to hold.
 pub struct Pending {
@@ -181,8 +215,13 @@ impl Safety {
         !self.full
     }
 
-    pub fn unavailable(&self, elapsed: f64) -> bool {
-        !self.answered && elapsed >= EVENTS_DEADLINE
+    pub fn ending(&self) -> Ending {
+        match (self.answered, self.full, self.want_full) {
+            (true, ..) => Ending::Answered,
+            (false, true, _) => Ending::FullMatch,
+            (false, false, true) => Ending::SaveBuffer,
+            (false, false, false) => Ending::NoEvents,
+        }
     }
 }
 
@@ -334,13 +373,57 @@ mod tests {
         assert!(!s.start_due(179.9));
         assert!(s.start_due(180.0));
         assert!(!s.start_due(181.0), "only once");
-        assert!(s.unavailable(181.0));
         let mut nothing = Safety::new(false);
         assert!(!nothing.start_due(500.0));
-        assert!(nothing.clips() && nothing.unavailable(500.0) && !nothing.unavailable(100.0));
+        assert!(nothing.clips());
         let mut early = Safety::new(true);
         assert!(!early.answer([], 0.0));
         assert!(!early.start_due(500.0) && early.clips());
+    }
+
+    /// How a match of `elapsed` seconds ends.
+    fn ending(want_full: bool, elapsed: f64, answered: bool) -> Ending {
+        let mut s = Safety::new(want_full);
+        if answered {
+            s.answer([], 0.0);
+        }
+        s.start_due(elapsed);
+        s.ending()
+    }
+
+    #[test]
+    fn a_short_match_without_an_answer_follows_the_setting() {
+        assert_eq!(ending(true, 100.0, false), Ending::SaveBuffer);
+        assert_eq!(ending(false, 100.0, false), Ending::NoEvents);
+    }
+
+    #[test]
+    fn a_short_match_that_answered_without_events_has_no_highlights() {
+        assert_eq!(ending(true, 100.0, true), Ending::Answered);
+        assert_eq!(ending(false, 100.0, true), Ending::Answered);
+    }
+
+    #[test]
+    fn a_long_match_without_an_answer_follows_the_setting() {
+        assert_eq!(ending(true, 200.0, false), Ending::FullMatch);
+        assert_eq!(ending(false, 200.0, false), Ending::NoEvents);
+    }
+
+    #[test]
+    fn only_the_first_failed_clip_of_a_match_is_reported() {
+        let mut failed = FailedClips::default();
+        assert!(!failed.any());
+        assert!(failed.first());
+        assert!(!failed.first() && !failed.first() && failed.any());
+        assert!(FailedClips::default().first(), "the next match reports again");
+    }
+
+    #[test]
+    fn clips_stop_below_200_mb_free() {
+        const MB: u64 = 1024 * 1024;
+        assert!(drive_full(Some(0)) && drive_full(Some(200 * MB - 1)));
+        assert!(!drive_full(Some(200 * MB)) && !drive_full(Some(u64::MAX)));
+        assert!(!drive_full(None), "unknown free space does not stop clips");
     }
 
     #[test]

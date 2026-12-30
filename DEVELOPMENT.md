@@ -20,7 +20,8 @@ On Windows:
   24 s after a quadra), at most 300 s long. The buffer is pinned from the oldest waiting event.
   If the Live Client API is silent 180 s into a match, the whole buffer (kept from second 0 until
   then) becomes the start of a full-match file, which is dropped again if the service answers
-  while every event so far is still buffered.
+  while every event so far is still buffered. A match that ends before 180 s without an answer
+  saves the buffer the same way (Full match has no minimum length either).
 - **Teamfight Tactics** uses the window and audio process of `TFTClient-Win64-Shipping.exe`.
   The same process hosts both the lobby and the game. When enabled, the detector reads
   `%LOCALAPPDATA%\TFT\Saved\Logs\TFT.log` and recognizes the standard match map in the
