@@ -121,6 +121,24 @@ export function applyCachedAppearance() {
 
 let lastZoom = 0;
 let lastBg = '';
+/** The appearance size and this window's Ctrl+wheel zoom, percent; the webview gets their product. */
+let uiScale = 100;
+let windowZoom = 100;
+
+/** The webview zoom factor in use. */
+export const pageZoom = () => (uiScale * windowZoom) / 10000;
+
+function applyZoom() {
+  const zoom = pageZoom();
+  if (!HAS_TAURI || zoom === lastZoom) return;
+  lastZoom = zoom;
+  getCurrentWebview().setZoom(zoom).catch(() => {});
+}
+
+export function setWindowZoom(level: number) {
+  windowZoom = level;
+  applyZoom();
+}
 
 /** Apply `a` to this window. */
 export function applyAppearance(a: Appearance) {
@@ -134,11 +152,8 @@ export function applyAppearance(a: Appearance) {
     /* storage unavailable */
   }
   if (!HAS_TAURI) return;
-  const zoom = Math.min(150, Math.max(80, a.uiScale || 100)) / 100;
-  if (zoom !== lastZoom) {
-    lastZoom = zoom;
-    getCurrentWebview().setZoom(zoom).catch(() => {});
-  }
+  uiScale = Math.min(150, Math.max(80, a.uiScale || 100));
+  applyZoom();
   if (colors.bg !== lastBg) {
     lastBg = colors.bg;
     getCurrentWindow().setBackgroundColor(colors.bg).catch(() => {});

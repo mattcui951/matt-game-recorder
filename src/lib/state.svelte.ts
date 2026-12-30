@@ -1,8 +1,9 @@
 import { emit, listen } from '@tauri-apps/api/event';
 import { api } from './api';
-import { activeThemeId, applyAppearance, broadcastAppearance, DEFAULT_APPEARANCE, themeColors } from './appearance';
+import { activeThemeId, applyAppearance, broadcastAppearance, DEFAULT_APPEARANCE, pageZoom, setWindowZoom, themeColors } from './appearance';
 import { championsLocal } from './format.svelte';
 import { applyLanguage, i18n, resolveLanguage, t, type LanguageSetting } from './i18n.svelte';
+import { nextZoom, wheelNotches, zoomKey, type ZoomAction } from './zoom';
 import type { Appearance, CpuAssist, DiskInfo, Job, Platform, Recording, Session, Settings, Snapshot, Status, UpdateState } from './types';
 
 export type LibraryRoute = { name: 'library'; tab: 'sessions' | 'favorites' | 'deleted' };
@@ -250,6 +251,35 @@ export function recordingsOf(sessionId: string): Recording[] {
   return app.library.recordings.filter((r) => r.sessionId === sessionId && !r.deletedAt).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
+/** Ctrl+wheel and Ctrl/Cmd +, -, 0. For the main window only. */
+function startZoom() {
+  const zoom = (action: ZoomAction) => {
+    if (!app.settings) return;
+    const level = nextZoom(app.settings.ui.zoom, action);
+    if (level === app.settings.ui.zoom) return;
+    updateSettings((s) => (s.ui.zoom = level));
+    setWindowZoom(level);
+  };
+  setWindowZoom(app.settings!.ui.zoom);
+  // Capture phase: some buttons stop keydown. A hotkey field that is listening keeps the keys.
+  addEventListener('keydown', (e) => {
+    const action = zoomKey(e, app.platform === 'macos');
+    if (!action || (e.target as Element).closest?.('.hk.listening')) return;
+    e.preventDefault();
+    zoom(action);
+  }, true);
+  // Bubble phase: a view with its own Ctrl+wheel (the match timeline) has already claimed the event.
+  let rest = 0;
+  addEventListener('wheel', (e) => {
+    if (!e.ctrlKey || e.defaultPrevented) return;
+    e.preventDefault();
+    // Chromium divides wheel deltas by the page zoom.
+    const r = wheelNotches(rest, (e as WheelEvent & { wheelDeltaY: number }).wheelDeltaY * pageZoom());
+    rest = r.rest;
+    for (let i = 0; i < Math.abs(r.notches); i++) zoom(r.notches > 0 ? 'in' : 'out');
+  }, { passive: false });
+}
+
 export async function init() {
   const boot = await api.bootstrap();
   boot.settings.appearance = { ...DEFAULT_APPEARANCE, ...(boot.settings.appearance ?? {}) };
@@ -261,6 +291,7 @@ export async function init() {
   document.documentElement.dataset.platform = boot.platform;
   useLanguage(boot.settings.general.language);
   applyAppearance(boot.settings.appearance);
+  if (location.hash !== '#dashboard') startZoom();
   // The system switching light/dark matters when the theme follows it.
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
     if (app.settings?.appearance.followSystem) setAppearance(() => {});

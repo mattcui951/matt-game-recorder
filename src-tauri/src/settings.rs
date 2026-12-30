@@ -409,11 +409,20 @@ pub struct UiPrefs {
     pub volume: f64,
     /// Event kinds the match timeline shows; empty shows all.
     pub timeline_filter: Vec<String>,
+    /// Ctrl+wheel zoom of the main window, percent, on top of `Appearance::ui_scale`.
+    #[serde(deserialize_with = "zoom_or_default")]
+    pub zoom: u32,
+}
+
+/// A bad value becomes 100 instead of making the whole settings file unreadable.
+fn zoom_or_default<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    let v = serde_json::Value::deserialize(d)?;
+    Ok(v.as_u64().filter(|z| (50..=200).contains(z)).map_or(100, |z| z as u32))
 }
 
 impl Default for UiPrefs {
     fn default() -> Self {
-        Self { library_view: "table".into(), show_apm: false, volume: 1.0, timeline_filter: Vec::new() }
+        Self { library_view: "table".into(), show_apm: false, volume: 1.0, timeline_filter: Vec::new(), zoom: 100 }
     }
 }
 
@@ -448,6 +457,19 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::Settings;
+
+    #[test]
+    fn zoom_is_remembered_and_bad_values_fall_back() {
+        let mut s = Settings::default();
+        s.ui.zoom = 150;
+        let saved = serde_json::to_string(&s).unwrap();
+        assert_eq!(serde_json::from_str::<Settings>(&saved).unwrap().ui.zoom, 150);
+        for bad in ["49", "201", "-10", "110.5", "\"150\"", "null", "{}"] {
+            let s: Settings = serde_json::from_str(&format!(r#"{{"ui":{{"zoom":{bad},"volume":0.5}}}}"#)).unwrap();
+            assert_eq!((s.ui.zoom, s.ui.volume), (100, 0.5), "{bad}");
+        }
+        assert_eq!(serde_json::from_str::<Settings>("{}").unwrap().ui.zoom, 100);
+    }
 
     #[test]
     fn older_settings_keep_tft_opted_out() {

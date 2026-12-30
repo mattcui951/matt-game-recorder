@@ -49,6 +49,8 @@ export type Settings = {
     libraryView: 'table' | 'grid';
     showApm: boolean;
     volume: number;
+    /** Main window Ctrl+wheel zoom, percent. */
+    zoom: number;
     timelineFilter: string[];
   };
   general: {
