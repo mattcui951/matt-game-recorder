@@ -263,6 +263,8 @@ pub struct GameSettings {
     pub capture_cursor: bool,
     /// manual | highlights | match | session
     pub capture_mode: String,
+    /// Highlights without event data: match (record the full match) | nothing
+    pub no_events: String,
     pub events: BTreeMap<String, bool>,
     pub timing: BTreeMap<String, Timing>,
     pub hotkeys: GameHotkeys,
@@ -277,6 +279,7 @@ impl Default for GameSettings {
             collect_apm: false,
             capture_cursor: true,
             capture_mode: "match".into(),
+            no_events: "match".into(),
             events: EVENT_KINDS.iter().map(|k| (k.to_string(), true)).collect(),
             timing: EVENT_KINDS.iter().map(|k| (k.to_string(), default_timing(k))).collect(),
             hotkeys: GameHotkeys::default(),
@@ -469,6 +472,15 @@ mod tests {
             assert_eq!((s.ui.zoom, s.ui.volume), (100, 0.5), "{bad}");
         }
         assert_eq!(serde_json::from_str::<Settings>("{}").unwrap().ui.zoom, 100);
+    }
+
+    #[test]
+    fn older_settings_record_the_full_match_without_events() {
+        let old: Settings = serde_json::from_str(r#"{"games":{"lol":{"captureMode":"highlights","events":{"assist":false}}}}"#).unwrap();
+        assert_eq!(old.games.lol.no_events, "match");
+        assert_eq!(old.games.lol.capture_mode, "highlights");
+        assert!(!old.games.lol.event_enabled("assist"));
+        assert!(old.games.lol.event_enabled("kill"));
     }
 
     #[test]

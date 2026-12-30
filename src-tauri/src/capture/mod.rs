@@ -279,6 +279,31 @@ impl Recorder {
         self.state.lock().pins.retain(|(p, _)| *p != id);
     }
 
+    /// The oldest buffered second.
+    pub fn buffered_from(&self) -> f64 {
+        self.state.lock().ring.front().map_or(f64::MAX, |e| e.start)
+    }
+
+    /// Start writing the recording to `path` while capturing, buffered footage first.
+    pub fn start_file(&mut self, path: PathBuf) -> Result<()> {
+        let part = path.with_extension("part.mp4");
+        begin_file(&mut self.state.lock(), &part)?;
+        self.part_path = Some(part);
+        self.final_path = Some(path);
+        Ok(())
+    }
+
+    /// Stop writing the file begun by `start_file` and delete it.
+    pub fn drop_file(&mut self) {
+        self.state.lock().file = None;
+        self.final_path = None;
+        if let Some(part) = self.part_path.take() {
+            if let Err(e) = std::fs::remove_file(&part) {
+                log::warn!("could not delete {}: {e}", part.display());
+            }
+        }
+    }
+
     /// Copy `[from, to]` out of the ring buffer into a finished mp4 at `output`.
     /// Returns the actual (start, end) covered, which are fragment-aligned.
     pub fn extract(&self, from: f64, to: f64, output: &Path) -> Result<(f64, f64)> {
@@ -315,20 +340,7 @@ impl Recorder {
             }
             let mut out = File::create(&tmp)?;
             out.write_all(&s.init)?;
-            for i in picked {
-                match &s.ring[i].data {
-                    RingData::Mem(b) => out.write_all(b)?,
-                    RingData::Disk { offset, len } => {
-                        let (offset, len) = (*offset, *len);
-                        let (f, _, _) = s.ring_disk.as_mut().context("disk buffer missing")?;
-                        let mut buf = vec![0u8; len];
-                        f.seek(SeekFrom::Start(offset))?;
-                        f.read_exact(&mut buf)?;
-                        f.seek(SeekFrom::End(0))?;
-                        out.write_all(&buf)?;
-                    }
-                }
-            }
+            write_ring(&mut s, first..=last, &mut out)?;
             (start, end)
         };
         let result = ffmpeg::remux_faststart(&tmp, output);
@@ -504,6 +516,44 @@ impl State {
     }
 }
 
+/// Append the buffered fragments `range` to `out`.
+fn write_ring(s: &mut State, range: std::ops::RangeInclusive<usize>, out: &mut File) -> Result<()> {
+    for i in range {
+        match &s.ring[i].data {
+            RingData::Mem(b) => out.write_all(b)?,
+            RingData::Disk { offset, len } => {
+                let (offset, len) = (*offset, *len);
+                let (f, _, _) = s.ring_disk.as_mut().context("disk buffer missing")?;
+                let mut buf = vec![0u8; len];
+                f.seek(SeekFrom::Start(offset))?;
+                f.read_exact(&mut buf)?;
+                f.seek(SeekFrom::End(0))?;
+                out.write_all(&buf)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Create `part` with what is buffered; the reader thread appends from then on.
+fn begin_file(s: &mut State, part: &Path) -> Result<()> {
+    let mut file = File::create(part).with_context(|| format!("cannot create {}", part.display()))?;
+    // Before the first fragment there is no header yet; the reader writes it.
+    if !s.init.is_empty() {
+        let written = file.write_all(&s.init).map_err(anyhow::Error::from).and_then(|()| match s.ring.len() {
+            0 => Ok(()),
+            n => write_ring(s, 0..=n - 1, &mut file),
+        });
+        if let Err(e) = written {
+            drop(file);
+            let _ = std::fs::remove_file(part);
+            return Err(e);
+        }
+    }
+    s.file = Some(file);
+    Ok(())
+}
+
 fn push_ring(s: &mut State, start: f64, bytes: Vec<u8>) {
     let data = match s.ring_disk.as_mut() {
         Some((f, _, end)) => {
@@ -617,6 +667,41 @@ fn parse_avfoundation_cameras(list: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    /// A fragment every 2 s up to `to`, each holding its own start time as a byte.
+    fn feed(s: &mut State, from: u32, to: u32) {
+        for t in (from..to).step_by(2) {
+            push_ring(s, t as f64, vec![t as u8]);
+        }
+    }
+
+    #[test]
+    fn a_long_fight_keeps_its_first_second_until_it_is_cut() {
+        let mut s = State { keep_secs: 35.0, ..Default::default() };
+        feed(&mut s, 0, 100);
+        // A 111 s fight that began at second 99.
+        s.pins.push((1, 99.0));
+        feed(&mut s, 100, 212);
+        assert!(s.ring[0].start <= 99.0 && s.ring[1].start > 99.0);
+        s.pins.clear();
+        feed(&mut s, 212, 214);
+        assert!(s.ring[0].start >= 212.0 - 37.0, "released: {}", s.ring[0].start);
+    }
+
+    #[test]
+    fn a_file_begun_mid_capture_holds_the_buffer_first() {
+        let path = std::env::temp_dir().join(format!("mgr-begin-{}.part.mp4", uuid::Uuid::new_v4().simple()));
+        let mut s = State { keep_secs: 35.0, init: b"init".to_vec(), pins: vec![(1, 0.0)], ..Default::default() };
+        feed(&mut s, 0, 200);
+        begin_file(&mut s, &path).unwrap();
+        s.file = None;
+        let got = std::fs::read(&path).unwrap();
+        assert_eq!(got.len(), 4 + 100);
+        assert_eq!((&got[..4], got[4], got[103]), (&b"init"[..], 0, 198));
+        std::fs::remove_file(path).unwrap();
+    }
+
     #[test]
     fn avfoundation_camera_names() {
         let list = "[AVFoundation indev @ 0x1] AVFoundation video devices:\n\

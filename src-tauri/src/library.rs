@@ -63,7 +63,8 @@ pub fn merge_multikills(events: &mut Vec<RecEvent>) -> bool {
         let mut take = Vec::new();
         let mut last = end;
         for j in (0..i).rev() {
-            if need == 0 || last - events[j].t > STREAK_GAP {
+            // A merged streak is measured from its last kill, so a late penta still takes its quadra.
+            if need == 0 || last - events[j].t - events[j].span.unwrap_or(0.0) > STREAK_GAP {
                 break;
             }
             let count = match events[j].kind.as_str() {
@@ -154,6 +155,9 @@ pub struct Recording {
     pub fps: f64,
     #[serde(default)]
     pub codec: String,
+    /// Highlight and manual clips: where the clip starts in the match's recording, in seconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub match_start: Option<f64>,
     #[serde(default)]
     pub favorite: bool,
     #[serde(default)]
@@ -616,6 +620,7 @@ impl Library {
             height: probe.height,
             fps: probe.fps,
             codec: probe.codec,
+            match_start: None,
             favorite: kind == "export",
             events,
             apm,
@@ -875,6 +880,9 @@ impl Library {
                     stack.push((p, depth + 1));
                 } else if name.ends_with(".part.mp4") {
                     found.push(p);
+                } else if name.starts_with("buffer-") && name.ends_with(".tmp") && dir.file_name().is_some_and(|d| d == ".buffer") {
+                    // A disk replay buffer a crash left behind.
+                    let _ = std::fs::remove_file(&p);
                 } else if name.ends_with(crate::import::PARTIAL_EXT) {
                     // An import conversion that never finished; the import redoes it.
                     let _ = std::fs::remove_file(&p);
@@ -970,6 +978,35 @@ mod tests {
         assert!(!lib.discard_empty_session(&game));
         assert_eq!(std::fs::read(saved).unwrap(), b"active");
         assert!(game.dir.join(SESSION_FILE).exists());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_crashed_highlights_match_keeps_its_clips_and_loses_only_its_disk_buffer() {
+        let root = std::env::temp_dir().join(format!("mgr-crash-{}", uuid::Uuid::new_v4().simple()));
+        let lib = Library::new(root.clone());
+        let mut s = lib.create_session(crate::game::LOL_GAME, "Match 01", "highlights").unwrap();
+        s.champion_key = Some("Ahri".into());
+        lib.save_session(&s).unwrap();
+        // A sidecar from before `matchStart` existed.
+        std::fs::write(s.dir.join("Kill.mp4"), b"clip").unwrap();
+        std::fs::write(s.dir.join("Kill.mgr.json"), serde_json::json!({
+            "id": "k", "sessionId": s.id, "kind": "highlight", "title": "Kill", "file": "Kill.mp4", "createdAt": Local::now(),
+        }).to_string()).unwrap();
+        let buffer = s.dir.join(".buffer");
+        std::fs::create_dir_all(&buffer).unwrap();
+        for f in ["buffer-1.tmp", "other.tmp", "buffer-note.txt"] {
+            std::fs::write(buffer.join(f), b"x").unwrap();
+        }
+        std::fs::write(s.dir.join("buffer-outside.tmp"), b"x").unwrap();
+        let lib = Library::new(root.clone());
+        assert_eq!(lib.recover_partials(), 0);
+        assert!(!buffer.join("buffer-1.tmp").exists());
+        for kept in [buffer.join("other.tmp"), buffer.join("buffer-note.txt"), s.dir.join("buffer-outside.tmp"), s.dir.join("Kill.mp4")] {
+            assert!(kept.exists(), "{}", kept.display());
+        }
+        assert_eq!(lib.session(&s.id).unwrap().champion_key.as_deref(), Some("Ahri"));
+        assert_eq!(lib.recording("k").unwrap().match_start, None);
         std::fs::remove_dir_all(root).unwrap();
     }
 

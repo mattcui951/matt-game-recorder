@@ -9,6 +9,7 @@ pub mod editor;
 pub mod ffmpeg;
 pub mod import;
 mod game;
+mod highlights;
 pub mod input;
 mod jobs;
 pub mod ledger;

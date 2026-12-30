@@ -127,6 +127,27 @@ mod fixture {
         }
     }
 
+    /// A full-match file begun during capture holds the buffered footage first; a dropped one
+    /// leaves nothing behind.
+    fn check_late_file(mut options: CaptureOptions, out: &Path, codec: &str) -> Result<()> {
+        options.file = None;
+        let late = out.join("late.mp4");
+        let mut recorder = Recorder::start(options)?;
+        recorder.pin(0.0);
+        sleep(Duration::from_secs(5));
+        recorder.start_file(out.join("dropped.mp4"))?;
+        sleep(Duration::from_secs(1));
+        recorder.drop_file();
+        ensure!(!out.join("dropped.part.mp4").exists(), "dropped file is still there");
+        recorder.start_file(late.clone())?;
+        sleep(Duration::from_secs(3));
+        ensure!(recorder.buffered_from() == 0.0, "pinned buffer lost its start");
+        let finished = recorder.stop()?;
+        ensure!(finished.file.as_deref() == Some(late.as_path()), "late file was not finalized");
+        ensure!(!out.join("dropped.mp4").exists(), "dropped file was finalized");
+        check_mp4(&late, FRAME_SIZE, codec, 7.0..=10.0)
+    }
+
     fn check_mp4(
         file: &Path,
         size: (u32, u32),
@@ -212,7 +233,7 @@ mod fixture {
         let full = out.join("full.mp4");
         let clip = out.join("clip.mp4");
         let (fixture, hwnd) = FixtureWindow::open(secs)?;
-        let mut recorder = Recorder::start(CaptureOptions {
+        let options = CaptureOptions {
             target: Target::Window(hwnd),
             fps: 60,
             size: Some(FRAME_SIZE),
@@ -237,7 +258,8 @@ mod fixture {
                 temp_dir: out.into(),
                 keep_secs: 30.0,
             }),
-        })?;
+        };
+        let mut recorder = Recorder::start(options.clone())?;
         let until = Instant::now() + Duration::from_secs(secs);
         while Instant::now() < until {
             sleep(Duration::from_millis(200));
@@ -251,6 +273,7 @@ mod fixture {
             "ring clip only covers {start:.3}..{end:.3}"
         );
         let finished = recorder.stop()?;
+        check_late_file(options, out, codec)?;
         drop(fixture);
         ensure!(
             finished.file.as_deref() == Some(full.as_path()),

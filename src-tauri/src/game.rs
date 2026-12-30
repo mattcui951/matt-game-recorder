@@ -5,6 +5,7 @@
 use crate::capture::audio::{AudioConfig, SystemSource};
 use crate::capture::{self, CaptureOptions, Recorder, RingOptions, Target};
 use crate::core::{Core, Hotkey};
+use crate::highlights::{self, Marks, Safety};
 use crate::input::InputMonitor;
 use crate::library::{RecEvent, Session};
 use crate::lol::{GameEvent, LiveClient, MatchTracker};
@@ -27,17 +28,13 @@ pub const GAME_EXE: &str = "LeagueofLegends";
 #[cfg(target_os = "macos")]
 const CLIENT_EXE: &str = "LeagueClientUx";
 const SCREEN_GAME: &str = "Screen recorder";
+const MIN_FREE_BYTES: u64 = 200 * 1024 * 1024;
 
 pub enum Cmd {
     Hotkey(Hotkey),
     ToggleScreenRecorder,
     SettingsChanged,
     Shutdown,
-}
-
-struct Pending {
-    event: RecEvent,
-    pin: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,9 +70,14 @@ struct MatchSession {
     tracker: MatchTracker,
     tracker_pid: Option<u32>,
     offset: Option<f64>,
-    events: Vec<RecEvent>,
-    pending: Vec<Pending>,
+    marks: Marks,
+    /// Keeps the footage of every clip still waiting to be cut.
+    hold: Option<u64>,
+    safety: Safety,
+    /// Keeps the whole buffer while the full match may still have to be saved.
+    keep_all: Option<u64>,
     clips_saved: u32,
+    clip_failed: bool,
     apm: Vec<u16>,
     input: Option<InputMonitor>,
     last_ult: f64,
@@ -306,9 +308,15 @@ fn tick(core: &Arc<Core>, live: &LiveClient, active: &mut Option<MatchSession>, 
                                 _ => off,
                             });
                         }
-                        if m.offset.is_some() {
+                        // Highlights waits until it knows who the player is: an event
+                        // read before that is never matched again.
+                        if m.offset.is_some() && (m.mode != "highlights" || m.tracker.my_team.is_some()) {
                             if let Some(evs) = live.events() {
-                                for ge in m.tracker.ingest(&evs) {
+                                let new = m.tracker.ingest(&evs);
+                                if m.mode == "highlights" && !m.safety.answered {
+                                    first_answer(m, &new);
+                                }
+                                for ge in new {
                                     add_game_event(core, m, ge);
                                 }
                             }
@@ -316,6 +324,10 @@ fn tick(core: &Arc<Core>, live: &LiveClient, active: &mut Option<MatchSession>, 
                     }
                     None => m.events_ok = m.ticks < 90 && m.events_ok,
                 }
+                save_identity(core, m);
+            }
+            if m.safety.start_due(m.rec.started.elapsed().as_secs_f64()) {
+                start_full_match(core, m);
             }
 
             // APM and the ultimate heuristic.
@@ -365,7 +377,7 @@ fn tick(core: &Arc<Core>, live: &LiveClient, active: &mut Option<MatchSession>, 
                 st.champion_key = m.tracker.champion_key.clone();
                 st.kda = league.then(|| m.tracker.kda.clone());
                 st.events_status = if !league { "idle" } else if m.events_ok { "good" } else { "down" }.into();
-                st.events = m.events.clone();
+                st.events = m.marks.events.clone();
                 st.clips_saved = m.clips_saved;
                 st.bookmarking = m.bookmark.is_some();
                 st.screen_recording = screen.is_some();
@@ -478,6 +490,8 @@ fn start_match(core: &Arc<Core>, settings: &Settings, target: GameTarget) -> any
 
     let needs_input = gs.collect_apm || (league && gs.event_enabled("ultimate"));
     let input = needs_input.then(|| InputMonitor::start(hwnd, &gs.hotkeys.ultimate_key, gs.collect_apm));
+    let want_full = league && mode == "highlights" && gs.no_events != "nothing";
+    let keep_all = want_full.then(|| rec.pin(0.0));
     set_status(core, |s| {
         s.state = "recording".into();
         s.game = Some(game.into());
@@ -533,9 +547,12 @@ fn start_match(core: &Arc<Core>, settings: &Settings, target: GameTarget) -> any
         tracker: MatchTracker::default(),
         tracker_pid: None,
         offset: None,
-        events: Vec::new(),
-        pending: Vec::new(),
+        marks: Marks::default(),
+        hold: None,
+        safety: Safety::new(want_full),
+        keep_all,
         clips_saved: 0,
+        clip_failed: false,
         apm: Vec::new(),
         input,
         last_ult: -100.0,
@@ -547,53 +564,98 @@ fn start_match(core: &Arc<Core>, settings: &Settings, target: GameTarget) -> any
     }))
 }
 
+/// The player's mark for a game event, queued as a clip in Highlights.
 fn add_game_event(core: &Core, m: &mut MatchSession, ge: GameEvent) {
-    if !m.gs.event_enabled(&ge.kind) {
-        return;
-    }
     let Some(offset) = m.offset else { return };
-    let t = ge.game_time + offset;
-    if t < 0.0 {
-        // Happened before the recording started (e.g. the app was opened mid-game).
-        return;
-    }
-    // A multikill becomes the streak's one mark: it takes the kill it was reported with, then the
-    // streak's earlier kills (see `merge_multikills`). Clips waiting to be cut follow.
-    if ge.kind == "multikill" {
-        let tm = m.gs.timing_for("kill");
-        let mut ev = RecEvent { t, kind: "multikill".into(), label: ge.label, multi: ge.multi, before: tm.before, after: tm.after, ..Default::default() };
-        if let Some(i) = m.events.iter().rposition(|e| e.kind == "kill" && (e.t - t).abs() < 2.0) {
-            let k = m.events.remove(i);
-            ev.t = k.t;
-            m.pending.retain(|p| !(p.event.kind == "kill" && (p.event.t - k.t).abs() < 0.01));
-        }
-        let before: Vec<(f64, String)> = m.events.iter().map(|e| (e.t, e.kind.clone())).collect();
-        m.events.push(ev);
-        m.events.sort_by(|a, b| a.t.total_cmp(&b.t));
-        crate::library::merge_multikills(&mut m.events);
-        // Drop pending clips of the kills that were merged away, and queue the streak's clip.
-        let kept: Vec<(f64, String)> = m.events.iter().map(|e| (e.t, e.kind.clone())).collect();
-        let gone: Vec<(f64, String)> = before.into_iter().filter(|b| !kept.iter().any(|k| (k.0 - b.0).abs() < 0.01 && k.1 == b.1)).collect();
-        m.pending.retain(|p| !gone.iter().any(|g| (g.0 - p.event.t).abs() < 0.01 && g.1 == p.event.kind) && p.event.kind != "multikill");
-        if let Some(streak) = m.events.iter().rev().find(|e| e.kind == "multikill").cloned() {
-            if m.mode == "highlights" {
-                m.pending.push(Pending { event: streak.clone(), pin: None });
-            }
-            let _ = core.app.emit("live-event", streak);
-        }
-        return;
-    }
-    let tm = m.gs.timing_for(&ge.kind);
-    push_event(core, m, RecEvent { t, kind: ge.kind, label: ge.label, multi: ge.multi, before: tm.before, after: tm.after, champion: ge.champion, span: None });
+    let clip = m.mode == "highlights" && m.safety.clips();
+    let Some(ev) = m.marks.add(&m.gs, offset, ge, clip) else { return };
+    hold_waiting(m);
+    let _ = core.app.emit("live-event", ev);
 }
 
+/// A mark that did not come from the event service: ultimate and bookmarks. Bookmarks become
+/// clips even while the full match records, because that file may still be dropped.
 fn push_event(core: &Core, m: &mut MatchSession, ev: RecEvent) {
-    if m.mode == "highlights" || ((m.mode == "manual") && ev.kind == "bookmark") {
-        m.pending.push(Pending { event: ev.clone(), pin: None });
-    }
-    m.events.push(ev.clone());
-    m.events.sort_by(|a, b| a.t.total_cmp(&b.t));
+    let clip = match m.mode.as_str() {
+        "highlights" => ev.kind == "bookmark" || m.safety.clips(),
+        "manual" => ev.kind == "bookmark",
+        _ => false,
+    };
+    m.marks.push(ev.clone(), clip);
+    hold_waiting(m);
     let _ = core.app.emit("live-event", ev);
+}
+
+/// Move the buffer's protection to the oldest second a waiting clip needs.
+fn hold_waiting(m: &mut MatchSession) {
+    let new = m.marks.hold_from().map(|t| m.rec.pin(t));
+    if let Some(old) = std::mem::replace(&mut m.hold, new) {
+        m.rec.unpin(old);
+    }
+}
+
+/// The event service answered for the first time: drop the full match if the buffer still covers
+/// every event so far.
+fn first_answer(m: &mut MatchSession, events: &[GameEvent]) {
+    let offset = m.offset.unwrap_or(0.0);
+    let starts = events
+        .iter()
+        .filter(|g| m.gs.event_enabled(&g.kind) && g.game_time + offset >= 0.0)
+        .map(|g| (g.game_time + offset - m.gs.timing_for(&g.kind).before).max(0.0));
+    if m.safety.answer(starts, m.rec.buffered_from()) {
+        m.rec.drop_file();
+        log::info!("game events arrived, dropping the full-match file");
+    }
+    if let Some(pin) = m.keep_all.take() {
+        m.rec.unpin(pin);
+    }
+}
+
+fn start_full_match(core: &Core, m: &mut MatchSession) {
+    let file = m.session.dir.join(format!("{}.mp4", crate::paths::sanitize(&m.session.title)));
+    match m.rec.start_file(file) {
+        Ok(()) => {
+            log::info!("no game events, recording the full match");
+            core.notify("Matt Game Recorder", &tr!("Game events are not available. Recording the full match instead.",
+                zh: "游戏事件不可用，改为录制整场对局。", tw: "遊戲事件無法使用，改為錄製整場對局。",
+                es: "Los eventos de partida no están disponibles. Se grabará la partida completa.", fr: "Les événements de jeu ne sont pas disponibles. La partie complète est enregistrée à la place.",
+                ja: "ゲームイベントを取得できません。代わりに試合全体を録画します。", ko: "게임 이벤트를 사용할 수 없습니다. 대신 게임 전체를 녹화합니다.", ru: "Игровые события недоступны. Записывается весь матч."));
+        }
+        Err(e) => {
+            log::error!("could not start the full-match file: {e:#}");
+            m.safety.give_up();
+            clip_failed(core, m);
+        }
+    }
+    if let Some(pin) = m.keep_all.take() {
+        m.rec.unpin(pin);
+    }
+}
+
+/// Once per match.
+fn clip_failed(core: &Core, m: &mut MatchSession) {
+    if std::mem::replace(&mut m.clip_failed, true) {
+        return;
+    }
+    core.notify("Matt Game Recorder", &tr!("A highlight could not be saved. Check the free space on your recording drive.",
+        zh: "有高光片段未能保存，请检查录制磁盘的剩余空间。", tw: "有精華片段未能儲存，請檢查錄製磁碟的剩餘空間。",
+        es: "No se pudo guardar un momento destacado. Comprueba el espacio libre en la unidad de grabación.", fr: "Un temps fort n'a pas pu être enregistré. Vérifiez l'espace libre sur le disque d'enregistrement.",
+        ja: "ハイライトを保存できませんでした。録画先ドライブの空き容量を確認してください。", ko: "하이라이트를 저장하지 못했습니다. 녹화 드라이브의 여유 공간을 확인하세요.", ru: "Не удалось сохранить лучший момент. Проверьте свободное место на диске для записей."));
+}
+
+/// Save champion and mode as soon as they are known, so a crash does not lose them.
+fn save_identity(core: &Core, m: &mut MatchSession) {
+    let t = &m.tracker;
+    // A full session spans several games; it is described when it ends.
+    if m.mode == "session" || t.champion_key.is_none() || (m.session.champion_key == t.champion_key && m.session.game_mode == t.game_mode) {
+        return;
+    }
+    m.session.champion = t.champion.clone();
+    m.session.champion_key = t.champion_key.clone();
+    m.session.game_mode = t.game_mode.clone();
+    if let Err(e) = core.library.save_session(&m.session) {
+        log::warn!("could not save session metadata: {e:#}");
+    }
 }
 
 /// Event importance, used to title a clip after its best moment.
@@ -625,63 +687,58 @@ fn kind_title(e: &RecEvent) -> String {
     }
 }
 
-/// Cut highlight clips whose capture window has fully elapsed (or everything, when `force`).
+/// Cut highlight clips that nothing can join any more (or everything, when `force`).
 fn process_pending(core: &Core, m: &mut MatchSession, force: bool) {
-    if m.pending.is_empty() {
+    if m.marks.pending.is_empty() {
         return;
     }
-    m.pending.sort_by(|a, b| a.event.t.total_cmp(&b.event.t));
-    let now = m.rec.now();
-    let mut groups: Vec<Vec<Pending>> = Vec::new();
-    for p in m.pending.drain(..) {
-        let start = p.event.t - p.event.before;
-        match groups.last_mut() {
-            Some(g) if start <= g.iter().map(|q| q.event.t + q.event.after).fold(f64::MIN, f64::max) + 1.0 => g.push(p),
-            _ => groups.push(vec![p]),
-        }
+    // Manual mode has no events to wait for.
+    let wait = if m.mode == "highlights" { highlights::wait_secs(&m.gs) } else { 3.0 };
+    for clip in m.marks.take_due(&m.gs, m.rec.now(), wait, force) {
+        save_clip(core, m, clip);
     }
-    for g in groups {
-        let a = g.iter().map(|p| p.event.t - p.event.before).fold(f64::MAX, f64::min).max(0.0);
-        let b = g.iter().map(|p| p.event.t + p.event.after).fold(f64::MIN, f64::max);
-        // A kill may still become part of a multikill streak: wait out the streak window first.
-        let grace = if g.iter().any(|p| p.event.kind == "kill" || p.event.kind == "multikill") { 11.0 } else { 3.0 };
-        if !force && b + grace > now {
-            m.pending.extend(g);
-            continue;
-        }
-        let best = g.iter().max_by_key(|p| rank(&p.event)).map(|p| p.event.clone()).unwrap();
-        let title = kind_title(&best);
-        let file = crate::paths::unique_file(&m.session.dir, &title, "mp4");
-        match m.rec.extract(a, b.max(a + 1.0), &file) {
-            Ok((start, _end)) => {
-                let events: Vec<RecEvent> = g.iter().map(|p| RecEvent { t: (p.event.t - start).max(0.0), ..p.event.clone() }).collect();
-                let apm: Vec<u16> = m.apm.iter().skip(start.max(0.0) as usize).take((b - start).ceil() as usize + 1).copied().collect();
-                let kind = if best.kind == "bookmark" { "manual" } else { "highlight" };
-                match core.library.add_file(&m.session, kind, &title, &file, events, apm, None) {
-                    Ok(_) => {
-                        m.clips_saved += 1;
-                        let n = &core.settings.read().notifications;
-                        let notify = if kind == "manual" { n.manual_capture } else { n.game_event_capture };
-                        if notify {
-                            let shown = crate::i18n::title(&title);
-                            core.notify(&tr!("{shown} saved",
-                                zh: "{shown} 已保存", tw: "{shown} 已儲存",
-                                es: "{shown} guardado", fr: "{shown} enregistré",
-                                ja: "{shown} を保存しました", ko: "{shown} 저장됨", ru: "{shown}: сохранено"), &crate::i18n::title(&m.session.title));
-                        }
-                        core.library_changed();
-                    }
-                    Err(e) => log::error!("could not register clip: {e:#}"),
-                }
-            }
-            Err(e) => log::warn!("clip {title} skipped: {e:#}"),
-        }
-        for p in &g {
-            if let Some(pin) = p.pin {
-                m.rec.unpin(pin);
-            }
-        }
+    hold_waiting(m);
+}
+
+fn save_clip(core: &Core, m: &mut MatchSession, clip: highlights::Clip) {
+    let highlights::Clip { start: a, end: b, events } = clip;
+    let best = events.iter().max_by_key(|e| rank(e)).cloned().unwrap();
+    let title = kind_title(&best);
+    // Stop short of filling the drive; capturing carries on.
+    if platform::disk_space(&m.session.dir).is_some_and(|(free, _)| free < MIN_FREE_BYTES) {
+        log::warn!("clip {title} skipped: the recording drive is almost full");
+        return clip_failed(core, m);
     }
+    let file = crate::paths::unique_file(&m.session.dir, &title, "mp4");
+    let start = match m.rec.extract(a, b.max(a + 1.0), &file) {
+        Ok((start, _end)) => start,
+        Err(e) => {
+            log::warn!("clip {title} skipped: {e:#}");
+            let _ = std::fs::remove_file(file.with_extension("cut.mp4"));
+            let _ = std::fs::remove_file(&file);
+            return clip_failed(core, m);
+        }
+    };
+    let events: Vec<RecEvent> = events.into_iter().map(|e| RecEvent { t: (e.t - start).max(0.0), ..e }).collect();
+    let apm: Vec<u16> = m.apm.iter().skip(start.max(0.0) as usize).take((b - start).ceil() as usize + 1).copied().collect();
+    let kind = if best.kind == "bookmark" { "manual" } else { "highlight" };
+    let saved = core.library.add_file(&m.session, kind, &title, &file, events, apm, None).and_then(|r| {
+        m.clips_saved += 1;
+        core.library.update(&r.id, |r| r.match_start = Some(start))
+    });
+    if let Err(e) = saved {
+        log::error!("could not register clip: {e:#}");
+        return clip_failed(core, m);
+    }
+    let n = &core.settings.read().notifications;
+    if if kind == "manual" { n.manual_capture } else { n.game_event_capture } {
+        let shown = crate::i18n::title(&title);
+        core.notify(&tr!("{shown} saved",
+            zh: "{shown} 已保存", tw: "{shown} 已儲存",
+            es: "{shown} guardado", fr: "{shown} enregistré",
+            ja: "{shown} を保存しました", ko: "{shown} 저장됨", ru: "{shown}: сохранено"), &crate::i18n::title(&m.session.title));
+    }
+    core.library_changed();
 }
 
 fn finish_match(core: &Arc<Core>, mut m: MatchSession) {
@@ -702,7 +759,11 @@ fn finish_match(core: &Arc<Core>, mut m: MatchSession) {
     core.close_dashboard();
     drop(m.discord.take());
 
-    let MatchSession { target, mut session, rec, tracker, events, apm, mode, clips_saved, .. } = m;
+    let MatchSession { target, mut session, rec, tracker, marks, apm, mode, clips_saved, clip_failed, safety, .. } = m;
+    let events = marks.events;
+    let highlights = target.game == Game::League && mode == "highlights";
+    let no_events = highlights && safety.unavailable(rec.started.elapsed().as_secs_f64());
+    let full_file = safety.full;
     let finished = rec.stop();
     session.ended_at = Some(chrono::Local::now());
     if target.game == Game::League {
@@ -732,9 +793,7 @@ fn finish_match(core: &Arc<Core>, mut m: MatchSession) {
         }
         Err(e) => log::error!("stopping capture failed: {e:#}"),
     }
-    if !saved_any {
-        core.library.discard_empty_session(&session);
-    }
+    let nothing_saved = !saved_any && core.library.discard_empty_session(&session);
     if let Some(key) = session.champion_key.clone() {
         std::thread::spawn(move || {
             crate::lol::art::ensure(&key);
@@ -742,6 +801,18 @@ fn finish_match(core: &Arc<Core>, mut m: MatchSession) {
     }
 
     let settings = core.settings();
+    if no_events && !full_file {
+        core.notify("Matt Game Recorder", &tr!("Game events were not available. No automatic clips were saved.",
+            zh: "游戏事件不可用，未保存自动片段。", tw: "遊戲事件無法使用，未儲存自動片段。",
+            es: "Los eventos de partida no estaban disponibles. No se guardaron clips automáticos.", fr: "Les événements de jeu n'étaient pas disponibles. Aucun clip automatique n'a été enregistré.",
+            ja: "ゲームイベントを取得できませんでした。自動クリップは保存されていません。", ko: "게임 이벤트를 사용할 수 없었습니다. 자동 클립이 저장되지 않았습니다.", ru: "Игровые события были недоступны. Автоматические клипы не сохранены."));
+    } else if highlights && nothing_saved && !clip_failed && settings.notifications.match_end {
+        let shown = crate::i18n::title(&session.title);
+        core.notify("Matt Game Recorder", &tr!("No highlights in {shown}. Nothing was saved.",
+            zh: "{shown} 没有高光，未保存任何内容。", tw: "{shown} 沒有精華，未儲存任何內容。",
+            es: "No hubo momentos destacados en {shown}. No se guardó nada.", fr: "Aucun temps fort dans {shown}. Rien n'a été enregistré.",
+            ja: "{shown} にハイライトはありませんでした。何も保存されていません。", ko: "{shown}에 하이라이트가 없습니다. 저장된 항목이 없습니다.", ru: "В {shown} нет лучших моментов. Ничего не сохранено."));
+    }
     if saved_any && settings.notifications.match_end {
         let kda = session.kda.as_ref().map(|k| format!("KDA {}/{}/{}", k.kills, k.deaths, k.assists)).unwrap_or_default();
         let res = match session.result.as_deref() {
@@ -840,12 +911,11 @@ fn handle_hotkey(core: &Arc<Core>, h: Hotkey, active: &mut Option<MatchSession>,
 fn end_manual_capture(m: &mut MatchSession, start: f64, pin: u64) {
     let after = (m.rec.now() - start).max(1.0);
     let ev = RecEvent { t: start, kind: "bookmark".into(), label: "Manual capture".into(), before: m.gs.hotkeys.bookmark_toggle_before, after, ..Default::default() };
-    m.events.push(ev.clone());
-    if m.mode == "match" || m.mode == "session" {
-        m.rec.unpin(pin);
-    } else {
-        m.pending.push(Pending { event: ev, pin: Some(pin) });
-    }
+    let clip = m.mode != "match" && m.mode != "session";
+    m.marks.push(ev, clip);
+    // The waiting clip takes over the protection before the capture's own pin goes.
+    hold_waiting(m);
+    m.rec.unpin(pin);
 }
 
 fn toggle_screen(core: &Arc<Core>, screen: &mut Option<ScreenSession>) {
