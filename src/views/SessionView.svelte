@@ -65,6 +65,12 @@
   let trimName = $state('');
   let selection = $state<{ a: number; b: number }[]>([]);
   let timeline = $state<ReturnType<typeof Timeline>>();
+  let video = $state<HTMLDivElement>();
+  function openMoment(e: Recording['events'][number]) {
+    seek(Math.max(0, e.t - e.before), true);
+    // Narrow page: the list sits below the video. Wide page: nothing scrolls, so nothing moves.
+    video?.scrollIntoView({ block: 'start' });
+  }
   let player = $state<ReturnType<typeof Player>>();
   let busy = $state(false);
 
@@ -248,7 +254,7 @@
 
     <div class="main">
       <div class="stage">
-        <div class="video" style="--ar:{rec.width && rec.height ? rec.width / rec.height : 16 / 9}">
+        <div class="video" bind:this={video} style="--ar:{rec.width && rec.height ? rec.width / rec.height : 16 / 9}">
           <Player bind:this={player} src={mediaSrc(rec, rec.file)} poster={mediaSrc(rec, rec.thumb)} image={rec.kind === 'screenshot'} bind:time bind:duration bind:paused seekTo={seekReq} />
           {#if current && !paused}
             <span class="now-chip" style="--c:{meta(current.kind).color}"><Icon name={meta(current.kind).icon} size={14} />{eventLabel(current)}</span>
@@ -324,7 +330,7 @@
           {#each shown as e (e)}
             {@const m = meta(e.kind)}
             <li>
-              <button class="moment" class:live={current === e} style="--c:{m.color}" onclick={() => seek(Math.max(0, e.t - e.before), true)}>
+              <button class="moment" class:live={current === e} style="--c:{m.color}" onclick={() => openMoment(e)}>
                 <span class="m-icon"><Icon name={m.icon} size={15} /></span>
                 <span class="m-label">{eventLabel(e)}</span>
                 <span class="m-t num">{clock(e.t)}</span>
@@ -475,6 +481,7 @@
     pointer-events: none;
   }
   .toolbar {
+    flex: none; /* Wrapped filter rows must take room from the video, not slide under it. */
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -706,6 +713,7 @@
     .main {
       display: block;
       overflow-y: auto;
+      container-type: size; /* lets the player measure the scroll area */
     }
     .video {
       flex: none;

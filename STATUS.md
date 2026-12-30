@@ -74,7 +74,8 @@ Version: 1.2.7
   with the window closed to the tray: 1.2.6 froze in 19 of 34 runs, the fix in none.
 - (unreleased) Browser-style zoom of the main window: Ctrl+wheel, Ctrl +/- and Ctrl+0 (Cmd on
   macOS), steps of 10, remembered as `ui.zoom`. It multiplies with Appearance > Size and the result
-  stays within 50-200% (`zoom.ts`); the live dashboard is not zoomed. The match timeline keeps its
+  stays within 50-200% (`zoom.ts`); the live dashboard is not zoomed. In the narrow layout the
+  picture and its controls fit one screen, and clicking a moment scrolls to them. The match timeline keeps its
   own Ctrl+wheel. Below a 900 px page width the library toolbar takes two rows, table rows drop
   tags, length, size and delete, and the match page is one scrolling column. Checked in an isolated
   Windows debug build; not on macOS, with a trackpad or with a physical keyboard or mouse.
