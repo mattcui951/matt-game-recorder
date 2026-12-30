@@ -74,7 +74,7 @@
             <span style={face(fallback)}>{fontName(fallback)}</span><span class="tag">{t.fonts.automatic}</span>
           </button>
           <span class="grp">{t.fonts.suggested}</span>
-          {#each SUGGESTED_FONTS.filter((f) => fonts.includes(f)) as f (f)}
+          {#each SUGGESTED_FONTS.filter((f) => f !== fallback && fonts.includes(f)) as f (f)}
             {@render option(f, fontName(f), close)}
           {/each}
           <span class="grp">{t.fonts.all}</span>

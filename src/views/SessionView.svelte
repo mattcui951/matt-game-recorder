@@ -358,7 +358,7 @@
         </ol>
         {#if recs.length > 1}
           <div class="in-session">
-            <div class="side-title">{t.session.inSession} <span class="num dim">{recs.length}</span></div>
+            <div class="side-title">{session.captureMode === 'session' || session.captureMode === 'export' ? t.session.inFullSession : t.session.inSession} <span class="num dim">{recs.length}</span></div>
             <div class="strip">
               {#each recs as r (r.id)}
                 <RecordingTile rec={r} compact active={r.id === rec.id} onclick={() => (selectedId = r.id)} />
@@ -453,11 +453,11 @@
   }
   .result.win {
     color: var(--win);
-    background: color-mix(in oklab, var(--win) 12%, transparent);
+    background: color-mix(in oklab, var(--win) 12%, var(--panel));
   }
   .result.loss {
     color: var(--death);
-    background: color-mix(in oklab, var(--death) 12%, transparent);
+    background: color-mix(in oklab, var(--death) 12%, var(--panel));
   }
   .kda {
     font-size: var(--fs-score);

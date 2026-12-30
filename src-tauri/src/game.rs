@@ -511,7 +511,7 @@ fn start_match(core: &Arc<Core>, settings: &Settings, target: GameTarget) -> any
             es: "Grabando la partida completa", fr: "Enregistrement de la partie complète",
             ja: "試合全体を録画中", ko: "게임 전체 녹화 중", ru: "Запись всего матча"),
         "session" => tr!("Recording the full session",
-            zh: "正在录制整个会话", tw: "正在錄製整個時段",
+            zh: "正在录制，直到客户端关闭", tw: "正在錄製，直到客戶端關閉",
             es: "Grabando la sesión completa", fr: "Enregistrement de la session complète",
             ja: "セッション全体を録画中", ko: "세션 전체 녹화 중", ru: "Запись всей сессии"),
         "highlights" => tr!("Capturing highlights",

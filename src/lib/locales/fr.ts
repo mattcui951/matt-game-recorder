@@ -219,6 +219,7 @@ export const fr: Messages = {
     clipOf: (title) => `Clip de ${title}`,
     supercutOf: (title) => `Compilation de ${title}`,
     names: {
+      Supercuts: 'Compilations',
       Kill: 'Élimination',
       'Double Kill': 'Double élimination',
       'Triple Kill': 'Triple élimination',
@@ -742,7 +743,7 @@ export const fr: Messages = {
       bg: ['Arrière-plan', 'Derrière tout'],
       bgSunk: ['Barres', 'Barre de titre, barre latérale, puits'],
       panel: ['Panneaux', 'Cartes, lignes, menus'],
-      panel2: ['Boutons et champs', 'Boutons, champs, survol'],
+      panel2: ['Boutons et champs', 'Et les lignes sous le pointeur'],
       panel3: ['Sélectionné', 'Éléments pressés et choisis'],
       seam: ['Bordures', 'Lignes entre les éléments'],
       seamStrong: ['Bordures marquées', 'Contours qui doivent se voir'],
@@ -824,7 +825,7 @@ export const fr: Messages = {
     default: 'Par défaut',
     rounded: 'Arrondis',
     restore: 'Rétablir les valeurs par défaut',
-    restoreHint: 'Thème Internet Café, polices, taille et coins par défaut. Vos thèmes enregistrés sont conservés.',
+    restoreHint: 'Thème Internet Café ainsi que le texte, la mise en page, les coins et le zoom par défaut. Vos thèmes enregistrés sont conservés.',
     restoreButton: 'Rétablir',
     themeNames: {
       cafe: 'Cybercafé',
@@ -943,6 +944,7 @@ export const fr: Messages = {
     nothingInFilter: 'Rien avec ce filtre.',
     noGameEvents: 'Aucun événement de jeu dans cet enregistrement.',
     inSession: 'Dans cette session',
+    inFullSession: 'Dans cette session',
     moments: 'Moments',
   },
 };

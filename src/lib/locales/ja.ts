@@ -216,6 +216,7 @@ export const ja: Messages = {
     clipOf: (title) => `${title} クリップ`,
     supercutOf: (title) => `${title} スーパーカット`,
     names: {
+      Supercuts: 'スーパーカット',
       Kill: 'キル',
       'Double Kill': 'ダブルキル',
       'Triple Kill': 'トリプルキル',
@@ -737,9 +738,9 @@ export const ja: Messages = {
     groups: { Surfaces: '面', Text: 'テキスト', Accents: 'アクセント' },
     tokens: {
       bg: ['背景', 'すべての背後'],
-      bgSunk: ['タイトルバーとサイドバー', 'タイトルバー、サイドバー、くぼんだ領域'],
+      bgSunk: ['タイトルバーとサイドバー', 'くぼんだ領域も'],
       panel: ['パネル', 'カード、行、メニュー'],
-      panel2: ['ボタンと入力欄', 'ボタン、入力欄、ホバー'],
+      panel2: ['ボタンと入力欄', 'ポインターを合わせた行も'],
       panel3: ['選択中', '押された項目や選んだ項目'],
       seam: ['境界線', '要素の間の線'],
       seamStrong: ['強い境界線', 'はっきり見せたい輪郭'],
@@ -821,7 +822,7 @@ export const ja: Messages = {
     default: '既定',
     rounded: '丸い',
     restore: '既定に戻す',
-    restoreHint: 'ネットカフェのテーマ、既定のフォント、サイズ、角。保存したテーマは残ります。',
+    restoreHint: 'ネットカフェのテーマと、既定の文字、レイアウト、角、ズームに戻します。保存したテーマは残ります。',
     restoreButton: '戻す',
     themeNames: {
       cafe: 'ネットカフェ',
@@ -940,6 +941,7 @@ export const ja: Messages = {
     nothingInFilter: 'この絞り込みに該当するものはありません。',
     noGameEvents: 'この録画にはゲームイベントがありません。',
     inSession: 'このセッション内',
+    inFullSession: 'このセッション内',
     moments: '瞬間',
   },
 };

@@ -712,7 +712,7 @@ export const en = {
       bg: ['Background', 'Behind everything'],
       bgSunk: ['Bars', 'Title bar, side rail, wells'],
       panel: ['Panels', 'Cards, rows, menus'],
-      panel2: ['Buttons and fields', 'Buttons, fields, hover'],
+      panel2: ['Buttons and fields', 'And rows under the pointer'],
       panel3: ['Selected', 'Pressed and chosen items'],
       seam: ['Borders', 'Lines between things'],
       seamStrong: ['Strong borders', 'Outlines that must show'],
@@ -794,7 +794,7 @@ export const en = {
     default: 'Default',
     rounded: 'Rounded',
     restore: 'Restore defaults',
-    restoreHint: 'Internet Café theme, default fonts, size and corners. Your saved themes are kept.',
+    restoreHint: 'Internet Café theme and the default text, layout, corners and zoom. Your saved themes are kept.',
     restoreButton: 'Restore',
     /** Themes this app named; the others are the names their makers gave them. */
     themeNames: {} as Record<string, string>,
@@ -870,7 +870,7 @@ export const en = {
     viewInFavorites: 'View in favorites',
   },
   session: {
-    gone: 'This session is gone',
+    gone: 'This recording is gone',
     goneText: 'It may have been deleted or moved.',
     backToLibrary: 'Back to library',
     recordingName: 'Recording name',
@@ -909,7 +909,8 @@ export const en = {
     tabAll: 'All',
     nothingInFilter: 'Nothing in this filter.',
     noGameEvents: 'No game events in this recording.',
-    inSession: 'In this session',
+    inSession: 'Other recordings of this match',
+    inFullSession: 'In this session',
     moments: 'Moments',
   },
 };

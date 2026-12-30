@@ -216,6 +216,7 @@ export const ko: Messages = {
     clipOf: (title) => `${title} 클립`,
     supercutOf: (title) => `${title} 슈퍼컷`,
     names: {
+      Supercuts: '슈퍼컷',
       Kill: '처치',
       'Double Kill': '더블 킬',
       'Triple Kill': '트리플 킬',
@@ -737,9 +738,9 @@ export const ko: Messages = {
     groups: { Surfaces: '표면', Text: '텍스트', Accents: '강조' },
     tokens: {
       bg: ['배경', '모든 것의 뒤'],
-      bgSunk: ['제목 표시줄과 사이드바', '제목 표시줄, 사이드바, 오목한 영역'],
+      bgSunk: ['제목 표시줄과 사이드바', '오목한 영역도'],
       panel: ['패널', '카드, 행, 메뉴'],
-      panel2: ['버튼과 입력란', '버튼, 입력란, 마우스 오버'],
+      panel2: ['버튼과 입력란', '마우스를 올린 행도'],
       panel3: ['선택됨', '눌렸거나 고른 항목'],
       seam: ['테두리', '요소 사이의 선'],
       seamStrong: ['강한 테두리', '꼭 보여야 하는 윤곽'],
@@ -821,7 +822,7 @@ export const ko: Messages = {
     default: '기본',
     rounded: '둥글게',
     restore: '기본값으로 되돌리기',
-    restoreHint: 'PC방 테마, 기본 글꼴, 크기, 모서리. 저장한 테마는 유지됩니다.',
+    restoreHint: 'PC방 테마와 기본 글자, 레이아웃, 모서리, 확대/축소로 되돌립니다. 저장한 테마는 유지됩니다.',
     restoreButton: '되돌리기',
     themeNames: {
       cafe: 'PC방',
@@ -940,6 +941,7 @@ export const ko: Messages = {
     nothingInFilter: '이 필터에 해당하는 항목이 없습니다.',
     noGameEvents: '이 녹화에는 게임 이벤트가 없습니다.',
     inSession: '이 세션의 다른 녹화',
+    inFullSession: '이 세션의 다른 녹화',
     moments: '순간',
   },
 };

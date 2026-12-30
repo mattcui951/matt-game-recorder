@@ -217,6 +217,7 @@ export const zhCN: Messages = {
     clipOf: (title) => `${title} 片段`,
     supercutOf: (title) => `${title} 集锦`,
     names: {
+      Supercuts: '集锦',
       Kill: '击杀',
       'Double Kill': '双杀',
       'Triple Kill': '三杀',
@@ -665,7 +666,7 @@ export const zhCN: Messages = {
       modeHighlights: '仅高光',
       modeHighlightsHint: '只保存击杀、死亡等事件前后的片段，不保留整场对局。',
       modeSession: '从打开到关闭',
-      modeSessionHint: '从客户端打开录到关闭',
+      modeSessionHint: '整段录成一个视频，包括对局之间的时间',
       modeMatch: '整场对局',
       modeMatchHint: '每局从开始录到结束',
       noEvents: '游戏事件不可用时',
@@ -738,9 +739,9 @@ export const zhCN: Messages = {
     groups: { Surfaces: '表面', Text: '文字', Accents: '强调色' },
     tokens: {
       bg: ['背景', '最底层'],
-      bgSunk: ['标题栏和侧边栏', '标题栏、侧边栏、凹槽'],
+      bgSunk: ['标题栏和侧边栏', '以及凹槽'],
       panel: ['面板', '卡片、行、菜单'],
-      panel2: ['按钮和输入框', '按钮、输入框、悬停'],
+      panel2: ['按钮和输入框', '以及鼠标指向的行'],
       panel3: ['选中', '按下和选中的项'],
       seam: ['边框', '元素之间的线'],
       seamStrong: ['强边框', '必须清楚显示的轮廓'],
@@ -822,7 +823,7 @@ export const zhCN: Messages = {
     default: '默认',
     rounded: '圆润',
     restore: '恢复默认',
-    restoreHint: '网吧主题、默认字体、大小和圆角。你保存的主题会保留。',
+    restoreHint: '恢复网吧主题，以及默认的文字、布局、圆角和缩放。你保存的主题会保留。',
     restoreButton: '恢复',
     themeNames: {
       cafe: '网吧',
@@ -941,6 +942,7 @@ export const zhCN: Messages = {
     nothingInFilter: '这个筛选下没有内容。',
     noGameEvents: '这段录像没有游戏事件。',
     inSession: '本场的其他录像',
+    inFullSession: '本场的其他录像',
     moments: '时刻',
   },
 };

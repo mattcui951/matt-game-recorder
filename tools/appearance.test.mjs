@@ -108,7 +108,7 @@ function unreadable(c, picked) {
   need('text3', all, 4.5);
   need('you', all, 4.5);
   need('objective', all, 4.5);
-  for (const key of ['death', 'win', 'assist', 'warn']) need(key, all.slice(0, 4), 4.5);
+  for (const key of ['death', 'win', 'assist', 'warn', 'mark']) need(key, all.slice(0, 4), 4.5);
   if (T.contrast(c.youInk, c.you) < 4.5) bad.push('youInk on you');
   if (picked) for (const key of T.ACCENTS) if (T.distance(c.text, c[key]) < 0.1) bad.push(`text too close to ${key}: ${T.distance(c.text, c[key]).toFixed(3)}`);
   return bad;
@@ -147,6 +147,12 @@ test('text color: the choices give their colors, a picked one is calmed, nothing
   assert.notEqual(applied.death, '#200000');
   assert.equal(A.storedColors(stored, 'cafe').death, '#200000');
   assert.deepEqual(stored, was);
+});
+
+test('the color of manual marks is held to the rule of the accents', () => {
+  const colors = colorsOf('cafe', '', { cafe: { mark: '#202020' } });
+  assert.notEqual(colors.mark, '#202020');
+  assert.deepEqual(unreadable(colors, false), []);
 });
 
 test('a custom theme whose surfaces are too far apart is pulled together until text can be read', () => {

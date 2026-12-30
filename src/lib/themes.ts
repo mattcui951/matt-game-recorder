@@ -226,7 +226,8 @@ export function readableColors(stored: Colors, picked: boolean, ownInk: string):
   fitSurfaces(c);
   const all = SURFACES.map((k) => c[k]);
   // Small text in death, win, assist and warn may not stand on the selected surface.
-  for (const k of ACCENTS) c[k] = readable(c[k], k === 'you' || k === 'objective' ? all : all.slice(0, 4), 4.5);
+  // The colour of manual marks follows the same rule.
+  for (const k of [...ACCENTS, 'mark' as const]) c[k] = readable(c[k], k === 'you' || k === 'objective' ? all : all.slice(0, 4), 4.5);
   c.text = readable(c.text, all, 4.5, picked ? ACCENTS.map((k) => c[k]) : [], all.slice(0, 3));
   c.text2 = readable(c.text2, all, 4.5);
   c.text3 = readable(c.text3, all, 4.5);

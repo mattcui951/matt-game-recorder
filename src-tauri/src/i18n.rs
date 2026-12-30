@@ -170,7 +170,7 @@ pub fn title(t: &str) -> String {
     let named = if let Some(n) = numbered("Match ") {
         tr!("Match {n}", zh: "对局 {n}", tw: "對局 {n}", es: "Partida {n}", fr: "Partie {n}", ja: "試合 {n}", ko: "게임 {n}", ru: "Матч {n}")
     } else if let Some(n) = numbered("Session ") {
-        tr!("Session {n}", zh: "整段录像 {n}", tw: "時段 {n}", es: "Sesión {n}", fr: "Session {n}", ja: "セッション {n}", ko: "세션 {n}", ru: "Сессия {n}")
+        tr!("Session {n}", zh: "整段录像 {n}", tw: "整段錄影 {n}", es: "Sesión {n}", fr: "Session {n}", ja: "セッション {n}", ko: "세션 {n}", ru: "Сессия {n}")
     } else if let Some(n) = numbered("Screen recording ") {
         tr!("Screen recording {n}", zh: "屏幕录制 {n}", tw: "螢幕錄製 {n}", es: "Grabación de pantalla {n}", fr: "Enregistrement d'écran {n}", ja: "画面録画 {n}", ko: "화면 녹화 {n}", ru: "Запись экрана {n}")
     } else if let Some(n) = numbered("Project ") {
