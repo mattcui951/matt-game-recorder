@@ -148,29 +148,29 @@
 <style>
   .imp {
     display: grid;
-    gap: 14px;
+    gap: calc(14px * var(--sp));
   }
   section {
     display: grid;
-    gap: 8px;
+    gap: calc(8px * var(--sp));
   }
   section + section {
-    padding-top: 14px;
+    padding-top: calc(14px * var(--sp));
     border-top: 1px solid var(--seam);
   }
   .head {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    gap: 12px;
+    gap: calc(12px * var(--sp));
   }
   .title {
-    font-family: var(--font-score);
+    font-family: var(--font-title);
     font-weight: 600;
-    font-size: 14px;
+    font-size: var(--fs-body);
   }
   .path {
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     color: var(--text-2);
     white-space: nowrap;
     overflow: hidden;
@@ -179,9 +179,9 @@
   dl {
     display: grid;
     grid-template-columns: auto 1fr;
-    gap: 3px 14px;
+    gap: calc(3px * var(--sp)) calc(14px * var(--sp));
     margin: 0;
-    font-size: 12.5px;
+    font-size: var(--fs-label);
   }
   dt {
     color: var(--text-3);
@@ -191,18 +191,18 @@
     text-align: right;
   }
   .note {
-    font-size: 12px;
+    font-size: var(--fs-note);
     color: var(--text-3);
   }
   .dim {
     color: var(--text-3);
-    font-size: 12.5px;
+    font-size: var(--fs-label);
   }
   .opt {
     display: flex;
     align-items: center;
-    gap: 8px;
-    font-size: 12.5px;
+    gap: calc(8px * var(--sp));
+    font-size: var(--fs-label);
     color: var(--text-2);
     cursor: pointer;
   }
@@ -213,12 +213,12 @@
   }
   .warn {
     display: grid;
-    gap: 6px;
-    padding: 10px 12px;
+    gap: calc(6px * var(--sp));
+    padding: calc(10px * var(--sp)) calc(12px * var(--sp));
     border-radius: var(--r-md);
     background: color-mix(in oklab, var(--warn) 12%, var(--panel-2));
     box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--warn) 45%, transparent);
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     color: var(--text-2);
   }
   .warn strong {

@@ -513,7 +513,7 @@
 <style>
   .settings {
     display: grid;
-    grid-template-columns: 236px minmax(0, 1fr);
+    grid-template-columns: calc(236px * var(--wk)) minmax(0, 1fr);
     height: 100%;
     min-height: 0;
   }
@@ -521,26 +521,26 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    padding: 16px 10px;
+    padding: calc(16px * var(--sp)) calc(10px * var(--sp));
     background: var(--panel);
     border-right: 1px solid var(--seam);
     overflow: auto;
   }
   .sgroup {
-    font-family: var(--font-score);
+    font-family: var(--font-title);
     font-weight: 600;
-    font-size: 11.5px;
+    font-size: var(--fs-note);
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--text-3);
-    padding: 12px 10px 6px;
+    padding: calc(12px * var(--sp)) calc(10px * var(--sp)) calc(6px * var(--sp));
   }
   .snav button {
     display: flex;
     align-items: center;
-    gap: 10px;
-    height: 34px;
-    padding: 0 10px;
+    gap: calc(10px * var(--sp));
+    height: max(24px, calc(34px * var(--hk)));
+    padding: 0 calc(10px * var(--sp));
     border-radius: var(--r-md);
     color: var(--text-2);
     text-align: left;
@@ -558,19 +558,20 @@
     display: inline-grid;
     place-items: center;
     flex: none;
-    width: 18px;
-    height: 18px;
+    width: calc(18px * var(--hk));
+    height: calc(18px * var(--hk));
     border-radius: 3px;
     background: var(--objective);
     color: var(--you-ink);
-    font-family: var(--font-score);
+    font-family: var(--font-title);
     font-weight: 700;
-    font-size: 12px;
+    font-size: var(--fs-note);
   }
   .game-mark.big {
-    width: 40px;
-    height: 40px;
-    font-size: 22px;
+    width: max(24px, calc(40px * var(--hk)));
+    height: max(24px, calc(40px * var(--hk)));
+    font-size: var(--fs-page);
+    font-family: var(--font-display);
     border-radius: var(--r-md);
   }
   .grow {
@@ -580,49 +581,49 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 8px 10px 0;
-    font-size: 12px;
+    padding: calc(8px * var(--sp)) calc(10px * var(--sp)) 0;
+    font-size: var(--fs-note);
     color: var(--text-3);
   }
   .link {
     color: var(--text-3);
-    font-size: 12px;
+    font-size: var(--fs-note);
   }
   .link:hover {
     color: var(--death);
   }
   .content {
     overflow: auto;
-    padding: 28px 40px 64px;
+    padding: calc(28px * var(--sp)) calc(40px * var(--sp)) calc(64px * var(--sp));
   }
   .content > * {
     max-width: 760px;
   }
   .row.gap {
-    margin-top: 12px;
+    margin-top: calc(12px * var(--sp));
   }
   .row.off > span:first-child {
     color: var(--text-3);
   }
   .ctl {
-    width: 320px;
+    width: min(calc(320px * var(--wk)), 100%);
     flex: none;
   }
   /* Hotkey fields line up with the selects (.ctl) in the same section. */
   .row :global(.hk) {
-    width: 320px;
+    width: min(calc(320px * var(--wk)), 100%);
     flex: none;
   }
   .ctl.wide {
-    width: 420px;
+    width: min(calc(420px * var(--wk)), 100%);
   }
   .field.id {
-    width: 240px;
+    width: min(calc(240px * var(--wk)), 100%);
   }
   .note {
     color: var(--text-3);
-    font-size: 12.5px;
-    margin-top: 10px;
+    font-size: var(--fs-label);
+    margin-top: calc(10px * var(--sp));
   }
   .note.err {
     color: var(--death);
@@ -631,28 +632,28 @@
     display: grid;
     grid-template-columns: auto 1fr auto auto;
     align-items: center;
-    gap: 16px;
-    padding: 14px 16px;
+    gap: calc(16px * var(--sp));
+    padding: calc(14px * var(--sp)) calc(16px * var(--sp));
     background: var(--panel);
     border: 1px solid var(--seam);
     border-radius: var(--r-lg);
   }
   .game-card + .game-card {
-    margin-top: 8px;
+    margin-top: calc(8px * var(--sp));
   }
   .gc-text {
     display: grid;
   }
   .gc-text span {
     color: var(--text-3);
-    font-size: 12.5px;
+    font-size: var(--fs-label);
   }
   .cards4,
   .cards3,
   .cards2 {
     display: grid;
-    gap: 8px;
-    margin: 6px 0 14px;
+    gap: calc(8px * var(--sp));
+    margin: calc(6px * var(--sp)) 0 calc(14px * var(--sp));
   }
   .cards4 {
     grid-template-columns: repeat(4, 1fr);
@@ -663,14 +664,14 @@
   .perm {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: calc(12px * var(--sp));
   }
   .perm-state {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
+    gap: calc(7px * var(--sp));
     color: var(--text-2);
-    font-size: 13px;
+    font-size: var(--fs-label);
   }
   .perm-state i {
     width: 8px;
@@ -683,7 +684,7 @@
   }
   .upd-line {
     position: relative;
-    padding-left: 18px;
+    padding-left: max(18px, calc(18px * var(--sp)));
   }
   .upd-line i {
     position: absolute;
@@ -701,8 +702,8 @@
     display: grid;
     gap: 2px;
     align-content: start;
-    padding: 12px 14px 12px 36px;
-    min-height: 64px;
+    padding: calc(12px * var(--sp)) calc(14px * var(--sp)) calc(12px * var(--sp)) calc(36px * var(--sp));
+    min-height: calc(64px * var(--hk));
     border-radius: var(--r-lg);
     background: var(--panel);
     border: 1px solid var(--seam);
@@ -713,7 +714,7 @@
   }
   .mcard small {
     color: var(--text-3);
-    font-size: 12px;
+    font-size: var(--fs-note);
   }
   .mcard.on {
     background: var(--panel-2);
@@ -732,17 +733,17 @@
     box-shadow: inset 0 0 0 4px var(--you);
   }
   details.adv {
-    margin-top: 8px;
+    margin-top: calc(8px * var(--sp));
   }
   summary {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: calc(6px * var(--sp));
     cursor: pointer;
     color: var(--text-2);
     font-weight: 600;
     list-style: none;
-    padding: 6px 0;
+    padding: calc(6px * var(--sp)) 0;
   }
   summary::-webkit-details-marker {
     display: none;
@@ -757,9 +758,9 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
-    padding: 12px 16px;
-    margin: 12px 0;
+    gap: calc(16px * var(--sp));
+    padding: calc(12px * var(--sp)) calc(16px * var(--sp));
+    margin: calc(12px * var(--sp)) 0;
     background: var(--panel);
     border: 1px solid var(--seam);
     border-radius: var(--r-lg);
@@ -767,7 +768,7 @@
   }
   .callout .btns {
     display: flex;
-    gap: 6px;
+    gap: calc(6px * var(--sp));
   }
   .usage {
     display: grid;
@@ -778,28 +779,29 @@
     border-radius: var(--r-lg);
     overflow: hidden;
     /* The first section after it drops its top padding (.sec:first-of-type). */
-    margin-bottom: 20px;
+    margin-bottom: calc(20px * var(--sp));
   }
   .usage > div {
     display: grid;
     gap: 2px;
-    padding: 12px 16px;
+    padding: calc(12px * var(--sp)) calc(16px * var(--sp));
     background: var(--panel);
   }
   .u-num {
-    font-size: 22px;
+    font-size: var(--fs-page);
+    font-family: var(--font-display);
   }
   .u-lbl {
-    font-size: 12px;
+    font-size: var(--fs-note);
     color: var(--text-3);
   }
   .pair {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: calc(14px * var(--sp));
   }
   .ctl-sm {
-    width: 160px;
+    width: min(calc(160px * var(--wk)), 100%);
   }
   .unit input:disabled {
     opacity: 0.45;
@@ -807,16 +809,16 @@
   .unit {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: calc(8px * var(--sp));
     color: var(--text-3);
   }
   .unit input {
-    width: 90px;
+    width: min(calc(90px * var(--wk)), 100%);
   }
   .path-row {
     display: flex;
-    gap: 8px;
-    margin-top: 10px;
+    gap: calc(8px * var(--sp));
+    margin-top: calc(10px * var(--sp));
   }
   .path {
     flex: 1;
@@ -825,15 +827,15 @@
   .evgrid {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
-    gap: 6px;
+    gap: calc(6px * var(--sp));
   }
   .evtoggle {
     display: grid;
-    grid-template-columns: 20px 1fr 16px;
+    grid-template-columns: calc(20px * var(--wk)) 1fr calc(16px * var(--wk));
     align-items: center;
-    gap: 10px;
-    height: 40px;
-    padding: 0 12px;
+    gap: calc(10px * var(--sp));
+    height: max(24px, calc(40px * var(--hk)));
+    padding: 0 calc(12px * var(--sp));
     border-radius: var(--r-md);
     background: var(--panel);
     border: 1px solid var(--seam);
@@ -855,23 +857,23 @@
   }
   .timing-head {
     display: grid;
-    grid-template-columns: 1fr 40px 1fr;
+    grid-template-columns: 1fr calc(40px * var(--wk)) 1fr;
     color: var(--text-3);
-    font-size: 12px;
-    margin: 6px 0;
+    font-size: var(--fs-note);
+    margin: calc(6px * var(--sp)) 0;
   }
   .timing-head span:last-child {
     text-align: right;
   }
   .timing {
     display: grid;
-    grid-template-columns: 34px 1fr 40px 1fr 34px;
+    grid-template-columns: calc(34px * var(--wk)) 1fr calc(40px * var(--wk)) 1fr calc(34px * var(--wk));
     align-items: center;
-    gap: 8px;
-    height: 34px;
+    gap: calc(8px * var(--sp));
+    height: max(24px, calc(34px * var(--hk)));
   }
   .tv {
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     color: var(--text-2);
   }
   .tv:last-child {
@@ -880,7 +882,7 @@
   .ticon {
     display: grid;
     place-items: center;
-    height: 26px;
+    height: calc(26px * var(--hk));
     border-radius: var(--r-sm);
     background: var(--panel-2);
     color: var(--c);
@@ -903,21 +905,21 @@
     appearance: none;
     width: 12px;
     height: 12px;
-    margin-top: -4px;
+    margin-top: calc(-4px * var(--sp));
     border-radius: 2px;
     background: var(--c);
   }
 
   @media (max-width: 850px) {
     .settings {
-      grid-template-columns: 176px minmax(0, 1fr);
+      grid-template-columns: calc(176px * var(--wk)) minmax(0, 1fr);
     }
     .content {
-      padding-inline: 20px;
+      padding-inline: calc(20px * var(--sp));
     }
     .row:has(.ctl.wide) {
       flex-wrap: wrap;
-      gap: 8px;
+      gap: calc(8px * var(--sp));
     }
     .ctl.wide {
       max-width: 100%;

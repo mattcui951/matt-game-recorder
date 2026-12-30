@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import { untrack, type Snippet } from 'svelte';
   let {
     open = $bindable(false),
     anchor,
@@ -19,10 +19,30 @@
   function measure() {
     if (!root) return;
     const r = root.getBoundingClientRect();
-    room = Math.max(160, Math.floor(placement === 'above' ? r.top - 16 : window.innerHeight - r.bottom - 16));
+    room = Math.max(160, Math.floor(placement === 'above' ? r.top - scrollTop() - 16 : window.innerHeight - r.bottom - 16));
+  }
+  /** Top of the scrolling area the panel opens in: above it there is nothing to scroll to. */
+  function scrollTop() {
+    for (let p = root.parentElement; p; p = p.parentElement)
+      if (/auto|scroll/.test(getComputedStyle(p).overflowY)) return Math.max(0, p.getBoundingClientRect().top);
+    return 0;
   }
   $effect(() => {
     if (open) measure();
+  });
+
+  // A wider panel (larger text) stays inside the main area.
+  let pop = $state<HTMLDivElement>();
+  let shift = $state(0);
+  $effect(() => {
+    if (!open || !pop) return void (shift = 0);
+    const r = pop.getBoundingClientRect();
+    const main = root.closest('.main')?.getBoundingClientRect();
+    const lo = (main?.left ?? 0) + 8;
+    const hi = (main?.right ?? window.innerWidth) - 8;
+    const applied = untrack(() => shift);
+    const left = r.left - applied;
+    shift = left < lo ? lo - left : left + r.width > hi ? hi - left - r.width : 0;
   });
 
   function onWindowDown(e: PointerEvent) {
@@ -41,7 +61,7 @@
 <div class="pop-root" bind:this={root}>
   {@render anchor(toggle)}
   {#if open}
-    <div class="pop {align} {placement}" style="width:{width}px;max-height:{room}px" role="dialog">
+    <div bind:this={pop} class="pop {align} {placement}" style="width:min(calc({width}px * var(--wk)), calc(100vw - 76px));max-height:{room}px;translate:{shift}px 0" role="dialog">
       {@render children(close)}
     </div>
   {/if}

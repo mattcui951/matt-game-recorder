@@ -52,7 +52,6 @@
   --font-title: var(--font-ui); /* titles */
   --font-num: var(--font-ui); /* numbers */
   --font-display: 'Rajdhani', var(--font-ui); /* scores of 20px and larger only */
-  --font-score: 'Rajdhani', 'Segoe UI', sans-serif;
 
   --r-sm: 4px;
   --r-md: 6px;
@@ -164,7 +163,7 @@ h2,
 h3,
 h4 {
   margin: 0;
-  font-family: var(--font-score);
+  font-family: var(--font-title);
   font-weight: 600;
   letter-spacing: 0.01em;
   text-wrap: balance;
@@ -175,7 +174,7 @@ p {
 }
 
 .num {
-  font-family: var(--font-score);
+  font-family: var(--font-num);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
@@ -185,9 +184,10 @@ p {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  height: 32px;
-  padding: 0 14px;
+  gap: calc(7px * var(--sp));
+  height: auto;
+  min-height: max(24px, calc(32px * var(--hk)));
+  padding: 0 calc(14px * var(--sp));
   border-radius: var(--r-md);
   background: var(--panel-2);
   color: var(--text);
@@ -240,16 +240,17 @@ p {
   color: var(--text);
 }
 .btn.sm {
-  height: 28px;
-  padding: 0 10px;
-  font-size: 12.5px;
+  height: auto;
+  min-height: max(24px, calc(28px * var(--hk)));
+  padding: 0 calc(10px * var(--sp));
+  font-size: var(--fs-label);
 }
 
 .icon-btn {
   display: inline-grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: max(24px, calc(30px * var(--hk)));
+  height: max(24px, calc(30px * var(--hk)));
   border-radius: var(--r-md);
   color: var(--text-2);
   transition: background 120ms, color 120ms, transform 180ms var(--ease-out);
@@ -269,7 +270,7 @@ p {
 /* Text links: the underline draws in from the left. */
 .link {
   color: var(--you);
-  font-size: 12.5px;
+  font-size: var(--fs-label);
   padding-bottom: 1px;
   background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat;
   transition: background-size 220ms var(--ease-out);
@@ -304,8 +305,8 @@ p {
 }
 
 .field {
-  height: 32px;
-  padding: 0 10px;
+  height: max(24px, calc(32px * var(--hk)));
+  padding: 0 calc(10px * var(--sp));
   border-radius: var(--r-md);
   background: var(--bg-sunk);
   border: 1px solid var(--seam);
@@ -321,35 +322,35 @@ p {
 
 /* Settings pages: Settings and the Appearance page shown inside it. */
 .settings-page h1 {
-  font-size: 24px;
+  font-size: var(--fs-score);
 }
 .settings-page .lead {
   color: var(--text-3);
-  margin: 4px 0 20px;
+  margin: calc(4px * var(--sp)) 0 calc(20px * var(--sp));
 }
 .settings-page h2 {
-  font-size: 17px;
+  font-size: var(--fs-section);
 }
 .settings-page .sub-lead {
   color: var(--text-3);
-  font-size: 12.5px;
-  margin: 2px 0 10px;
+  font-size: var(--fs-label);
+  margin: 2px 0 calc(10px * var(--sp));
 }
 .settings-page .sec {
-  padding: 22px 0 18px;
+  padding: calc(22px * var(--sp)) 0 calc(18px * var(--sp));
   border-top: 1px solid var(--seam);
 }
 .settings-page .sec:first-of-type {
   border-top: 0;
-  padding-top: 4px;
+  padding-top: calc(4px * var(--sp));
 }
 .settings-page .row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
-  min-height: 44px;
-  padding: 4px 0;
+  gap: calc(24px * var(--sp));
+  min-height: calc(44px * var(--hk));
+  padding: calc(4px * var(--sp)) 0;
 }
 .settings-page .row > span:first-child {
   display: grid;
@@ -357,21 +358,21 @@ p {
 }
 .settings-page .row small {
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--fs-note);
 }
 .settings-page .row.sub {
-  padding-left: 16px;
+  padding-left: max(16px, calc(16px * var(--sp)));
 }
 
 .empty {
   display: grid;
   place-items: center;
-  gap: 10px;
-  padding: 64px 24px;
+  gap: calc(10px * var(--sp));
+  padding: calc(64px * var(--sp)) calc(24px * var(--sp));
   color: var(--text-3);
   text-align: center;
 }
 .empty h3 {
   color: var(--text-2);
-  font-size: 17px;
+  font-size: var(--fs-section);
 }

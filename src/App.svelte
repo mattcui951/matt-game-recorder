@@ -104,10 +104,10 @@
   .fatal {
     display: grid;
     place-content: center;
-    gap: 8px;
+    gap: calc(8px * var(--sp));
     height: 100vh;
     text-align: center;
     color: var(--text-2);
-    padding: 24px;
+    padding: calc(24px * var(--sp));
   }
 </style>

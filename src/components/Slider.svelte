@@ -21,7 +21,7 @@
   .slider {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: calc(12px * var(--sp));
     min-width: 0;
   }
   .slider.disabled {
@@ -30,7 +30,7 @@
   input {
     flex: 1;
     appearance: none;
-    height: 18px;
+    height: calc(18px * var(--hk));
     background: transparent;
     cursor: pointer;
     min-width: 0;
@@ -44,15 +44,15 @@
     appearance: none;
     width: 14px;
     height: 14px;
-    margin-top: -5px;
+    margin-top: calc(-5px * var(--sp));
     border-radius: 50%;
     background: var(--text);
     box-shadow: 0 1px 3px rgb(0 0 0 / 0.5);
   }
   .val {
-    min-width: 44px;
+    min-width: calc(44px * var(--wk));
     text-align: right;
     color: var(--text-2);
-    font-size: 13px;
+    font-size: var(--fs-label);
   }
 </style>

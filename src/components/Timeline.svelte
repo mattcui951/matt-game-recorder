@@ -3,6 +3,8 @@
   import { clock } from '../lib/format.svelte';
   import { eventLabel, LANES, laneOf, meta, rank } from '../lib/events';
   import { t } from '../lib/i18n.svelte';
+  import { markK, textK } from '../lib/appearance';
+  import { app } from '../lib/state.svelte';
   import type { RecEvent } from '../lib/types';
 
   type Range = { a: number; b: number };
@@ -46,25 +48,28 @@
   // One row per kind of moment (fights, team play, the map), most important on top; rows with
   // nothing to show are left out. Marks that would touch in a row become one group mark with a
   // count; clicking it zooms in until they come apart.
-  const CHIP = 22;
-  const GAP = 4;
+  // Marks grow only with large text, never with spacing, so grouping stays the same otherwise.
+  const K = $derived(markK(textK(app.settings!.appearance)));
+  const CHIP = $derived(22 * K);
+  const GAP = $derived(4 * K);
   /** A multikill shows its name ("Double"), so it needs more room than an icon. */
-  const STREAK = 74;
+  const STREAK = $derived(74 * K);
   /** Each streak name's chip width in this language ("Четверное" needs more than "Double"). */
   const streakW = $derived.by(() => {
     const ctx = document.createElement('canvas').getContext('2d');
-    if (ctx) ctx.font = `700 11.5px ${getComputedStyle(document.body).fontFamily}`;
+    app.settings!.appearance.fontUi; // another font, other widths: measure again
+    if (ctx) ctx.font = `700 ${11.5 * K}px ${getComputedStyle(document.body).fontFamily}`;
     // Icon 14 + gap 4 + padding 4 and 7, plus a little slack for rounding.
-    return t.timeline.streak.map((name) => Math.max(STREAK, Math.ceil(31 + (ctx ? ctx.measureText(name).width : name.length * 7.5))));
+    return t.timeline.streak.map((name) => Math.max(STREAK, Math.ceil(31 * K + (ctx ? ctx.measureText(name).width : name.length * 7.5 * K))));
   });
-  const ROW_H = 28;
+  const ROW_H = $derived(28 * K);
   type Mark = { lane: number; px: number; end: number; items: RecEvent[] };
   /** A mark's drawn width. A group is as wide as its moments, but never narrower than its
    *  icons plus count, so the collision test below and the drawing agree. */
   function markWidth(m: Mark): number {
     const span = m.end - m.px + CHIP;
     if (m.items.length === 1) return span;
-    return Math.max(span, 8 + kindsOf(m).length * 13 + 2 + String(m.items.length).length * 7);
+    return Math.max(span, (8 + kindsOf(m).length * 13 + 2 + String(m.items.length).length * 7) * K);
   }
   const marks = $derived.by(() => {
     const out: Mark[] = [];
@@ -89,7 +94,7 @@
   });
   const rows = $derived(LANES.map((_, i) => i).filter((i) => marks.some((m) => m.lane === i)));
   const rowOf = (lane: number) => Math.max(0, rows.indexOf(lane));
-  const lanesH = $derived(Math.max(1, rows.length) * ROW_H + 6);
+  const lanesH = $derived(Math.max(1, rows.length) * ROW_H + 6 * K);
   const lead = (m: Mark) => m.items.reduce((a, b) => (rank(b) > rank(a) ? b : a));
   /** Where a mark's left edge goes: at its moment, but never past the end of the timeline. */
   function markLeft(m: Mark): number {
@@ -101,7 +106,7 @@
   const ticks = $derived.by(() => {
     const steps = [5, 10, 15, 30, 60, 120, 300, 600, 1200];
     const pxPerSec = innerW / d;
-    const step = steps.find((s) => s * pxPerSec >= 80) ?? 1800;
+    const step = steps.find((s) => s * pxPerSec >= 80 * K) ?? 1800;
     const out: { t: number; major: boolean }[] = [];
     for (let t = 0; t <= d; t += step / 2) out.push({ t, major: Math.round(t / step) * step === Math.round(t) });
     return out;
@@ -240,7 +245,7 @@
   }
 </script>
 
-<div class="tl" class:apm={showApm && apmSeries.length > 0}>
+<div class="tl" style="--k:{K}" class:apm={showApm && apmSeries.length > 0}>
   <div class="scroller" bind:this={scroller} bind:clientWidth={viewW} onwheel={onWheel}>
     <div
       class="inner"
@@ -258,7 +263,7 @@
     >
       <div class="lanes">
         {#each rows as lane, i (lane)}
-          <span class="row-band" class:odd={i % 2 === 1} style="top:{i * ROW_H + 3}px" aria-hidden="true"></span>
+          <span class="row-band" class:odd={i % 2 === 1} style="top:{i * ROW_H + 3 * K}px" aria-hidden="true"></span>
         {/each}
         {#each marks as mk (mk.lane + ':' + mk.items[0].t + mk.items[0].kind)}
           {@const top = lead(mk)}
@@ -268,7 +273,7 @@
             class="mark"
             class:group={!single}
             class:streak={single && top.kind === 'multikill'}
-            style="left:{markLeft(mk)}px;top:{rowOf(mk.lane) * ROW_H + 6}px;--w:{Math.max(0, mk.end - mk.px)}px;--mw:{markWidth(mk)}px;--c:{m.color}"
+            style="left:{markLeft(mk)}px;top:{rowOf(mk.lane) * ROW_H + 6 * K}px;--w:{Math.max(0, mk.end - mk.px)}px;--mw:{markWidth(mk)}px;--c:{m.color}"
             onpointerdown={(e) => e.stopPropagation()}
             onclick={(e) => markClick(e, mk)}
             onpointerenter={() => hoverMark(mk)}
@@ -341,6 +346,7 @@
   .tl {
     position: relative;
     user-select: none;
+    --rul: max(26px, calc(10px + 16px * var(--ts)));
   }
   .scroller {
     overflow-x: auto;
@@ -348,12 +354,12 @@
   }
   .inner {
     position: relative;
-    height: calc(var(--lanes) + 30px);
+    height: calc(var(--lanes) + var(--rul) + 4px);
     cursor: pointer;
     min-width: 100%;
   }
   .apm .inner {
-    height: calc(var(--lanes) + 72px);
+    height: calc(var(--lanes) + var(--rul) + 46px);
   }
   .lanes {
     position: absolute;
@@ -366,7 +372,7 @@
     position: absolute;
     left: 0;
     right: 0;
-    height: 28px;
+    height: calc(28px * var(--k));
     pointer-events: none;
   }
   .row-band.odd {
@@ -376,15 +382,16 @@
      moments too close to tell apart shows their icons and a count. */
   .mark {
     position: absolute;
-    min-width: 22px;
-    width: calc(var(--w) + 22px);
-    height: 22px;
-    margin-left: -11px;
-    padding: 0 4px;
+    --ik: var(--k);
+    min-width: calc(22px * var(--k));
+    width: calc(var(--w) + 22px * var(--k));
+    height: calc(22px * var(--k));
+    margin-left: calc(-11px * var(--k));
+    padding: 0 calc(4px * var(--k));
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 3px;
+    gap: calc(3px * var(--k));
     border-radius: var(--r-sm);
     background: var(--panel-2);
     color: var(--c);
@@ -394,9 +401,9 @@
   }
   .mark.streak {
     justify-content: flex-start;
-    gap: 4px;
-    padding: 0 7px 0 4px;
-    min-width: 74px;
+    gap: calc(4px * var(--k));
+    padding: 0 calc(7px * var(--k)) 0 calc(4px * var(--k));
+    min-width: calc(74px * var(--k));
     background: color-mix(in oklab, var(--c) 16%, var(--panel-2));
     box-shadow: inset 0 0 0 1px var(--c);
   }
@@ -412,7 +419,7 @@
     z-index: 3;
   }
   .streak-name {
-    font-size: 11.5px;
+    font-size: calc(11.5px * var(--k));
     font-weight: 700;
     white-space: nowrap;
   }
@@ -435,7 +442,7 @@
     display: grid;
   }
   .count {
-    font-size: 11px;
+    font-size: calc(11px * var(--k));
     font-weight: 600;
     line-height: 1;
   }
@@ -456,7 +463,7 @@
     top: var(--lanes);
     /* Clear of the playhead when it sits at the start. */
     left: 22px;
-    font-size: 10.5px;
+    font-size: var(--fs-tag);
     color: var(--text-3);
     pointer-events: none;
   }
@@ -465,7 +472,7 @@
     left: 0;
     right: 0;
     bottom: 0;
-    height: 26px;
+    height: var(--rul);
     border-top: 1px solid var(--seam);
   }
   .tick {
@@ -483,7 +490,8 @@
     position: absolute;
     top: 9px;
     left: 4px;
-    font-size: 11px;
+    font-size: var(--fs-tag);
+    line-height: 1.25;
     color: var(--text-3);
     white-space: nowrap;
   }
@@ -508,7 +516,7 @@
   .sel {
     position: absolute;
     top: 0;
-    bottom: 26px;
+    bottom: var(--rul);
     background: color-mix(in oklab, var(--you) 16%, transparent);
     box-shadow: inset 0 0 0 1px var(--you);
     pointer-events: none;
@@ -517,7 +525,7 @@
     position: absolute;
     top: 0;
     /* Stops above the ruler so its labels stay readable at the range edges. */
-    bottom: 26px;
+    bottom: var(--rul);
     background: var(--shade);
     pointer-events: none;
     z-index: 1;
@@ -532,20 +540,20 @@
   }
   .len {
     position: absolute;
-    bottom: 26px;
+    bottom: var(--rul);
     left: 50%;
     transform: translateX(-50%);
     padding: 1px 6px;
     background: var(--you);
     color: var(--you-ink);
-    font-size: 11px;
+    font-size: var(--fs-tag);
     border-radius: var(--r-sm) var(--r-sm) 0 0;
     white-space: nowrap;
   }
   .handle {
     position: absolute;
     top: 0;
-    bottom: 26px;
+    bottom: var(--rul);
     width: 12px;
     margin-left: -6px;
     cursor: ew-resize;
@@ -584,11 +592,11 @@
   }
   .h-label {
     font-weight: 600;
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     white-space: nowrap;
   }
   .h-time {
-    font-size: 12px;
+    font-size: var(--fs-note);
     color: var(--text-2);
   }
   .h-list {
@@ -605,7 +613,7 @@
     align-items: baseline;
   }
   .h-hint {
-    font-size: 11px;
+    font-size: var(--fs-tag);
     color: var(--text-3);
   }
 </style>

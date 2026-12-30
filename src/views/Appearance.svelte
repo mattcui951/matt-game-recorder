@@ -377,8 +377,8 @@
     max-width: 760px;
   }
   h3 {
-    margin: 18px 0 8px;
-    font-size: 12.5px;
+    margin: calc(18px * var(--sp)) 0 calc(8px * var(--sp));
+    font-size: var(--fs-label);
     font-weight: 600;
     color: var(--text-2);
     letter-spacing: 0.02em;
@@ -387,28 +387,28 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    gap: calc(16px * var(--sp));
   }
   .ctl {
-    width: 260px;
+    width: min(calc(260px * var(--wk)), 100%);
     flex: none;
   }
   .dim {
     color: var(--text-3);
-    font-size: 12.5px;
+    font-size: var(--fs-label);
   }
 
   /* Theme cards: a tiny mock of the app in that theme. */
   .themes {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
-    gap: 10px;
+    gap: calc(10px * var(--sp));
   }
   .tc {
     position: relative;
     display: grid;
-    gap: 8px;
-    padding: 6px 6px 8px;
+    gap: calc(8px * var(--sp));
+    padding: calc(6px * var(--sp)) calc(6px * var(--sp)) calc(8px * var(--sp));
     border-radius: var(--r-lg);
     background: var(--panel);
     box-shadow: inset 0 0 0 1px var(--seam);
@@ -434,9 +434,9 @@
   }
   .tc-top {
     display: flex;
-    gap: 3px;
+    gap: calc(3px * var(--sp));
     align-items: center;
-    padding: 0 6px;
+    padding: 0 calc(6px * var(--sp));
     background: var(--p-sunk);
   }
   .tc-top i {
@@ -447,10 +447,10 @@
     opacity: 0.6;
   }
   .tc-card {
-    margin: 7px 8px 0;
-    padding: 6px 7px;
+    margin: calc(7px * var(--sp)) calc(8px * var(--sp)) 0;
+    padding: calc(6px * var(--sp)) calc(7px * var(--sp));
     display: grid;
-    gap: 4px;
+    gap: calc(4px * var(--sp));
     align-content: start;
     background: var(--p-panel);
     border-radius: 3px;
@@ -471,7 +471,7 @@
   }
   .tc-dots {
     display: flex;
-    gap: 3px;
+    gap: calc(3px * var(--sp));
     margin-top: 2px;
   }
   .tc-dots i {
@@ -492,9 +492,9 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
-    padding: 0 4px;
-    font-size: 12.5px;
+    gap: calc(6px * var(--sp));
+    padding: 0 calc(4px * var(--sp));
+    font-size: var(--fs-label);
     font-weight: 600;
     min-height: 18px;
   }
@@ -509,9 +509,9 @@
   }
   .badge {
     flex: none;
-    font-size: 10.5px;
+    font-size: var(--fs-tag);
     font-weight: 600;
-    padding: 1px 5px;
+    padding: 1px calc(5px * var(--sp));
     border-radius: var(--r-sm);
     background: var(--you);
     color: var(--you-ink);
@@ -520,8 +520,8 @@
     position: absolute;
     top: 10px;
     right: 10px;
-    font-size: 10.5px;
-    padding: 0 5px;
+    font-size: var(--fs-tag);
+    padding: 0 calc(5px * var(--sp));
     border-radius: var(--r-sm);
     background: var(--scrim);
     color: var(--text-2);
@@ -530,8 +530,8 @@
   /* Live preview of the accent and text colors. */
   .preview {
     display: grid;
-    gap: 10px;
-    padding: 14px;
+    gap: calc(10px * var(--sp));
+    padding: calc(14px * var(--sp));
     background: var(--panel);
     border: 1px solid var(--seam);
     border-radius: var(--r-lg);
@@ -540,25 +540,25 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: calc(6px * var(--sp));
   }
   .chip {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    height: 24px;
-    padding: 0 8px;
+    gap: calc(5px * var(--sp));
+    height: calc(24px * var(--hk));
+    padding: 0 calc(8px * var(--sp));
     border-radius: var(--r-sm);
     background: color-mix(in oklab, var(--c) 14%, transparent);
     color: var(--c);
-    font-size: 12px;
+    font-size: var(--fs-note);
     font-weight: 600;
   }
   .pv-text {
     display: flex;
-    gap: 12px;
-    margin-left: 8px;
-    font-size: 13px;
+    gap: calc(12px * var(--sp));
+    margin-left: calc(8px * var(--sp));
+    font-size: var(--fs-label);
   }
   .t2 {
     color: var(--text-2);
@@ -575,10 +575,10 @@
   }
   .tok {
     display: grid;
-    grid-template-columns: 30px 1fr 96px 30px;
+    grid-template-columns: calc(30px * var(--wk)) 1fr calc(96px * var(--wk)) calc(30px * var(--wk));
     align-items: center;
-    gap: 12px;
-    padding: 7px 10px;
+    gap: calc(12px * var(--sp));
+    padding: calc(7px * var(--sp)) calc(10px * var(--sp));
   }
   .tok + .tok {
     border-top: 1px solid var(--seam);
@@ -607,11 +607,11 @@
     display: grid;
     gap: 1px;
     min-width: 0;
-    font-size: 13px;
+    font-size: var(--fs-label);
   }
   .tok-name small {
     color: var(--text-3);
-    font-size: 11.5px;
+    font-size: var(--fs-note);
   }
   .tok-name small.warn {
     color: var(--warn);
@@ -619,10 +619,10 @@
   .tok.changed .tok-name > span::after {
     content: ' (changed)';
     color: var(--text-3);
-    font-size: 11.5px;
+    font-size: var(--fs-note);
   }
   .hex {
-    width: 96px;
+    width: min(calc(96px * var(--wk)), 100%);
     text-transform: lowercase;
   }
   .icon-gap {
@@ -632,10 +632,10 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
-    margin-top: 14px;
+    gap: calc(8px * var(--sp));
+    margin-top: calc(14px * var(--sp));
   }
   .field.name {
-    width: 240px;
+    width: min(calc(240px * var(--wk)), 100%);
   }
 </style>

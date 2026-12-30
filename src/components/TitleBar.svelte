@@ -176,32 +176,32 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding-left: 14px;
+    padding-left: max(14px, calc(14px * var(--sp)));
     background: var(--bg-sunk);
     border-bottom: 1px solid var(--seam);
     flex: none;
   }
   /* Room for the traffic lights (three 12px buttons from x = 14). */
   .bar.mac {
-    padding-left: 84px;
+    padding-left: max(84px, calc(84px * var(--sp)));
   }
   /* Without window buttons the tools end at the edge; keep the same gap as on the left. */
   .bar.mac .tools {
-    padding-right: 10px;
+    padding-right: calc(10px * var(--sp));
   }
   .brand {
     display: flex;
     align-items: center;
-    gap: 9px;
+    gap: calc(9px * var(--sp));
     min-width: 0;
   }
   .brand > svg {
     flex: none;
   }
   .name {
-    font-family: var(--font-score);
+    font-family: var(--font-title);
     font-weight: 700;
-    font-size: 14px;
+    font-size: var(--fs-body);
     letter-spacing: 0.04em;
     text-transform: uppercase;
     white-space: nowrap;
@@ -211,14 +211,14 @@
   .rec-chip {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin-left: 12px;
-    height: 24px;
-    padding: 0 10px;
+    gap: calc(8px * var(--sp));
+    margin-left: calc(12px * var(--sp));
+    height: calc(24px * var(--hk));
+    padding: 0 calc(10px * var(--sp));
     border-radius: var(--r-sm);
     background: color-mix(in oklab, var(--death) 14%, transparent);
     color: var(--death);
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     white-space: nowrap;
     min-width: 0;
     overflow: hidden;
@@ -263,25 +263,32 @@
     display: flex;
     flex: none;
     align-items: center;
-    gap: 4px;
+    gap: calc(4px * var(--sp));
     height: 100%;
-    margin-left: 8px;
+    margin-left: calc(8px * var(--sp));
+  }
+  /* The bar stays 40px, so its controls stop growing at 36px. */
+  .tools .pill,
+  .tools .today,
+  .tools :global(.icon-btn) {
+    max-height: 36px;
   }
   .today {
-    display: flex;
+    display: grid;
+    grid-auto-flow: column;
+    align-content: center;
     align-items: baseline;
-    gap: 7px;
-    height: 28px;
-    padding: 0 12px 0 4px;
-    margin-right: 6px;
+    gap: calc(7px * var(--sp));
+    height: max(24px, calc(28px * var(--hk)));
+    padding: 0 calc(12px * var(--sp)) 0 calc(4px * var(--sp));
+    margin-right: calc(6px * var(--sp));
     border-right: 1px solid var(--seam);
-    line-height: 28px;
     color: var(--text-3);
-    font-size: 12px;
+    font-size: var(--fs-note);
     white-space: nowrap;
   }
   .today .clk {
-    font-size: 16px;
+    font-size: var(--fs-title);
     color: var(--you);
   }
   .today.none .clk {
@@ -290,12 +297,12 @@
   .pill {
     display: flex;
     align-items: center;
-    gap: 8px;
-    height: 28px;
-    padding: 0 10px;
+    gap: calc(8px * var(--sp));
+    height: max(24px, calc(28px * var(--hk)));
+    padding: 0 calc(10px * var(--sp));
     border-radius: var(--r-md);
     color: var(--text-2);
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     white-space: nowrap;
   }
   .pill:hover {
@@ -322,9 +329,9 @@
   }
   .sep {
     width: 1px;
-    height: 18px;
+    height: calc(18px * var(--hk));
     background: var(--seam);
-    margin: 0 6px;
+    margin: 0 calc(6px * var(--sp));
   }
   .win-btn {
     width: 44px;
@@ -343,29 +350,30 @@
   }
   .pop-body {
     display: grid;
-    gap: 10px;
+    gap: calc(10px * var(--sp));
   }
   .pop-body.center {
     justify-items: center;
     text-align: center;
   }
   .pop-title {
-    font-family: var(--font-score);
+    font-family: var(--font-title);
     font-weight: 600;
-    font-size: 14px;
+    font-size: var(--fs-body);
   }
   .pop-title.sub {
-    margin-top: 6px;
-    font-size: 12.5px;
+    margin-top: calc(6px * var(--sp));
+    font-size: var(--fs-label);
     color: var(--text-3);
   }
   .big {
-    font-size: 22px;
+    font-size: var(--fs-page);
+    font-family: var(--font-display);
   }
   .of {
     font-family: var(--font-ui);
     font-weight: 400;
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     color: var(--text-3);
   }
   .bar-lg {
@@ -382,8 +390,8 @@
   }
   .keys {
     display: grid;
-    gap: 5px;
-    font-size: 12.5px;
+    gap: calc(5px * var(--sp));
+    font-size: var(--fs-label);
     color: var(--text-2);
   }
   .keys span {
@@ -394,7 +402,7 @@
     width: 8px;
     height: 8px;
     border-radius: 2px;
-    margin-right: 8px;
+    margin-right: calc(8px * var(--sp));
   }
   .keys i.free {
     background: var(--panel-3);
@@ -406,21 +414,21 @@
     color: var(--text);
   }
   .note {
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     color: var(--text-2);
   }
   .game-row {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 8px 10px;
+    padding: calc(8px * var(--sp)) calc(10px * var(--sp));
     background: var(--panel-2);
     border-radius: var(--r-md);
   }
   .legend {
     display: flex;
-    gap: 12px;
-    font-size: 11.5px;
+    gap: calc(12px * var(--sp));
+    font-size: var(--fs-note);
     color: var(--text-3);
   }
   .legend i {
@@ -428,18 +436,18 @@
     width: 7px;
     height: 7px;
     border-radius: 50%;
-    margin-right: 5px;
+    margin-right: calc(5px * var(--sp));
   }
   .kbd {
-    padding: 2px 8px;
+    padding: 2px calc(8px * var(--sp));
     border: 1px solid var(--seam-strong);
     border-radius: var(--r-sm);
-    font-size: 12px;
+    font-size: var(--fs-note);
     color: var(--text-2);
   }
   .rec-btn {
-    width: 54px;
-    height: 54px;
+    width: max(24px, calc(54px * var(--hk)));
+    height: max(24px, calc(54px * var(--hk)));
     border-radius: 50%;
     display: grid;
     place-items: center;
@@ -455,14 +463,14 @@
     color: white;
   }
   .timer {
-    font-size: 18px;
+    font-size: var(--fs-section);
   }
   .opt {
     display: flex;
     align-items: center;
-    gap: 10px;
-    height: 34px;
-    padding: 0 10px;
+    gap: calc(10px * var(--sp));
+    height: max(24px, calc(34px * var(--hk)));
+    padding: 0 calc(10px * var(--sp));
     border-radius: var(--r-md);
     color: var(--text-2);
     text-align: left;
@@ -478,18 +486,18 @@
 
   @media (max-width: 850px) {
     .brand, .rec-chip {
-      gap: 5px;
+      gap: calc(5px * var(--sp));
     }
     .rec-chip {
       margin-left: 0;
     }
     .today {
-      gap: 4px;
+      gap: calc(4px * var(--sp));
       margin-right: 0;
-      padding-right: 6px;
+      padding-right: calc(6px * var(--sp));
     }
     .pill {
-      padding-inline: 6px;
+      padding-inline: calc(6px * var(--sp));
     }
     .win-btn {
       width: 34px;

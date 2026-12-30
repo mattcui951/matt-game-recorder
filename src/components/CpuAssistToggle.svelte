@@ -55,7 +55,7 @@
   .cpu {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: calc(10px * var(--sp));
   }
   .txt {
     display: grid;
@@ -63,11 +63,11 @@
     min-width: 0;
   }
   .name {
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     color: var(--text);
   }
   .hint {
-    font-size: 12px;
+    font-size: var(--fs-note);
     color: var(--text-3);
   }
   .cpu.on .hint {

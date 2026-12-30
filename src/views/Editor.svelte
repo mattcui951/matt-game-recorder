@@ -636,21 +636,21 @@
   .list {
     height: 100%;
     overflow: auto;
-    padding: 0 24px 32px;
+    padding: 0 calc(24px * var(--sp)) calc(32px * var(--sp));
   }
   .lhead {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    height: 64px;
+    height: max(24px, calc(64px * var(--hk)));
   }
   h1 {
-    font-size: 20px;
+    font-size: var(--fs-page);
   }
   .projects {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-    gap: 12px;
+    gap: calc(12px * var(--sp));
   }
   .pcard {
     position: relative;
@@ -663,8 +663,8 @@
   }
   .p-open {
     display: grid;
-    gap: 6px;
-    padding: 8px 8px 12px;
+    gap: calc(6px * var(--sp));
+    padding: calc(8px * var(--sp)) calc(8px * var(--sp)) calc(12px * var(--sp));
     text-align: left;
     width: 100%;
   }
@@ -684,16 +684,16 @@
     position: absolute;
     left: 6px;
     bottom: 6px;
-    padding: 1px 6px;
-    font-size: 11px;
+    padding: 1px calc(6px * var(--sp));
+    font-size: var(--fs-tag);
     background: var(--scrim);
     border-radius: var(--r-sm);
   }
   .p-name {
-    font-family: var(--font-score);
+    font-family: var(--font-title);
     font-weight: 600;
-    font-size: 15px;
-    padding: 0 4px;
+    font-size: var(--fs-title);
+    padding: 0 calc(4px * var(--sp));
   }
   .p-name,
   .crumb-name {
@@ -703,8 +703,8 @@
   }
   .p-sub {
     color: var(--text-3);
-    font-size: 12px;
-    padding: 0 4px;
+    font-size: var(--fs-note);
+    padding: 0 calc(4px * var(--sp));
   }
   .p-del {
     position: absolute;
@@ -722,17 +722,17 @@
   .ehead {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 0 16px 0 12px;
-    height: 56px;
+    gap: calc(8px * var(--sp));
+    padding: 0 calc(16px * var(--sp)) 0 calc(12px * var(--sp));
+    height: max(24px, calc(56px * var(--hk)));
     border-bottom: 1px solid var(--seam);
     flex: none;
   }
   .crumb {
     display: flex;
     align-items: center;
-    gap: 6px;
-    font-size: 16px;
+    gap: calc(6px * var(--sp));
+    font-size: var(--fs-title);
     min-width: 0;
     white-space: nowrap;
   }
@@ -744,29 +744,29 @@
     flex: 1;
   }
   .hist {
-    font-size: 12px;
+    font-size: var(--fs-note);
     color: var(--text-3);
     min-width: 16px;
     text-align: center;
   }
   .exp {
     display: grid;
-    gap: 10px;
+    gap: calc(10px * var(--sp));
   }
   .exp-title {
-    font-family: var(--font-score);
+    font-family: var(--font-title);
     font-weight: 600;
-    font-size: 15px;
+    font-size: var(--fs-title);
   }
   .exp-note {
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     color: var(--text-2);
   }
   .work {
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: 280px minmax(0, 1fr);
+    grid-template-columns: calc(280px * var(--wk)) minmax(0, 1fr);
   }
   .panel {
     display: flex;
@@ -779,10 +779,10 @@
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     gap: 2px;
-    padding: 8px;
+    padding: calc(8px * var(--sp));
   }
   .ptabs button {
-    height: 30px;
+    height: max(24px, calc(30px * var(--hk)));
     display: grid;
     place-items: center;
     border-radius: var(--r-sm);
@@ -798,14 +798,14 @@
   .pbody {
     display: grid;
     align-content: start;
-    gap: 12px;
-    padding: 6px 14px 16px;
+    gap: calc(12px * var(--sp));
+    padding: calc(6px * var(--sp)) calc(14px * var(--sp)) calc(16px * var(--sp));
     overflow: auto;
   }
   .ptitle {
-    font-family: var(--font-score);
+    font-family: var(--font-title);
     font-weight: 600;
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     color: var(--text-3);
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -813,15 +813,15 @@
   .media,
   .imp {
     display: grid;
-    grid-template-columns: 72px 1fr auto;
+    grid-template-columns: calc(72px * var(--wk)) 1fr auto;
     align-items: center;
-    gap: 10px;
+    gap: calc(10px * var(--sp));
     text-align: left;
   }
   .media.missing {
     display: block;
     color: var(--warn);
-    font-size: 12.5px;
+    font-size: var(--fs-label);
   }
   .m-thumb {
     position: relative;
@@ -839,8 +839,8 @@
     position: absolute;
     right: 3px;
     bottom: 2px;
-    font-size: 10px;
-    padding: 0 3px;
+    font-size: var(--fs-tag);
+    padding: 0 calc(3px * var(--sp));
     background: var(--scrim);
     border-radius: 2px;
   }
@@ -848,20 +848,20 @@
     width: 56px;
   }
   .m-name {
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .import {
     display: grid;
-    gap: 4px;
+    gap: calc(4px * var(--sp));
     max-height: 360px;
     overflow: auto;
   }
   .imp {
-    grid-template-columns: 56px 1fr 18px;
-    padding: 4px;
+    grid-template-columns: calc(56px * var(--wk)) 1fr calc(18px * var(--wk));
+    padding: calc(4px * var(--sp));
     border-radius: var(--r-md);
   }
   .imp:hover {
@@ -875,8 +875,8 @@
   }
   .prop {
     display: grid;
-    gap: 6px;
-    font-size: 12.5px;
+    gap: calc(6px * var(--sp));
+    font-size: var(--fs-label);
     color: var(--text-2);
   }
   .prop.row {
@@ -886,14 +886,14 @@
   .prop small {
     display: block;
     color: var(--text-3);
-    font-size: 11.5px;
+    font-size: var(--fs-note);
   }
   .info {
     display: grid;
     grid-template-columns: auto 1fr;
-    gap: 4px 12px;
-    margin: 4px 0 0;
-    font-size: 12.5px;
+    gap: calc(4px * var(--sp)) calc(12px * var(--sp));
+    margin: calc(4px * var(--sp)) 0 0;
+    font-size: var(--fs-label);
   }
   .info dt {
     color: var(--text-3);
@@ -908,8 +908,8 @@
     display: flex;
     flex-direction: column;
     min-height: 0;
-    padding: 14px 16px 8px;
-    gap: 8px;
+    padding: calc(14px * var(--sp)) calc(16px * var(--sp)) calc(8px * var(--sp));
+    gap: calc(8px * var(--sp));
   }
   .frame-wrap {
     flex: 1;
@@ -934,19 +934,19 @@
   }
   .noclips {
     color: var(--text-3);
-    padding: 24px;
+    padding: calc(24px * var(--sp));
     text-align: center;
   }
   .pctl {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: calc(10px * var(--sp));
   }
   .ptime {
-    font-size: 14px;
+    font-size: var(--fs-body);
   }
   .lbl {
-    font-size: 12px;
+    font-size: var(--fs-note);
   }
   .tl {
     flex: none;
@@ -957,22 +957,22 @@
     display: flex;
     align-items: center;
     gap: 2px;
-    padding: 6px 12px;
+    padding: calc(6px * var(--sp)) calc(12px * var(--sp));
   }
   .zl {
-    font-size: 12px;
-    min-width: 34px;
+    font-size: var(--fs-note);
+    min-width: calc(34px * var(--wk));
     text-align: center;
   }
   .track {
     overflow-x: auto;
-    padding: 4px 0 12px;
+    padding: calc(4px * var(--sp)) 0 calc(12px * var(--sp));
     cursor: text;
   }
   .lanes {
     position: relative;
     display: flex;
-    padding: 0 12px;
+    padding: 0 calc(12px * var(--sp));
     height: 74px;
   }
   .block {
@@ -999,8 +999,8 @@
     left: 6px;
     top: 5px;
     right: 6px;
-    padding: 1px 6px;
-    font-size: 11.5px;
+    padding: 1px calc(6px * var(--sp));
+    font-size: var(--fs-note);
     background: var(--scrim);
     border-radius: var(--r-sm);
     white-space: nowrap;
@@ -1050,10 +1050,10 @@
     z-index: 80;
   }
   .modal {
-    width: 380px;
+    width: min(calc(380px * var(--wk)), 100%);
     display: grid;
-    gap: 12px;
-    padding: 20px;
+    gap: calc(12px * var(--sp));
+    padding: calc(20px * var(--sp));
     background: var(--panel);
     border: 1px solid var(--seam-strong);
     border-radius: var(--r-lg);
@@ -1075,11 +1075,11 @@
     display: flex;
     justify-content: space-between;
     color: var(--text-2);
-    font-size: 12.5px;
+    font-size: var(--fs-label);
   }
   .err {
     color: var(--death);
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     max-height: 120px;
     overflow: auto;
     user-select: text;
@@ -1087,6 +1087,6 @@
   .mbtns {
     display: flex;
     justify-content: flex-end;
-    gap: 8px;
+    gap: calc(8px * var(--sp));
   }
 </style>

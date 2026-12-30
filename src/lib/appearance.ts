@@ -135,7 +135,6 @@ export function cssVars(a: Appearance, th: ThemeDef, c: Colors): Record<string, 
   // Titles and numbers use the interface font; big scores keep the scoreboard face.
   v['--font-title'] = v['--font-num'] = a.fontScore ? font(a.fontScore, ui) : ui;
   v['--font-display'] = font(a.fontScore || DEFAULT_FONT_SCORE, ui);
-  v['--font-score'] = font(a.fontScore || DEFAULT_FONT_SCORE, "'Segoe UI', sans-serif");
 
   const ts = textK(a);
   const [sp, height, thumb, lineHeight] = DENSITY[densityOf(a)];

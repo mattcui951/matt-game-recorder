@@ -371,6 +371,7 @@
 
 <style>
   .sv {
+    font-size: var(--fs-body);
     display: flex;
     flex-direction: column;
     height: 100%;
@@ -379,15 +380,15 @@
   .head {
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 0 16px 0 12px;
-    height: 60px;
+    gap: calc(12px * var(--sp));
+    padding: 0 calc(16px * var(--sp)) 0 calc(12px * var(--sp));
+    height: max(24px, calc(60px * var(--hk)));
     border-bottom: 1px solid var(--seam);
     flex: none;
   }
   .champ {
-    width: 38px;
-    height: 38px;
+    width: max(24px, calc(38px * var(--hk)));
+    height: max(24px, calc(38px * var(--hk)));
     border-radius: var(--r-md);
   }
   .titles {
@@ -397,10 +398,10 @@
   .name {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    font-family: var(--font-score);
+    gap: calc(8px * var(--sp));
+    font-family: var(--font-title);
     font-weight: 600;
-    font-size: 18px;
+    font-size: var(--fs-section);
     text-align: left;
     white-space: nowrap;
   }
@@ -413,20 +414,20 @@
     opacity: 1;
   }
   .rename {
-    width: 320px;
+    width: min(calc(320px * var(--wk)), 100%);
   }
   .sub {
     color: var(--text-3);
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     white-space: nowrap;
   }
   .result {
-    font-family: var(--font-score);
+    font-family: var(--font-title);
     font-weight: 700;
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    padding: 3px 8px;
+    padding: calc(3px * var(--sp)) calc(8px * var(--sp));
     border-radius: var(--r-sm);
   }
   .result.win {
@@ -438,7 +439,8 @@
     background: color-mix(in oklab, var(--death) 12%, transparent);
   }
   .kda {
-    font-size: 24px;
+    font-size: var(--fs-score);
+    font-family: var(--font-display);
     color: var(--text-3);
   }
   .k {
@@ -460,7 +462,7 @@
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 300px;
+    grid-template-columns: minmax(0, 1fr) 20em;
   }
   .stage {
     container-type: inline-size;
@@ -468,8 +470,8 @@
     flex-direction: column;
     min-width: 0;
     min-height: 0;
-    padding: 14px 16px 10px;
-    gap: 8px;
+    padding: calc(14px * var(--sp)) calc(16px * var(--sp)) calc(10px * var(--sp));
+    gap: calc(8px * var(--sp));
   }
   /* As tall as the recording's own shape needs (plus the 44px control bar), so an ultrawide
      match is not letterboxed and the timeline sits right under the picture. Shrinks first
@@ -485,13 +487,13 @@
     left: 12px;
     display: flex;
     align-items: center;
-    gap: 6px;
-    padding: 4px 10px;
+    gap: calc(6px * var(--sp));
+    padding: calc(4px * var(--sp)) calc(10px * var(--sp));
     border-radius: var(--r-sm);
     background: var(--scrim);
     color: var(--c);
     font-weight: 600;
-    font-size: 13px;
+    font-size: var(--fs-label);
     pointer-events: none;
   }
   .toolbar {
@@ -499,7 +501,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: calc(12px * var(--sp));
     min-height: 36px;
   }
   .mode-panel {
@@ -513,31 +515,31 @@
   }
   .divider {
     width: 1px;
-    height: 18px;
+    height: calc(18px * var(--hk));
     background: var(--seam);
-    margin: 0 6px;
+    margin: 0 calc(6px * var(--sp));
   }
   .zoom {
-    min-width: 36px;
+    min-width: calc(36px * var(--wk));
     text-align: center;
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     color: var(--text-3);
   }
   .filters {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: calc(6px * var(--sp));
   }
   .fchip {
     --c: var(--text-2);
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    height: 28px;
-    padding: 0 10px;
+    gap: calc(6px * var(--sp));
+    height: max(24px, calc(28px * var(--hk)));
+    padding: 0 calc(10px * var(--sp));
     border-radius: 14px;
     color: var(--text-2);
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     font-weight: 600;
     box-shadow: inset 0 0 0 1px var(--seam-strong);
   }
@@ -571,52 +573,52 @@
   .trim-bar {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: calc(8px * var(--sp));
     flex-wrap: wrap;
   }
   .tf {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: calc(6px * var(--sp));
     color: var(--text-3);
-    font-size: 12px;
+    font-size: var(--fs-note);
   }
   .tf input {
-    width: 92px;
-    height: 28px;
-    font-size: 13px;
+    width: min(calc(92px * var(--wk)), 100%);
+    height: max(24px, calc(28px * var(--hk)));
+    font-size: var(--fs-label);
   }
   .clipname {
-    width: 200px;
-    height: 28px;
+    width: min(calc(200px * var(--wk)), 100%);
+    height: max(24px, calc(28px * var(--hk)));
   }
   .proj {
-    height: 28px;
-    width: 200px;
+    height: max(24px, calc(28px * var(--hk)));
+    width: min(calc(200px * var(--wk)), 100%);
   }
   .sel-count {
     font-weight: 600;
   }
   .sc {
     display: grid;
-    gap: 6px;
+    gap: calc(6px * var(--sp));
   }
   .sc-title {
-    font-family: var(--font-score);
+    font-family: var(--font-title);
     font-weight: 600;
-    font-size: 14px;
+    font-size: var(--fs-body);
     margin-bottom: 2px;
   }
   .sc-title.sub {
-    margin-top: 6px;
-    font-size: 12.5px;
+    margin-top: calc(6px * var(--sp));
+    font-size: var(--fs-label);
     color: var(--text-3);
   }
   .sc-row {
     display: grid;
-    grid-template-columns: 50px 1fr;
+    grid-template-columns: calc(50px * var(--wk)) 1fr;
     align-items: center;
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     color: var(--text-2);
   }
   .side {
@@ -629,7 +631,7 @@
   .moments {
     list-style: none;
     margin: 0;
-    padding: 4px 8px;
+    padding: calc(4px * var(--sp)) calc(8px * var(--sp));
     overflow: auto;
     flex: 1;
     min-height: 100px;
@@ -637,11 +639,11 @@
   .moment {
     width: 100%;
     display: grid;
-    grid-template-columns: 26px 1fr auto;
+    grid-template-columns: calc(26px * var(--wk)) 1fr auto;
     align-items: center;
-    gap: 8px;
-    height: 34px;
-    padding: 0 8px 0 4px;
+    gap: calc(8px * var(--sp));
+    height: max(24px, calc(34px * var(--hk)));
+    padding: 0 calc(8px * var(--sp)) 0 calc(4px * var(--sp));
     border-radius: var(--r-md);
     text-align: left;
   }
@@ -663,29 +665,29 @@
   }
   .m-t {
     color: var(--text-3);
-    font-size: 12.5px;
+    font-size: var(--fs-label);
   }
   .none {
     color: var(--text-3);
-    padding: 12px 8px;
-    font-size: 12.5px;
+    padding: calc(12px * var(--sp)) calc(8px * var(--sp));
+    font-size: var(--fs-label);
   }
   .in-session {
     border-top: 1px solid var(--seam);
-    padding: 10px 8px;
+    padding: calc(10px * var(--sp)) calc(8px * var(--sp));
     max-height: 46%;
     display: flex;
     flex-direction: column;
     min-height: 0;
   }
   .side-title {
-    font-family: var(--font-score);
+    font-family: var(--font-title);
     font-weight: 600;
-    font-size: 13px;
-    padding: 0 6px 6px;
+    font-size: var(--fs-label);
+    padding: 0 calc(6px * var(--sp)) calc(6px * var(--sp));
   }
   .side-title.head {
-    padding: 14px 14px 4px;
+    padding: calc(14px * var(--sp)) calc(14px * var(--sp)) calc(4px * var(--sp));
   }
   .strip {
     display: grid;
@@ -695,7 +697,7 @@
   }
   @media (min-width: 2200px) {
     .main {
-      grid-template-columns: minmax(0, 1fr) 360px;
+      grid-template-columns: minmax(0, 1fr) 24em;
     }
   }
   /* Narrow page (high zoom): one column that scrolls. */
@@ -719,7 +721,7 @@
       text-overflow: ellipsis;
     }
     .name :global(svg) {
-      margin-left: 8px;
+      margin-left: calc(8px * var(--sp));
     }
     .rename {
       width: 100%;
@@ -736,7 +738,7 @@
     .toolbar {
       flex-direction: column;
       align-items: stretch;
-      gap: 4px;
+      gap: calc(4px * var(--sp));
     }
     .tools {
       justify-content: flex-end;

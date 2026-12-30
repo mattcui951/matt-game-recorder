@@ -167,8 +167,8 @@
     flex: none;
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 6px 12px;
+    gap: calc(8px * var(--sp));
+    padding: calc(6px * var(--sp)) calc(12px * var(--sp));
     /* On the dark media surface: always light text, whatever the theme. */
     --text: var(--media-ink);
     --text-3: var(--media-ink-2);
@@ -180,7 +180,7 @@
     left: 0;
     right: 0;
     bottom: 0;
-    padding: 28px 12px 10px;
+    padding: calc(28px * var(--sp)) calc(12px * var(--sp)) calc(10px * var(--sp));
     background: linear-gradient(to top, var(--media-scrim), transparent);
     transition: opacity 200ms;
   }
@@ -188,8 +188,8 @@
     opacity: 0;
   }
   .c-btn {
-    width: 32px;
-    height: 32px;
+    width: max(24px, calc(32px * var(--hk)));
+    height: max(24px, calc(32px * var(--hk)));
     display: grid;
     place-items: center;
     border-radius: var(--r-md);
@@ -199,7 +199,7 @@
     background: rgb(255 255 255 / 0.1);
   }
   .time {
-    font-size: 14px;
+    font-size: var(--fs-body);
   }
   .dim {
     color: var(--text-3);
@@ -212,11 +212,11 @@
     gap: 2px;
   }
   .rates button {
-    padding: 3px 7px;
+    padding: calc(3px * var(--sp)) calc(7px * var(--sp));
     border-radius: var(--r-sm);
-    font-family: var(--font-score);
+    font-family: var(--font-title);
     font-weight: 600;
-    font-size: 12px;
+    font-size: var(--fs-note);
     color: var(--text-3);
   }
   .rates button:hover {
@@ -227,7 +227,7 @@
     background: rgb(255 255 255 / 0.08);
   }
   .vol {
-    width: 90px;
+    width: min(calc(90px * var(--wk)), 100%);
     appearance: none;
     background: transparent;
     height: 16px;
@@ -242,7 +242,7 @@
     appearance: none;
     width: 12px;
     height: 12px;
-    margin-top: -4.5px;
+    margin-top: calc(-4.5px * var(--sp));
     border-radius: 50%;
     background: var(--text);
   }

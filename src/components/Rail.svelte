@@ -29,8 +29,8 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 4px;
-    padding: 10px 0;
+    gap: calc(4px * var(--sp));
+    padding: calc(10px * var(--sp)) 0;
     background: var(--bg-sunk);
     border-right: 1px solid var(--seam);
   }
@@ -39,8 +39,8 @@
   }
   .item {
     position: relative;
-    width: 40px;
-    height: 40px;
+    width: clamp(24px, calc(40px * var(--hk)), 46px);
+    height: clamp(24px, calc(40px * var(--hk)), 46px);
     display: grid;
     place-items: center;
     border-radius: var(--r-md);
@@ -58,7 +58,7 @@
   .item.on::before {
     content: '';
     position: absolute;
-    left: -8px;
+    left: calc(50% - 28px); /* the rail's left edge, whatever the button's size */
     top: 9px;
     bottom: 9px;
     width: 2px;

@@ -85,13 +85,13 @@
 <style>
   .assist {
     margin-top: 2px;
-    padding-top: 10px;
+    padding-top: calc(10px * var(--sp));
     border-top: 1px solid var(--seam);
   }
   .ip {
     display: grid;
-    gap: 8px;
-    padding: 12px 16px;
+    gap: calc(8px * var(--sp));
+    padding: calc(12px * var(--sp)) calc(16px * var(--sp));
     background: var(--panel);
     border: 1px solid var(--seam);
     border-radius: var(--r-lg);
@@ -101,15 +101,15 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: calc(12px * var(--sp));
   }
   .title {
-    font-family: var(--font-score);
+    font-family: var(--font-title);
     font-weight: 600;
-    font-size: 14px;
+    font-size: var(--fs-body);
   }
   .pct {
-    font-size: 16px;
+    font-size: var(--fs-title);
     color: var(--you);
   }
   .paused .pct {
@@ -131,16 +131,16 @@
     background: var(--warn);
   }
   .state {
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     color: var(--text-2);
   }
   .dim {
     color: var(--text-3);
-    font-size: 12.5px;
+    font-size: var(--fs-label);
   }
   .actions {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: calc(6px * var(--sp));
   }
 </style>

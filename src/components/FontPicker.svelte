@@ -84,10 +84,10 @@
   .trigger {
     display: flex;
     align-items: center;
-    gap: 8px;
-    width: 260px;
-    height: 34px;
-    padding: 0 10px;
+    gap: calc(8px * var(--sp));
+    width: min(20em, 78vw);
+    height: max(24px, calc(34px * var(--hk)));
+    padding: 0 calc(10px * var(--sp));
     background: var(--panel-2);
     border-radius: var(--r-md);
     box-shadow: inset 0 0 0 1px var(--seam);
@@ -100,19 +100,19 @@
   .name {
     flex: 1;
     min-width: 0;
-    font-size: 14px;
+    font-size: var(--fs-body);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .tag {
     flex: none;
-    font-size: 11px;
+    font-size: var(--fs-tag);
     color: var(--text-3);
   }
   .fp {
     display: grid;
-    gap: 8px;
+    gap: calc(8px * var(--sp));
   }
   .search {
     position: relative;
@@ -121,29 +121,30 @@
   .search :global(svg) {
     position: absolute;
     left: 10px;
-    top: 9px;
+    top: 50%;
+    translate: 0 -50%;
   }
   .search input {
     width: 100%;
-    padding-left: 30px;
+    padding-left: max(30px, calc(30px * var(--sp)));
   }
   .list {
     max-height: 300px;
     overflow: auto;
     display: grid;
     gap: 1px;
-    margin: 0 -4px;
+    margin: 0 calc(-4px * var(--sp));
   }
   .opt {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    min-height: 32px;
-    padding: 4px 8px;
+    gap: calc(10px * var(--sp));
+    min-height: calc(32px * var(--hk));
+    padding: calc(4px * var(--sp)) calc(8px * var(--sp));
     border-radius: var(--r-sm);
     color: var(--text);
-    font-size: 14.5px;
+    font-size: var(--fs-title);
     text-align: left;
   }
   .opt span:first-child {
@@ -160,8 +161,8 @@
     color: var(--you);
   }
   .empty {
-    margin: 8px;
+    margin: calc(8px * var(--sp));
     color: var(--text-3);
-    font-size: 12.5px;
+    font-size: var(--fs-label);
   }
 </style>

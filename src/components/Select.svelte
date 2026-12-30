@@ -37,8 +37,8 @@
   select {
     appearance: none;
     width: 100%;
-    height: 32px;
-    padding: 0 32px 0 10px;
+    height: max(24px, calc(32px * var(--hk)));
+    padding: 0 calc(32px * var(--sp)) 0 calc(10px * var(--sp));
     border-radius: var(--r-md);
     background: var(--bg-sunk);
     border: 1px solid var(--seam);
@@ -55,7 +55,9 @@
   .chev {
     position: absolute;
     right: 10px;
-    top: 9px;
+    top: 50%;
+    translate: 0 -50%;
+    display: grid;
     color: var(--text-3);
     pointer-events: none;
   }

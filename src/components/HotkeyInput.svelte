@@ -52,15 +52,15 @@
 
 <style>
   .hk {
-    height: 32px;
-    min-width: 140px;
-    padding: 0 12px;
+    height: max(24px, calc(32px * var(--hk)));
+    min-width: calc(140px * var(--wk));
+    padding: 0 calc(12px * var(--sp));
     border-radius: var(--r-md);
     background: var(--bg-sunk);
     border: 1px solid var(--seam);
     text-align: left;
     color: var(--text);
-    font-size: 13.5px;
+    font-size: var(--fs-body);
   }
   .hk.listening {
     border-color: var(--you);

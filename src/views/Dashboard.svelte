@@ -75,17 +75,17 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    height: 34px;
-    padding: 0 6px 0 12px;
+    height: max(24px, calc(34px * var(--hk)));
+    padding: 0 calc(6px * var(--sp)) 0 calc(12px * var(--sp));
     background: var(--bg-sunk);
     border-bottom: 1px solid var(--seam);
   }
   .live {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: calc(8px * var(--sp));
     color: var(--death);
-    font-size: 13px;
+    font-size: var(--fs-label);
   }
   .dot {
     width: 8px;
@@ -101,7 +101,7 @@
   }
   .x {
     width: 28px;
-    height: 26px;
+    height: calc(26px * var(--hk));
     display: grid;
     place-items: center;
     color: var(--text-3);
@@ -114,30 +114,30 @@
   .hero {
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 14px 14px 10px;
+    gap: calc(12px * var(--sp));
+    padding: calc(14px * var(--sp)) calc(14px * var(--sp)) calc(10px * var(--sp));
   }
   .hero img {
-    width: 52px;
-    height: 52px;
+    width: max(24px, calc(52px * var(--hk)));
+    height: max(24px, calc(52px * var(--hk)));
     border-radius: var(--r-md);
   }
   .who {
     display: grid;
   }
   .champ {
-    font-family: var(--font-score);
+    font-family: var(--font-display);
     font-weight: 700;
-    font-size: 20px;
+    font-size: var(--fs-page);
   }
   .mode {
     color: var(--text-3);
-    font-size: 12.5px;
+    font-size: var(--fs-label);
   }
   .score {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    margin: 0 14px;
+    margin: 0 calc(14px * var(--sp));
     border: 1px solid var(--seam);
     border-radius: var(--r-lg);
     background: var(--panel);
@@ -145,16 +145,17 @@
   .cell {
     display: grid;
     justify-items: center;
-    padding: 10px 0 8px;
+    padding: calc(10px * var(--sp)) 0 calc(8px * var(--sp));
     color: var(--text-3);
-    font-size: 11.5px;
+    font-size: var(--fs-note);
     border-left: 1px solid var(--seam);
   }
   .cell:first-child {
     border-left: 0;
   }
   .big {
-    font-size: 30px;
+    font-size: var(--fs-hero);
+    font-family: var(--font-display);
     line-height: 1.1;
     color: var(--text);
   }
@@ -170,10 +171,10 @@
   .feed-head {
     display: flex;
     justify-content: space-between;
-    padding: 16px 14px 6px;
-    font-family: var(--font-score);
+    padding: calc(16px * var(--sp)) calc(14px * var(--sp)) calc(6px * var(--sp));
+    font-family: var(--font-title);
     font-weight: 600;
-    font-size: 13px;
+    font-size: var(--fs-label);
   }
   .dim {
     color: var(--text-3);
@@ -183,17 +184,17 @@
   .feed {
     list-style: none;
     margin: 0;
-    padding: 0 8px 12px;
+    padding: 0 calc(8px * var(--sp)) calc(12px * var(--sp));
     overflow: auto;
     flex: 1;
   }
   .feed li {
     display: grid;
-    grid-template-columns: 22px 1fr auto;
+    grid-template-columns: calc(22px * var(--wk)) 1fr auto;
     align-items: center;
-    gap: 8px;
-    height: 32px;
-    padding: 0 8px;
+    gap: calc(8px * var(--sp));
+    height: max(24px, calc(32px * var(--hk)));
+    padding: 0 calc(8px * var(--sp));
     border-radius: var(--r-md);
     color: var(--c);
     animation: slide 300ms var(--ease-out);
@@ -209,20 +210,20 @@
   }
   .t {
     color: var(--text-3);
-    font-size: 12.5px;
+    font-size: var(--fs-label);
   }
   .none {
     color: var(--text-3) !important;
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     display: block !important;
     height: auto !important;
-    padding: 8px !important;
+    padding: calc(8px * var(--sp)) !important;
   }
   .bm {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 10px 14px;
+    gap: calc(8px * var(--sp));
+    padding: calc(10px * var(--sp)) calc(14px * var(--sp));
     border-top: 1px solid var(--seam);
     color: var(--death);
     font-weight: 600;
