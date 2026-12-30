@@ -16,22 +16,24 @@ Version: 1.2.7
   quit and reopen once (said in the release notes). From 1.1.1 on, Mac updates restart by
   themselves.
 - Appearance settings (branch `mattcui951/appearance-settings`, not released): all ten steps of the
-  plan are done and wait for review. Readable colours and a text colour choice,
-  text size, spacing, match details, bundled fonts, the new Appearance page with "Use the old look",
-  layouts that fold by container width, and window sizes that fit the screen. A Zoom row on the
-  page replaces "Interface size". The approved new labels are in (Manual clip and Manual marks, F8
-  clips titled "Bookmark", "Montage" in English), all eight languages; the other six are listed in
-  `D:/MattGameRecorder-appearance/review-2/translations.md`. The release notes
-  line is in `D:/MattGameRecorder-appearance/review-2/REPORT.md`.
+  plan and the review corrections are done and wait for the last review. Readable colours and a text
+  colour choice, text size, spacing, match details, bundled fonts, the new Appearance page with
+  "Use the old look", layouts that fold by container width, and window sizes that fit the screen. A
+  Zoom row on the page replaces "Interface size". The approved new labels are in, all eight
+  languages; the other six are listed in `D:/MattGameRecorder-appearance/review-2/translations.md`.
+  Accents and the manual mark colour keep 4.5:1 on the surfaces; text on a tint of its own colour is
+  accepted down to 3:1. The check in the real window is in
+  `D:/MattGameRecorder-appearance/review-3/REPORT.md`, the release notes line in
+  `review-2/REPORT.md`.
 
 ## Unverified
 
-- Appearance settings: browser preview and unit tests only, never the real window on Windows or
-  macOS. To try by hand before a release: no flash at first start, both windows while a setting
-  changes, settings kept after a restart, the two windows' opening sizes, moving between monitors
-  with different scaling, a 1.2.7 settings file and going back to 1.2.7. The new Windows
-  notification texts, a new F8 clip's title and file name, and a new Outplayed import's label need
-  the real app. The new translations other than Chinese have not been read by native speakers.
+- Appearance settings: checked in a separate copy of the app on Windows (3440x1440 at 125%, copied
+  matches), not on macOS or during a game. By hand before a release: no flash at first start, moving
+  between monitors with different scaling, going back to 1.2.7, the Windows colour picker, the new
+  notification texts, a new F8 clip's title and file name, a new Outplayed import's label and the
+  heading of a full-session match. The new translations other than Chinese have not been read by
+  native speakers.
 
 - Highlights only repair (branch `mattcui951/highlights-only`, not released): unit tests, the
   capture fixture (including starting and dropping a full-match file mid-capture) and a browser
@@ -79,6 +81,7 @@ Version: 1.2.7
 
 ## Known issues
 
+- The last time label of the match timeline can be cut off at the right edge ("10:0" for 10:00).
 - Black stretches inside a real match (seen 11-15 Match 01, about 19%) happen while the champion
   stands in the fountain, so most likely the player was tabbed out of fullscreen League. A
   minimized mock game does not reproduce it (Windows keeps the last frame).
