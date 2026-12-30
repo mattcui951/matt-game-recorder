@@ -79,6 +79,24 @@ fn handle_cli(core: &std::sync::Arc<core::Core>, args: &[String]) -> bool {
     false
 }
 
+/// The single-instance callback. It runs inside a window message, possibly while this same thread
+/// is still creating a window: opening another one here would wait for itself forever. So it only
+/// starts a thread and returns.
+fn on_second_launch(app: &tauri::AppHandle, args: Vec<String>, _cwd: String) {
+    let app = app.clone();
+    std::thread::spawn(move || second_launch(&app, &args));
+}
+
+fn second_launch(app: &tauri::AppHandle, args: &[String]) {
+    if let Some(core) = core::get() {
+        if !handle_cli(core, args) {
+            core.show_main();
+        }
+    } else if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+    }
+}
+
 pub fn run() {
     init_logging();
     // After an update the installer restarts us with the old arguments; show the window anyway.
@@ -90,15 +108,7 @@ pub fn run() {
     let started_minimized = std::env::args().any(|a| a == "--minimized") && !just_updated;
 
     let app = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            if let Some(core) = core::get() {
-                if !handle_cli(core, &args) {
-                    core.show_main();
-                }
-            } else if let Some(w) = app.get_webview_window("main") {
-                let _ = w.show();
-            }
-        }))
+        .plugin(tauri_plugin_single_instance::init(on_second_launch))
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--minimized"])))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())

@@ -22,7 +22,7 @@ static CORE: OnceLock<Arc<Core>> = OnceLock::new();
 /// Debug builds get a WebView data folder of their own, so a test run never changes what the
 /// installed app's windows remember; and the DevTools port when `MGR_DEVTOOLS_PORT` is set.
 fn with_debug_port<'a>(b: WebviewWindowBuilder<'a, tauri::Wry, AppHandle>) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
-    #[cfg(debug_assertions)]
+    #[cfg(all(debug_assertions, not(test)))]
     {
         let b = b.data_directory(crate::paths::config_dir().join("webview-dev"));
         #[cfg(windows)]
@@ -34,8 +34,12 @@ fn with_debug_port<'a>(b: WebviewWindowBuilder<'a, tauri::Wry, AppHandle>) -> We
         }
         b
     }
-    #[cfg(not(debug_assertions))]
-    b
+    #[cfg(all(not(debug_assertions), not(test)))]
+    {
+        b
+    }
+    #[cfg(test)]
+    b.data_directory(std::env::temp_dir().join("mgr-test-webview"))
 }
 
 #[cfg(windows)]
@@ -110,8 +114,30 @@ pub struct Core {
     pub status: RwLock<Status>,
     pub media_url: RwLock<String>,
     pub cmd: Mutex<Option<Sender<Cmd>>>,
+    main_window: Mutex<MainWindow>,
     in_game_hotkeys: AtomicBool,
     quitting: AtomicBool,
+}
+
+/// Never hold its lock during a call that can wait for the main thread.
+#[derive(Default)]
+struct MainWindow {
+    /// The window is being created.
+    opening: bool,
+    /// It was asked for again meanwhile.
+    again: bool,
+}
+
+/// Ends a creation of the main window on drop, so also after an error or a panic.
+struct Opening<'a>(&'a Core);
+
+impl Drop for Opening<'_> {
+    fn drop(&mut self) {
+        let state = std::mem::take(&mut *self.0.main_window.lock());
+        if state.again {
+            self.0.focus_main();
+        }
+    }
 }
 
 /// Hotkey actions. Several can share one key; the game loop decides by context.
@@ -141,6 +167,7 @@ impl Core {
             status: RwLock::new(Status { state: "idle".into(), events_status: "idle".into(), ..Default::default() }),
             media_url: RwLock::new(String::new()),
             cmd: Mutex::new(None),
+            main_window: Mutex::default(),
             in_game_hotkeys: AtomicBool::new(false),
             quitting: AtomicBool::new(false),
         });
@@ -182,14 +209,36 @@ impl Core {
 
     // ---------- windows ----------
 
+    /// Bring the main window to the front. False if there is none.
+    fn focus_main(&self) -> bool {
+        let Some(w) = self.app.get_webview_window("main") else { return false };
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+        true
+    }
+
     /// Show the main window, creating it if it was closed (closing frees the webview's memory).
+    /// Any thread may call this at any time; only one creates the window.
     pub fn show_main(&self) {
-        if let Some(w) = self.app.get_webview_window("main") {
-            let _ = w.unminimize();
-            let _ = w.show();
-            let _ = w.set_focus();
+        if self.focus_main() {
             return;
         }
+        {
+            let mut state = self.main_window.lock();
+            if state.opening {
+                state.again = true;
+                return;
+            }
+            // Another thread may have finished creating it since the first look.
+            state.opening = self.app.get_webview_window("main").is_none();
+            if !state.opening {
+                drop(state);
+                self.focus_main();
+                return;
+            }
+        }
+        let _opening = Opening(self);
         let built = WebviewWindowBuilder::new(&self.app, "main", WebviewUrl::App("index.html".into()))
             .title("Matt Game Recorder")
             .inner_size(1440.0, 900.0)
@@ -404,5 +453,158 @@ impl Core {
             log::info!("retention: {removed} recordings moved to Recently deleted, {purged} removed for good");
             self.library_changed();
         }
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+    use std::os::windows::ffi::OsStrExt;
+    use std::path::Path;
+    use std::time::Duration;
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::{GetLastError, LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{FindWindowExW, FindWindowW, HWND_MESSAGE, SendMessageTimeoutW, SMTO_NORMAL, WM_COPYDATA};
+
+    /// Tauri's dialogs need common controls 6, which the app gets from its manifest. Ask the
+    /// linker for one next to the test program too, or Windows refuses to start it.
+    #[used]
+    #[link_section = ".drectve"]
+    static MANIFEST: [u8; 168] = *b" /MANIFESTDEPENDENCY:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\" ";
+
+    fn wide(s: &str) -> Vec<u16> {
+        std::ffi::OsStr::new(s).encode_wide().chain([0]).collect()
+    }
+
+    /// Compile the stand-in WebView2 runtime and make this process use it, so no browser starts.
+    fn use_stub_webview2(dir: &Path) {
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        let bin = dir.join("EBWebView").join("x64");
+        std::fs::create_dir_all(&bin).unwrap();
+        let built = std::process::Command::new("rustc")
+            .args(["--edition", "2021", "--crate-type", "cdylib", "-C", "panic=abort", "-o"])
+            .arg(bin.join("EmbeddedBrowserWebView.dll"))
+            .arg("-C")
+            .arg(format!("link-arg={}", fixtures.join("webview2_stub.res").display()))
+            .arg(fixtures.join("webview2_stub.rs"))
+            .output()
+            .unwrap();
+        assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
+        std::env::set_var("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", dir);
+        // Never go on with the real runtime: it would start a browser.
+        assert_eq!(tauri::webview_version().unwrap(), "999.0.0.0");
+    }
+
+    /// What a second launch of the app does (tauri-plugin-single-instance): hand over its
+    /// arguments with WM_COPYDATA and wait. Returns the Windows error if nobody answers.
+    fn second_launch(identifier: &str) -> Result<(), u32> {
+        let (class, name) = (wide(&format!("{identifier}-sic")), wide(&format!("{identifier}-siw")));
+        let data = b"C:\\\0app.exe";
+        #[repr(C)]
+        struct CopyData(usize, u32, *const u8);
+        // The plugin's id for NUL-separated arguments.
+        let copy = CopyData(1543, data.len() as u32, data.as_ptr());
+        unsafe {
+            let hwnd = FindWindowW(PCWSTR(class.as_ptr()), PCWSTR(name.as_ptr())).unwrap();
+            let sent = SendMessageTimeoutW(hwnd, WM_COPYDATA, WPARAM(0), LPARAM(&copy as *const _ as isize), SMTO_NORMAL, 8_000, None);
+            if sent.0 == 0 { Err(GetLastError().0) } else { Ok(()) }
+        }
+    }
+
+    /// The stub makes one window for each webview it is asked for.
+    fn webviews_created() -> usize {
+        let name = wide(&format!("mgr-webview2-stub-{}", std::process::id()));
+        let next = |after| unsafe { FindWindowExW(Some(HWND_MESSAGE), after, PCWSTR::null(), PCWSTR(name.as_ptr())) }.ok();
+        std::iter::successors(next(None), |w| next(Some(*w))).count()
+    }
+
+    fn wait_for<T>(or_else: &str, ready: impl Fn() -> Option<T>) -> T {
+        for _ in 0..200 {
+            if let Some(found) = ready() {
+                return found;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        panic!("{or_else}");
+    }
+
+    /// A second launch while the main window is still being created must not freeze the app, and
+    /// the window is created once however many ask for it. One test, as a process has one app.
+    #[test]
+    fn main_window_opens_once_and_a_second_launch_never_freezes_the_main_thread() {
+        let id = format!("com.matt.gamerecorder.test-{}", uuid::Uuid::new_v4().simple());
+        let tmp = std::env::temp_dir().join(&id);
+        use_stub_webview2(&tmp.join("webview2"));
+
+        let (identifier, library) = (id.clone(), tmp.join("library"));
+        std::thread::spawn(move || {
+            let mut context = tauri::generate_context!();
+            context.config_mut().identifier = identifier;
+            tauri::Builder::default()
+                .any_thread()
+                .plugin(tauri_plugin_single_instance::init(crate::on_second_launch))
+                .setup(move |app| {
+                    let core = Arc::new(Core {
+                        app: app.handle().clone(),
+                        settings: RwLock::default(),
+                        library: Library::new(library),
+                        jobs: Jobs::default(),
+                        status: RwLock::default(),
+                        media_url: RwLock::default(),
+                        cmd: Mutex::new(None),
+                        main_window: Mutex::default(),
+                        in_game_hotkeys: AtomicBool::new(false),
+                        quitting: AtomicBool::new(false),
+                    });
+                    let _ = CORE.set(core.clone());
+                    core.show_main();
+                    Ok(())
+                })
+                .build(context)
+                .unwrap()
+                .run(|_, _| {});
+        });
+
+        let core = wait_for("the main window was never created", || get().filter(|_| webviews_created() == 1));
+
+        let answered = "the main thread stopped answering (1460 = timed out)";
+        assert_eq!((second_launch(&id), second_launch(&id)), (Ok(()), Ok(())), "{answered}");
+        // The stub makes every creation fail, and nothing retries.
+        let idle = || (!core.main_window.lock().opening).then_some(());
+        wait_for("the first creation never ended", idle);
+        assert_eq!(webviews_created(), 1);
+
+        // The same while another window is being created and there is no main window.
+        std::thread::spawn(|| {
+            let core = get().unwrap();
+            let _ = core.create_window(WebviewWindowBuilder::new(&core.app, "dashboard", WebviewUrl::default()));
+        });
+        wait_for("the dashboard was never created", || (webviews_created() == 2).then_some(()));
+        assert_eq!(second_launch(&id), Ok(()), "{answered}");
+        wait_for("the second launch did not open the main window", || (webviews_created() == 3).then_some(()));
+        wait_for("the second creation never ended", idle);
+
+        // Several calls at once lead to one creation.
+        let start = std::sync::Barrier::new(5);
+        std::thread::scope(|s| {
+            for _ in 0..5 {
+                s.spawn(|| {
+                    start.wait();
+                    core.show_main();
+                });
+            }
+        });
+        wait_for("the third creation never ended", idle);
+        assert_eq!(webviews_created(), 4);
+        assert!(!core.main_window.lock().again);
+
+        // A panic during the creation must not block the next one.
+        core.main_window.lock().opening = true;
+        let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _opening = Opening(core);
+            panic!("expected by this test");
+        }));
+        assert!(panicked.is_err() && idle().is_some());
+        let _ = std::fs::remove_dir_all(tmp.join("library"));
     }
 }
