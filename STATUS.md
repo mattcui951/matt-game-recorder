@@ -1,7 +1,7 @@
 # Status
 
 Updated: 2026-12-30
-Version: 1.2.6
+Version: 1.2.7
 
 ## In progress
 
@@ -46,7 +46,6 @@ Version: 1.2.6
 
 ## Next
 
-- Release the startup freeze fix.
 - Enable Teamfight Tactics in Settings > Games in the official Windows app. Verify that
   a real standard match saves with game-only audio.
   Check early elimination, spectating and reconnects before broadening mode support.
@@ -67,7 +66,7 @@ Version: 1.2.6
 
 ## Recently done
 
-- (unreleased) A second launch while a window was being created froze the app for good, and a
+- (1.2.7, 2026-12-30) A second launch while a window was being created froze the app for good, and a
   recording in progress was never finished (seen 2026-12-29). The single-instance callback now
   only starts a thread, and only one creation of the main window runs at a time. The unit test
   runs both against a stand-in WebView2 and needs `rustc` on the PATH.
