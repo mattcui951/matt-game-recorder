@@ -469,6 +469,59 @@ test('library rows keep Length and Size right of the dashed divider and the tags
   assert.ok(cut > 0, 'no width shortened a tag');
 });
 
+test("the library header's tabs and toolbar never overlap", { timeout: 600_000 }, async () => {
+  const looks = [[80, 'standard'], [80, 'spacious'], [100, 'standard'], [100, 'spacious'], [125, 'spacious']].map(([textSize, density]) => ({ fontScore: '', textSize, density }));
+  looks.push({ fontScore: 'Rajdhani', textSize: 90, density: 'standard' }); // the old look
+  const lines = [0, 0];
+  for (const lang of ['zh-CN', 'en', 'es', 'ru']) {
+    const page = await preview.open({ lang });
+    await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important }' });
+    // A ResizeObserver loop reaches the window as an error, not the page as an exception.
+    await page.evaluate(() => addEventListener('error', (e) => (window.failed ??= []).push(e.message)));
+    await go(page, { name: 'library', tab: 'sessions' });
+    for (const look of looks) {
+      await setAppearance(page, look);
+      for (const width of [600, 810, 850, 990, 1090, 1290, 1440]) {
+        await page.setViewportSize({ width, height: 660 });
+        await settle(page, 30);
+        const got = await page.evaluate(() => {
+          const boxes = [...document.querySelectorAll('.head button, .head input, .head select')]
+            .filter((e) => !e.closest('.pop') && e.checkVisibility())
+            .map((e) => ({ name: e.getAttribute('aria-label') || e.textContent.trim(), ...e.getBoundingClientRect().toJSON() }));
+          const overlaps = [];
+          boxes.forEach((a, i) => {
+            for (const b of boxes.slice(i + 1))
+              if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5) overlaps.push(`${a.name} / ${b.name}`);
+          });
+          return { overlaps, two: document.querySelector('.find').getBoundingClientRect().top >= document.querySelector('.tabs').getBoundingClientRect().bottom - 0.5 };
+        });
+        assert.deepEqual(got.overlaps, [], `${lang} ${look.textSize}% ${look.density} ${width}px`);
+        lines[+got.two]++;
+      }
+    }
+    assert.deepEqual([page.errors, await page.evaluate(() => window.failed ?? [])], [[], []], lang);
+    await page.context().close();
+  }
+  assert.ok(lines[0] && lines[1], 'both one and two lines were measured');
+
+  // Wrapped above 62em: Montage and Import sit at the left and their panels stay inside the window.
+  const page = await preview.open({ lang: 'en', w: 990, h: 660 });
+  await setAppearance(page, { textSize: 100, density: 'spacious' });
+  for (const nth of [0, 1]) {
+    await go(page, { name: 'library', tab: 'sessions' });
+    const button = page.locator(`.find .pop-root > button >> nth=${nth}`);
+    await button.click();
+    await settle(page);
+    const [b, pop] = [await button.boundingBox(), await page.locator('.find .pop').boundingBox()];
+    const tabs = await page.locator('.tabs').boundingBox();
+    assert.ok(b.y >= tabs.y + tabs.height - 0.5, 'the toolbar is on its own line');
+    assert.ok(pop.x >= 0 && pop.y >= 0 && pop.x + pop.width <= 990 && pop.y + pop.height <= 660, `panel ${nth}: ${JSON.stringify(pop)}`);
+    assert.ok(Math.abs(pop.x - b.x) < 1, `panel ${nth} does not open rightwards: ${pop.x} against ${b.x}`);
+  }
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test('Text size and Zoom apply on release; keys, clicks and buttons apply at once', async () => {
   const page = await preview.open();
   await show(page, 'settings-appearance');

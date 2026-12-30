@@ -293,17 +293,32 @@
   const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
   const activeFilters = $derived(games.length + kinds.length + champions.length + (result === 'all' ? 0 : 1));
   const clearFilters = () => ((games = []), (kinds = []), (champions = []), (result = 'all'));
+
+  // CSS cannot tell that the toolbar has wrapped under the tabs, so the header is measured.
+  let tabsNav = $state<HTMLElement>();
+  let findBar = $state<HTMLElement>();
+  let headW = $state(0);
+  let headH = $state(0);
+  let stacked = $state(false);
+  $effect(() => {
+    void [headW, headH, findBar];
+    // Next frame: changing the header inside its own resize notice makes the browser report a loop.
+    const frame = requestAnimationFrame(() => {
+      stacked = !!findBar && !!tabsNav && findBar.offsetTop > tabsNav.offsetTop + tabsNav.offsetHeight / 2;
+    });
+    return () => cancelAnimationFrame(frame);
+  });
 </script>
 
 <section class="lib">
-  <header class="head">
-    <nav class="tabs" aria-label={t.library.sections}>
+  <header class="head" class:stacked bind:clientWidth={headW} bind:clientHeight={headH}>
+    <nav class="tabs" aria-label={t.library.sections} bind:this={tabsNav}>
       <button class:on={tab === 'sessions'} onclick={() => go({ name: 'library', tab: 'sessions' })}>{t.library.sessions}</button>
       <button class:on={tab === 'favorites'} onclick={() => go({ name: 'library', tab: 'favorites' })}>{t.library.favorites} <span class="num count">{favorites.length}</span></button>
       <button class:on={tab === 'deleted'} onclick={() => go({ name: 'library', tab: 'deleted' })}>{t.library.deleted} <span class="num count">{deleted.length}</span></button>
     </nav>
     {#if tab === 'sessions'}
-      <div class="find">
+      <div class="find" bind:this={findBar}>
         <Popover bind:open={supercutOpen} width={360}>
           {#snippet anchor(toggleOpen)}
             <button class="btn ghost sm squeeze" onclick={toggleOpen} aria-label={t.supercut.button} title={t.supercut.button}><Icon name="bolt" size={15} /><span class="b-lbl">{t.supercut.button}</span></button>
@@ -660,6 +675,7 @@
   }
   .head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: calc(16px * var(--sp));
@@ -707,7 +723,8 @@
   .find {
     display: flex;
     flex: 1;
-    min-width: 0;
+    /* Too wide for the room beside the tabs, the toolbar takes the next line. */
+    min-width: min-content;
     justify-content: flex-end;
     gap: calc(6px * var(--sp));
     align-items: center;
@@ -734,8 +751,38 @@
     flex-shrink: 0;
   }
   .find > .search {
-    flex: 0 1 15em;
+    /* Shrinks to its minimum before the gap below gives way. */
+    flex: 0 1000 15em;
     min-width: 8em;
+  }
+  /* Beside the tabs the toolbar keeps the header's gap inside itself, where it can close up,
+     so the toolbar only wraps once it would reach the tabs. */
+  .head:has(.find) {
+    column-gap: 0;
+  }
+  .find::before {
+    content: '';
+    flex: 0 1 calc(16px * var(--sp));
+    margin-right: calc(-6px * var(--sp));
+  }
+  .stacked .find::before {
+    display: none;
+  }
+  /* The toolbar on its own line under the tabs. */
+  .head.stacked {
+    padding-bottom: 6px;
+    row-gap: 0;
+  }
+  .stacked .find {
+    justify-content: flex-start;
+  }
+  .stacked .search {
+    flex: 1 1 8em;
+  }
+  /* Supercut and Import sit at the left here, so their panels open rightwards. */
+  .stacked .find > :global(.pop-root:nth-child(-n + 2) .pop) {
+    left: 0;
+    right: auto;
   }
   .sel-on {
     background: var(--you);
@@ -1451,21 +1498,11 @@
   /* Tabs above the toolbar, rows without tags. */
   @container lib (max-width: 62em) {
     .head {
-      flex-wrap: wrap;
       padding-bottom: 6px;
       row-gap: 0;
     }
     .find {
       flex: 1 1 100%;
-      justify-content: flex-start;
-    }
-    .find > .search {
-      flex: 1 1 8em;
-    }
-    /* Supercut and Import sit at the left here, so their panels open rightwards. */
-    .find > :global(.pop-root:nth-child(-n + 2) .pop) {
-      left: 0;
-      right: auto;
     }
     .row {
       --cols: min(var(--thumb), 17cqw) calc(40px * var(--hk)) minmax(0, 1fr) var(--res) 8em 5.5em calc(30px * var(--hk));

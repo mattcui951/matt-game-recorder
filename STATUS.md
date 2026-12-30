@@ -25,7 +25,9 @@ Version: 1.2.7
   accepted down to 3:1. The check in the real window is in
   `D:/MattGameRecorder-appearance/review-3/REPORT.md` (the two sliders, which apply when let go:
   `review-4/REPORT.md`), the release notes line in
-  `review-2/REPORT.md`.
+  `review-2/REPORT.md`. Also on the branch: the tags of a library row stay left of the receipt's
+  divider, and the library toolbar moves under the tabs when the two do not fit on one line (1.2.8
+  overlaps them at page widths 910 to 990 in some languages).
 
 ## Unverified
 
@@ -82,6 +84,8 @@ Version: 1.2.7
 
 ## Known issues
 
+- Library at page widths 550 to 710 (high zoom): in some languages and sizes the Select button, and
+  once the grid button, is cut off at the right edge of the toolbar line.
 - Black stretches inside a real match (seen 11-15 Match 01, about 19%) happen while the champion
   stands in the fountain, so most likely the player was tabbed out of fullscreen League. A
   minimized mock game does not reproduce it (Windows keeps the last frame).
