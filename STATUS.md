@@ -20,9 +20,9 @@ Version: 1.2.7
 
 - Highlights only repair (branch `mattcui951/highlights-only`, not released): unit tests, the
   capture fixture (including starting and dropping a full-match file mid-capture) and a browser
-  preview passed. The mock match was not run because the installed app was running, so clip
-  length, sound, event position, the 180 s fallback and the notifications are unproven in the
-  app. The new turret names (`_TOrder_`, `_TChaos_`) need one real match (`app.log` names an
+  preview passed. The mock match (plan test 8, 2026-12-30, debug test copy) also passed: clip
+  lengths, sound, event positions, the 180 s fallback and the notification texts. Still unproven:
+  a real match and the new turret names (`_TOrder_`, `_TChaos_`; `app.log` names an
   unrecognized structure). Then the owner plays one match in Highlights only. New translations
   have not been read by native speakers.
 
