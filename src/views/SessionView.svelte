@@ -30,7 +30,8 @@
   let seekN = 0;
   const seek = (t: number, play = false) => (seekReq = { t, n: ++seekN, play });
   $effect(() => {
-    if (at !== undefined && rec) seek(at);
+    // Only in the recording the time belongs to, not in one switched to afterwards.
+    if (at !== undefined && rec && rec.id === (recordingId ?? rec.id)) seek(at);
   });
 
   let sprite = $state<string | null>(null);
@@ -49,12 +50,30 @@
   // have are ignored there; picking none of what it has shows everything.
   let only = $state<string[]>([...(app.settings?.ui.timelineFilter ?? [])]);
   $effect(() => setUiPref('timelineFilter', [...only]));
+  // A match kept only as clips lists the moments of all of them; the timeline shows the open one.
+  const moments = $derived.by(() => {
+    const isClip = (r: Recording) => r.kind === 'highlight' || r.kind === 'manual';
+    const all = rec && isClip(rec) && !recs.some((r) => r.kind === 'match' || r.kind === 'session');
+    const from = all ? recs.filter(isClip) : rec ? [rec] : [];
+    // Older clips do not know their place in the match; those keep clip times and clip order.
+    const timed = all && from.every((r) => r.matchStart != null);
+    const list = from.flatMap((r) => r.events.map((e) => ({ e, r, at: (timed ? r.matchStart! : 0) + e.t })));
+    return timed ? list.sort((a, b) => a.at - b.at) : list;
+  });
   const counts = $derived(
-    (rec?.events ?? []).reduce<Record<string, number>>((c, e) => ((c[filterKey(e)] = (c[filterKey(e)] ?? 0) + 1), c), {}),
+    moments.reduce<Record<string, number>>((c, { e }) => ((c[filterKey(e)] = (c[filterKey(e)] ?? 0) + 1), c), {}),
   );
   const kindsHere = $derived(FILTER_KINDS.filter((k) => counts[k]));
   const picked = $derived(only.filter((k) => counts[k]));
   const shown = $derived((rec?.events ?? []).filter((e) => !picked.length || picked.includes(filterKey(e))));
+  const shownMoments = $derived(moments.filter(({ e }) => !picked.length || picked.includes(filterKey(e))));
+  function openMoment({ e, r }: (typeof moments)[number]) {
+    selectedId = r.id;
+    seek(Math.max(0, e.t - e.before), true);
+    // Narrow page: the list sits below the video. Wide page: nothing scrolls, so nothing moves.
+    video?.scrollIntoView({ block: 'start' });
+  }
+  let video = $state<HTMLDivElement>();
   const pick = (k: string) => (only = only.includes(k) ? only.filter((x) => x !== k) : [...only, k]);
   const current = $derived(rec?.events.findLast((e) => e.t - e.before <= time + 0.25 && e.t + e.after >= time - 0.25));
 
@@ -65,12 +84,6 @@
   let trimName = $state('');
   let selection = $state<{ a: number; b: number }[]>([]);
   let timeline = $state<ReturnType<typeof Timeline>>();
-  let video = $state<HTMLDivElement>();
-  function openMoment(e: Recording['events'][number]) {
-    seek(Math.max(0, e.t - e.before), true);
-    // Narrow page: the list sits below the video. Wide page: nothing scrolls, so nothing moves.
-    video?.scrollIntoView({ block: 'start' });
-  }
   let player = $state<ReturnType<typeof Player>>();
   let busy = $state(false);
 
@@ -284,7 +297,7 @@
                 </div>
               {:else if kindsHere.length}
                 <div class="filters" role="group" aria-label={t.session.filter}>
-                  <button class="fchip all" class:on={!picked.length} aria-pressed={!picked.length} onclick={() => (only = [])}>{t.session.tabAll}<span class="num n">{rec.events.length}</span></button>
+                  <button class="fchip all" class:on={!picked.length} aria-pressed={!picked.length} onclick={() => (only = [])}>{t.session.tabAll}<span class="num n">{moments.length}</span></button>
                   {#each kindsHere as k (k)}
                     <button class="fchip" class:on={only.includes(k)} aria-pressed={only.includes(k)} style="--c:{meta(k).color}" onclick={() => pick(k)}>
                       <Icon name={meta(k).icon} size={13} /><span>{t.filters[k] ?? meta(k).label}</span><span class="num n">{counts[k]}</span>
@@ -325,19 +338,20 @@
       </div>
 
       <aside class="side">
-        <div class="side-title head">{t.session.moments} <span class="num dim">{shown.length}</span></div>
+        <div class="side-title head">{t.session.moments} <span class="num dim">{shownMoments.length}</span></div>
         <ol class="moments">
-          {#each shown as e (e)}
+          {#each shownMoments as item (item.e)}
+            {@const e = item.e}
             {@const m = meta(e.kind)}
             <li>
-              <button class="moment" class:live={current === e} style="--c:{m.color}" onclick={() => openMoment(e)}>
+              <button class="moment" class:live={current === e} style="--c:{m.color}" onclick={() => openMoment(item)}>
                 <span class="m-icon"><Icon name={m.icon} size={15} /></span>
                 <span class="m-label">{eventLabel(e)}</span>
-                <span class="m-t num">{clock(e.t)}</span>
+                <span class="m-t num">{clock(item.at)}</span>
               </button>
             </li>
           {:else}
-            <li class="none">{rec.events.length ? t.session.nothingInFilter : session.game === TFT ? t.dashboard.noBookmarks : t.session.noGameEvents}</li>
+            <li class="none">{moments.length ? t.session.nothingInFilter : session.game === TFT ? t.dashboard.noBookmarks : t.session.noGameEvents}</li>
           {/each}
         </ol>
         {#if recs.length > 1}

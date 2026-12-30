@@ -14,17 +14,19 @@
     for (const e of rec.events) m.set(filterKey(e), (m.get(filterKey(e)) ?? 0) + 1);
     return [...m.entries()].slice(0, 4);
   });
+  // Clips of one match often share a title; their time in the match tells them apart.
+  const name = $derived(displayTitle(rec.title) + (rec.matchStart != null ? ` · ${clock(rec.matchStart)}` : ''));
   const src = $derived(rec.kind === 'screenshot' ? mediaSrc(rec, rec.file) : mediaSrc(rec, rec.thumb));
 </script>
 
-<button class="tile" class:active class:compact {onclick} title={displayTitle(rec.title)}>
+<button class="tile" class:active class:compact {onclick} title={name}>
   <div class="thumb zoom">
     {#if src}<img {src} alt="" loading="lazy" draggable="false" />{/if}
     {#if rec.kind !== 'screenshot'}<span class="dur num">{clock(rec.duration)}</span>{/if}
     {#if rec.favorite}<span class="fav"><Icon name="star-on" size={14} /></span>{/if}
   </div>
   <div class="meta">
-    <span class="title">{displayTitle(rec.title)}</span>
+    <span class="title">{name}</span>
     <span class="sub">
       {#if game}<span>{gameName(game)}</span>{/if}
       <span class="kind">{t.kinds[rec.kind] ?? rec.kind}</span>

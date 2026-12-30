@@ -9,6 +9,8 @@ export type GameSettings = {
   collectApm: boolean;
   captureCursor: boolean;
   captureMode: 'manual' | 'highlights' | 'match' | 'session';
+  /** Highlights without event data. */
+  noEvents: 'match' | 'nothing';
   events: Record<string, boolean>;
   timing: Record<string, Timing>;
   hotkeys: {
@@ -147,6 +149,8 @@ export type Recording = {
   height: number;
   fps: number;
   codec: string;
+  /** Highlight and manual clips: where the clip starts in the match's recording, in seconds. */
+  matchStart?: number;
   favorite: boolean;
   events: RecEvent[];
   apm?: number[];

@@ -123,6 +123,10 @@
     { id: 'session', label: t.settings.lol.modeSession, hint: t.settings.lol.modeSessionHint },
     { id: 'match', label: t.settings.lol.modeMatch, hint: t.settings.lol.modeMatchHint },
   ] as const);
+  const NO_EVENTS = $derived([
+    { id: 'match', label: t.settings.lol.noEventsMatch, hint: t.settings.lol.noEventsMatchHint },
+    { id: 'nothing', label: t.settings.lol.noEventsNothing, hint: t.settings.lol.noEventsNothingHint },
+  ] as const);
 
   async function pickFolder(): Promise<string | null> {
     const r = await openDialog({ directory: true, multiple: false, defaultPath: s.storage.mediaFolder });
@@ -451,6 +455,15 @@
             <button class="mcard" class:on={g.captureMode === m.id} onclick={() => set((x) => (x.games.lol.captureMode = m.id))}><span class="radio"></span><strong>{m.label}</strong><small>{m.hint}</small></button>
           {/each}
         </div>
+        {#if g.captureMode === 'highlights'}
+          <p class="sub-lead" id="no-events-label">{G.noEvents}</p>
+          <div class="cards2" role="radiogroup" aria-labelledby="no-events-label">
+            {#each NO_EVENTS as m (m.id)}
+              {@const on = (g.noEvents ?? 'match') === m.id}
+              <button class="mcard" role="radio" aria-checked={on} class:on onclick={() => set((x) => (x.games.lol.noEvents = m.id))}><span class="radio"></span><strong>{m.label}</strong><small>{m.hint}</small></button>
+            {/each}
+          </div>
+        {/if}
         {#if !mac}<p class="note">{t.settings.screen.borderHint}</p>{/if}
       </section>
 
