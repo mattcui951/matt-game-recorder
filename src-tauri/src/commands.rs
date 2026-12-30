@@ -355,10 +355,10 @@ pub fn supercut_range(core: Core_, from: String, to: String, mode: String, kinds
     }
     let session = core.library.editor_session("Supercuts").map_err(e)?;
     let (a, b) = (from.format("%Y-%m-%d").to_string(), to.format("%Y-%m-%d").to_string());
-    let title = if from == to { tr!("Supercut {a}",
+    let title = if from == to { tr!("Montage {a}",
         zh: "集锦 {a}", tw: "集錦 {a}",
         es: "Resumen {a}", fr: "Compilation {a}",
-        ja: "スーパーカット {a}", ko: "슈퍼컷 {a}", ru: "Нарезка {a}") } else { tr!("Supercut {a} to {b}",
+        ja: "スーパーカット {a}", ko: "슈퍼컷 {a}", ru: "Нарезка {a}") } else { tr!("Montage {a} to {b}",
         zh: "集锦 {a} 至 {b}", tw: "集錦 {a} 至 {b}",
         es: "Resumen del {a} al {b}", fr: "Compilation du {a} au {b}",
         ja: "スーパーカット {a}〜{b}", ko: "슈퍼컷 {a}~{b}", ru: "Нарезка {a} – {b}") };

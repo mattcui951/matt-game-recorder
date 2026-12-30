@@ -13,8 +13,9 @@ after(() => preview?.close());
 // The made-up data has no champion list; the recorded groups use these names.
 const ZH = { ahri: '阿狸', jinx: '金克丝', garen: '盖伦', leesin: '李青', lux: '拉克丝', thresh: '锤石', yasuo: '亚索', missfortune: '厄运小姐', kogmaw: '克格莫', orianna: '奥莉安娜' };
 
-// Which moments 1.2.7 put together, per match and timeline width.
-const GROUPS = JSON.parse(fs.readFileSync(new URL('./fixtures/timeline-groups-1.2.7.json', import.meta.url), 'utf8'));
+// Which moments 1.2.7 put together, per match and timeline width. The record keeps 1.2.7's words;
+// Chinese has renamed the assist since.
+const GROUPS = JSON.parse(fs.readFileSync(new URL('./fixtures/timeline-groups-1.2.7.json', import.meta.url), 'utf8').replaceAll('助攻击杀', '参与击杀'));
 const WIDTHS = [600, 725, 900, 1105, 1700, 2300];
 
 test('the timeline groups moments as 1.2.7 did, at default, small text and every spacing', { timeout: 300_000 }, async () => {

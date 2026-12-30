@@ -487,7 +487,8 @@ fn map_event(e: &Map<String, Value>) -> Option<RecEvent> {
         "dragon_kill" => ("dragon", "Dragon".into(), None),
         "rift_herald" | "herald_kill" => ("herald", "Rift Herald".into(), None),
         "baron_kill" | "baron" => ("baron", "Baron Nashor".into(), None),
-        "manual" | "bookmark" => ("bookmark", "Bookmark".into(), None),
+        "manual" => ("bookmark", "Manual capture".into(), None),
+        "bookmark" => ("bookmark", "Bookmark".into(), None),
         _ => return None,
     };
     let d = crate::settings::default_timing(kind);

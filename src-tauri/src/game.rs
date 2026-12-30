@@ -518,10 +518,10 @@ fn start_match(core: &Arc<Core>, settings: &Settings, target: GameTarget) -> any
             zh: "正在捕捉高光", tw: "正在擷取精華",
             es: "Capturando momentos destacados", fr: "Capture des temps forts",
             ja: "ハイライトをキャプチャ中", ko: "하이라이트 캡처 중", ru: "Запись лучших моментов"),
-        _ => tr!("Ready for manual captures",
-            zh: "可以手动捕捉", tw: "可以手動擷取",
-            es: "Listo para capturas manuales", fr: "Prêt pour les captures manuelles",
-            ja: "手動キャプチャの準備完了", ko: "수동 캡처 준비됨", ru: "Готово к ручной записи"),
+        _ => tr!("Ready. Use a hotkey to save a moment",
+            zh: "准备就绪，用快捷键保存精彩时刻", tw: "準備就緒，用快速鍵儲存精彩時刻",
+            es: "Listo. Usa un atajo para guardar un momento", fr: "Prêt. Utilisez un raccourci pour enregistrer un moment",
+            ja: "準備完了。ホットキーで瞬間を保存できます", ko: "준비 완료. 단축키로 순간을 저장하세요", ru: "Готово. Сохраняйте моменты горячей клавишей"),
     };
     if (session_mode && n.session_start) || (!session_mode && n.match_start) {
         let shown = crate::i18n::title(&title);
@@ -680,8 +680,8 @@ fn rank(e: &RecEvent) -> u32 {
 
 fn kind_title(e: &RecEvent) -> String {
     match e.kind.as_str() {
-        "multikill" => e.label.clone(),
-        "bookmark" => "Manual capture".into(),
+        // "Bookmark" (F8) or "Manual capture" (start and stop).
+        "multikill" | "bookmark" => e.label.clone(),
         k => {
             let mut c = k.chars();
             c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
