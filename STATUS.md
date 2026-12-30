@@ -33,7 +33,7 @@ Version: 1.2.8
 
 - Appearance settings: checked in a separate copy of the app on Windows (3440x1440 at 125%, copied
   matches), not on macOS or during a game. By hand before a release: no flash at first start, moving
-  between monitors with different scaling, going back to 1.2.7, the Windows colour picker, the new
+  between monitors with different scaling, going back to 1.2.8, the Windows colour picker, the new
   notification texts, a new F8 clip's title and file name, a new Outplayed import's label and the
   heading of a full-session match. The new translations other than Chinese have not been read by
   native speakers.
@@ -84,8 +84,6 @@ Version: 1.2.8
 
 ## Known issues
 
-- Library at page widths 550 to 710 (high zoom): in some languages and sizes the Select button, and
-  once the grid button, is cut off at the right edge of the toolbar line.
 - Black stretches inside a real match (seen 11-15 Match 01, about 19%) happen while the champion
   stands in the fountain, so most likely the player was tabbed out of fullscreen League. A
   minimized mock game does not reproduce it (Windows keeps the last frame).

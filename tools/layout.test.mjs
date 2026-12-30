@@ -473,7 +473,7 @@ test("the library header's tabs and toolbar never overlap", { timeout: 600_000 }
   const looks = [[80, 'standard'], [80, 'spacious'], [100, 'standard'], [100, 'spacious'], [125, 'spacious']].map(([textSize, density]) => ({ fontScore: '', textSize, density }));
   looks.push({ fontScore: 'Rajdhani', textSize: 90, density: 'standard' }); // the old look
   const lines = [0, 0];
-  for (const lang of ['zh-CN', 'en', 'es', 'ru']) {
+  for (const lang of LANGS) {
     const page = await preview.open({ lang });
     await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important }' });
     // A ResizeObserver loop reaches the window as an error, not the page as an exception.
@@ -481,14 +481,18 @@ test("the library header's tabs and toolbar never overlap", { timeout: 600_000 }
     await go(page, { name: 'library', tab: 'sessions' });
     for (const look of looks) {
       await setAppearance(page, look);
-      for (const width of [600, 810, 850, 990, 1090, 1290, 1440]) {
+      // Up to 710 the toolbar's own line used to be too short for every control.
+      for (const width of [550, 570, 590, 610, 630, 710, 810, 850, 990, 1090, 1290, 1440]) {
         await page.setViewportSize({ width, height: 660 });
         await settle(page, 30);
         const got = await page.evaluate(() => {
           const boxes = [...document.querySelectorAll('.head button, .head input, .head select')]
             .filter((e) => !e.closest('.pop') && e.checkVisibility())
             .map((e) => ({ name: e.getAttribute('aria-label') || e.textContent.trim(), ...e.getBoundingClientRect().toJSON() }));
-          const overlaps = [];
+          // The tabs scroll sideways in the narrowest lists; nothing else may leave the window.
+          const overlaps = [...document.querySelectorAll('.find button, .find input, .find select')]
+            .filter((e) => !e.closest('.pop') && e.checkVisibility() && (e.getBoundingClientRect().left < -0.5 || e.getBoundingClientRect().right > innerWidth + 0.5))
+            .map((e) => `${e.getAttribute('aria-label') || e.textContent.trim()} is cut off`);
           boxes.forEach((a, i) => {
             for (const b of boxes.slice(i + 1))
               if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5) overlaps.push(`${a.name} / ${b.name}`);

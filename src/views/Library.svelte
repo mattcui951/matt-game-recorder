@@ -301,10 +301,13 @@
   let headH = $state(0);
   let stacked = $state(false);
   $effect(() => {
-    void [headW, headH, findBar];
+    void [headW, headH, findBar, stacked];
     // Next frame: changing the header inside its own resize notice makes the browser report a loop.
     const frame = requestAnimationFrame(() => {
       stacked = !!findBar && !!tabsNav && findBar.offsetTop > tabsNav.offsetTop + tabsNav.offsetHeight / 2;
+      // A toolbar that would pass the window edge on its one line takes another. Measured unwrapped.
+      findBar?.classList.remove('tight');
+      findBar?.classList.toggle('tight', findBar.lastElementChild!.getBoundingClientRect().right > innerWidth);
     });
     return () => cancelAnimationFrame(frame);
   });
@@ -767,6 +770,9 @@
   }
   .stacked .find::before {
     display: none;
+  }
+  .find:global(.tight) {
+    flex-wrap: wrap;
   }
   /* The toolbar on its own line under the tabs. */
   .head.stacked {
