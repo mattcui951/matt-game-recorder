@@ -74,6 +74,9 @@ Version: 1.2.7
 
 ## Recently done
 
+- Highlights only and window zoom combined: in the narrow layout a moment now scrolls the video
+  into view, and wrapped filter chips no longer slide under the video. Checked in the browser
+  preview at 1440x900, 960x600 and 720x450, not in the app window.
 - Highlights only repaired: long fights keep their start, nearby events share a clip, an earlier
   multikill clip survives a new one, turrets and inhibitors are detected again (also in Full
   match), crashes keep champion and mode and lose the disk buffer file, failed clips and matches
