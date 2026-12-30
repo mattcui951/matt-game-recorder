@@ -335,13 +335,29 @@ pub struct Appearance {
     pub dark_theme: String,
     /// Tweaks to built-in themes: theme id -> token -> color.
     pub overrides: BTreeMap<String, BTreeMap<String, String>>,
-    /// Empty = the theme's own font.
+    /// Empty = Automatic.
+    #[serde(deserialize_with = "text_or_default")]
     pub font_ui: String,
+    #[serde(deserialize_with = "text_or_default")]
     pub font_score: String,
     /// Interface zoom, percent.
+    #[serde(deserialize_with = "scale_or_default")]
     pub ui_scale: u32,
     /// "sharp" | "default" | "round"
+    #[serde(deserialize_with = "corners_or_default")]
     pub corners: String,
+    /// Letters and numbers only, percent: 80 to 150 in steps of 5.
+    #[serde(deserialize_with = "text_size_or_default")]
+    pub text_size: u32,
+    /// "" (from the theme) | "soft" | "bright" | "warm" | "#rrggbb"
+    #[serde(deserialize_with = "text_color_or_default")]
+    pub text_color: String,
+    /// "compact" | "standard" | "spacious"
+    #[serde(deserialize_with = "density_or_default")]
+    pub density: String,
+    /// "simple" | "standard" | "full"
+    #[serde(deserialize_with = "detail_or_default")]
+    pub detail: String,
     pub custom_themes: Vec<CustomTheme>,
     /// The active theme's background, so new windows open in it instead of flashing.
     pub window_bg: String,
@@ -359,10 +375,54 @@ impl Default for Appearance {
             font_score: String::new(),
             ui_scale: 100,
             corners: "default".into(),
+            text_size: 100,
+            text_color: String::new(),
+            density: "standard".into(),
+            detail: "standard".into(),
             custom_themes: Vec::new(),
             window_bg: "#0d1014".into(),
         }
     }
+}
+
+// Readers for Appearance. As with the zoom, a bad value falls back on its own: an error here
+// would reset every setting, the media folder included.
+
+fn text_or_default<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    Ok(serde_json::Value::deserialize(d)?.as_str().unwrap_or_default().into())
+}
+
+fn word<'de, D: serde::Deserializer<'de>>(d: D, allowed: &[&str], fallback: &str) -> Result<String, D::Error> {
+    let v = serde_json::Value::deserialize(d)?;
+    Ok(v.as_str().filter(|w| allowed.contains(w)).unwrap_or(fallback).into())
+}
+
+fn corners_or_default<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    word(d, &["sharp", "default", "round"], "default")
+}
+
+fn density_or_default<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    word(d, &["compact", "standard", "spacious"], "standard")
+}
+
+fn detail_or_default<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    word(d, &["simple", "standard", "full"], "standard")
+}
+
+fn text_color_or_default<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    let v = serde_json::Value::deserialize(d)?;
+    let hex = |c: &str| c.strip_prefix('#').is_some_and(|h| h.len() == 6 && h.bytes().all(|b| b.is_ascii_hexdigit()));
+    Ok(v.as_str().filter(|c| ["", "soft", "bright", "warm"].contains(c) || hex(c)).unwrap_or_default().into())
+}
+
+fn scale_or_default<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    Ok(serde_json::Value::deserialize(d)?.as_u64().and_then(|n| n.try_into().ok()).unwrap_or(100))
+}
+
+/// Between steps: the nearest one. Outside the range: the nearest limit.
+fn text_size_or_default<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    let v = serde_json::Value::deserialize(d)?;
+    Ok(v.as_f64().map_or(100, |n| ((n / 5.0).round() * 5.0).clamp(80.0, 150.0) as u32))
 }
 
 impl Appearance {
@@ -472,6 +532,83 @@ mod tests {
             assert_eq!((s.ui.zoom, s.ui.volume), (100, 0.5), "{bad}");
         }
         assert_eq!(serde_json::from_str::<Settings>("{}").unwrap().ui.zoom, 100);
+    }
+
+    /// Written by 1.2.7, with values that are not the defaults.
+    const V127: &str = include_str!("../tests/fixtures/settings-1.2.7.json");
+
+    fn json(s: &Settings) -> serde_json::Value {
+        serde_json::to_value(s).unwrap()
+    }
+
+    /// Every value of `old` is in `new`, unchanged.
+    fn assert_kept(old: &serde_json::Value, new: &serde_json::Value, at: &str) {
+        match old.as_object() {
+            Some(map) => map.iter().for_each(|(k, v)| assert_kept(v, &new[k.as_str()], &format!("{at}.{k}"))),
+            None => assert_eq!(old, new, "{at}"),
+        }
+    }
+
+    #[test]
+    fn a_1_2_7_file_loads_unchanged_and_new_fields_get_defaults() {
+        let s: Settings = serde_json::from_str(V127).unwrap();
+        assert_kept(&serde_json::from_str(V127).unwrap(), &json(&s), "");
+        let a = &s.appearance;
+        assert_eq!((a.text_size, a.text_color.as_str(), a.density.as_str(), a.detail.as_str()), (100, "", "standard", "standard"));
+    }
+
+    /// Each broken value gives what the table says, and every other setting stays as it was.
+    #[test]
+    fn a_broken_appearance_value_falls_back_on_its_own() {
+        let cases = [
+            ("textSize", r#""120""#, "100"), ("textSize", "null", "100"), ("textSize", "79", "80"), ("textSize", "151", "150"),
+            ("textSize", "102", "100"), ("textSize", "103", "105"), ("textSize", "-5", "80"), ("textSize", "150", "150"),
+            ("textColor", "5", r#""""#), ("textColor", r#""pink""#, r#""""#), ("textColor", r##""#12345""##, r#""""#),
+            ("textColor", "79", r#""""#), ("textColor", r##""#A0b1C2""##, r##""#A0b1C2""##), ("textColor", r#""warm""#, r#""warm""#),
+            ("density", "102", r#""standard""#), ("density", r#""roomy""#, r#""standard""#), ("density", r#""compact""#, r#""compact""#),
+            ("detail", "151", r#""standard""#), ("detail", r#""all""#, r#""standard""#), ("detail", r#""simple""#, r#""simple""#),
+            ("corners", "8", r#""default""#), ("corners", r#""oval""#, r#""default""#), ("corners", "null", r#""default""#),
+            ("uiScale", "null", "100"), ("uiScale", "-10", "100"), ("uiScale", r#""110""#, "100"), ("uiScale", "99999999999", "100"),
+            ("fontUi", "null", r#""""#), ("fontScore", "7", r#""""#),
+        ];
+        for (field, bad, expected) in cases {
+            let mut file: serde_json::Value = serde_json::from_str(V127).unwrap();
+            file["appearance"][field] = serde_json::from_str(bad).unwrap();
+            let s: Settings = serde_json::from_value(file.clone()).unwrap_or_else(|e| panic!("{field}={bad}: {e}"));
+            file["appearance"][field] = serde_json::from_str(expected).unwrap();
+            assert_kept(&file, &json(&s), &format!("{field}={bad}"));
+        }
+    }
+
+    #[test]
+    fn appearance_survives_save_and_load() {
+        let mut s: Settings = serde_json::from_str(V127).unwrap();
+        s.appearance.text_size = 135;
+        s.appearance.text_color = "#aabbcc".into();
+        s.appearance.density = "spacious".into();
+        s.appearance.detail = "full".into();
+        let again: Settings = serde_json::from_slice(&serde_json::to_vec_pretty(&s).unwrap()).unwrap();
+        assert_eq!(json(&again), json(&s));
+    }
+
+    /// 1.2.7 resets every setting when a field it knows has another type, so none may change.
+    #[test]
+    fn the_saved_file_stays_readable_for_1_2_7() {
+        fn same_types(old: &serde_json::Value, new: &serde_json::Value, at: &str) {
+            use serde_json::Value::*;
+            match (old, new) {
+                (Object(o), Object(n)) => o.iter().filter_map(|(k, v)| Some((k, v, n.get(k)?))).for_each(|(k, v, new)| same_types(v, new, &format!("{at}.{k}"))),
+                // Whole numbers of 0 or more must stay that way.
+                (Number(o), Number(n)) => assert!(!o.is_u64() || n.is_u64(), "{at}: {n}"),
+                (String(_), String(_)) | (Bool(_), Bool(_)) | (Array(_), Array(_)) => {}
+                _ => panic!("{at}: {old} became {new}"),
+            }
+        }
+        let broken = r#"{"appearance":{"uiScale":null,"corners":8,"fontUi":null,"fontScore":null}}"#;
+        for text in [V127, broken, "{}"] {
+            let s: Settings = serde_json::from_str(text).unwrap();
+            same_types(&serde_json::from_str(V127).unwrap(), &json(&s), "");
+        }
     }
 
     #[test]

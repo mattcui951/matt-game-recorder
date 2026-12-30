@@ -1,0 +1,176 @@
+{
+  "appearance": {
+    "corners": "round",
+    "customThemes": [
+      {
+        "id": "c1",
+        "name": "Mine",
+        "dark": true,
+        "colors": {
+          "bg": "#101010"
+        }
+      }
+    ],
+    "darkTheme": "cafe",
+    "followSystem": false,
+    "fontScore": "Rajdhani",
+    "fontUi": "Segoe UI",
+    "lightTheme": "cafe-day",
+    "overrides": {
+      "cafe": {
+        "you": "#ff00aa"
+      }
+    },
+    "theme": "rose-pine-moon",
+    "uiScale": 110,
+    "windowBg": "#0d1014"
+  },
+  "audio": {
+    "gameOnly": false,
+    "micDevice": "default",
+    "micEnabled": true,
+    "micMono": false,
+    "micVolume": 100,
+    "systemDevice": "default",
+    "systemEnabled": true,
+    "systemVolume": 100
+  },
+  "games": {
+    "lol": {
+      "captureCursor": true,
+      "captureMode": "match",
+      "collectApm": false,
+      "dashboardOnSecondary": false,
+      "enabled": true,
+      "events": {
+        "assist": true,
+        "baron": true,
+        "death": true,
+        "dragon": true,
+        "herald": true,
+        "inhibitor": true,
+        "kill": true,
+        "turret": true,
+        "ultimate": true,
+        "victory": true
+      },
+      "hotkeys": {
+        "bookmarkToggle": "Ctrl+F4",
+        "bookmarkToggleBefore": 5.0,
+        "dashboardLayout": "Ctrl+L",
+        "placeAfter": 0.0,
+        "placeBefore": 20.0,
+        "placeBookmark": "F8",
+        "screenshot": "Ctrl+F2",
+        "toggleApp": "Ctrl+O",
+        "toggleDashboard": "Ctrl+F11",
+        "toggleWebcam": "Ctrl+F10",
+        "ultimateKey": "R"
+      },
+      "openAppOnEnd": true,
+      "timing": {
+        "assist": {
+          "after": 8.0,
+          "before": 12.0
+        },
+        "baron": {
+          "after": 5.0,
+          "before": 10.0
+        },
+        "death": {
+          "after": 3.0,
+          "before": 12.0
+        },
+        "dragon": {
+          "after": 5.0,
+          "before": 10.0
+        },
+        "herald": {
+          "after": 5.0,
+          "before": 10.0
+        },
+        "inhibitor": {
+          "after": 5.0,
+          "before": 10.0
+        },
+        "kill": {
+          "after": 8.0,
+          "before": 12.0
+        },
+        "turret": {
+          "after": 5.0,
+          "before": 10.0
+        },
+        "ultimate": {
+          "after": 5.0,
+          "before": 5.0
+        },
+        "victory": {
+          "after": 1.0,
+          "before": 10.0
+        }
+      }
+    },
+    "tft": {
+      "enabled": false,
+      "openAppOnEnd": true
+    }
+  },
+  "general": {
+    "captureNotifications": false,
+    "captureOwnWindows": false,
+    "checkUpdates": true,
+    "discordAppId": "",
+    "discordPresence": false,
+    "language": "system",
+    "layout": "art",
+    "startWithWindows": true,
+    "watermark": false
+  },
+  "notifications": {
+    "gameEventCapture": true,
+    "manualCapture": true,
+    "matchEnd": true,
+    "matchStart": true,
+    "sessionStart": true
+  },
+  "screenRecorder": {
+    "bookmarkAfter": 0.0,
+    "bookmarkBefore": 20.0,
+    "captureCursor": true,
+    "display": 0,
+    "hotkeyBookmark": "F8",
+    "hotkeyToggle": "Ctrl+F4",
+    "showBorder": true
+  },
+  "storage": {
+    "ageLimitEnabled": false,
+    "ageLimitMonths": 6,
+    "keepDeletedDays": 3,
+    "limitGb": 321,
+    "mediaFolder": "D:\\Recordings\\Matt Game Recorder",
+    "mode": "manual"
+  },
+  "ui": {
+    "libraryView": "table",
+    "showApm": false,
+    "timelineFilter": [],
+    "volume": 0.4
+  },
+  "video": {
+    "bitrateKbps": 8000,
+    "buffer": "ram",
+    "cropMode": "fit",
+    "encoder": "av1_nvenc",
+    "encoderPreset": "default",
+    "force169": false,
+    "fps": 60,
+    "preset": "high",
+    "resolution": 1080
+  },
+  "webcam": {
+    "device": "",
+    "enabled": false,
+    "mode": "always"
+  }
+}

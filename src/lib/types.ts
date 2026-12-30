@@ -41,6 +41,12 @@ export type Appearance = {
   fontScore: string;
   uiScale: number;
   corners: 'sharp' | 'default' | 'round';
+  /** Letters and numbers only, percent: 80 to 150 in steps of 5. */
+  textSize: number;
+  /** '' (from the theme), 'soft', 'bright', 'warm' or #rrggbb. */
+  textColor: string;
+  density: 'compact' | 'standard' | 'spacious';
+  detail: 'simple' | 'standard' | 'full';
   customThemes: CustomTheme[];
   windowBg: string;
 };

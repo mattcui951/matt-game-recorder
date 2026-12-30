@@ -19,6 +19,10 @@ export const DEFAULT_APPEARANCE: Appearance = {
   fontScore: '',
   uiScale: 100,
   corners: 'default',
+  textSize: 100,
+  textColor: '',
+  density: 'standard',
+  detail: 'standard',
   customThemes: [],
   windowBg: '#0d1014',
 };
@@ -28,6 +32,13 @@ export const DEFAULT_FONT_UI = typeof navigator !== 'undefined' && /Mac/.test(na
 export const DEFAULT_FONT_SCORE = 'Rajdhani';
 /** Fonts that ship inside the app (always available, even if not installed on the system). */
 export const BUNDLED_FONTS = ['Rajdhani', 'Chakra Petch'];
+
+// The Rust reader validates the settings file; these repeat it for what does not pass through Rust.
+export const clampSize = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(150, Math.max(80, Math.round(v / 5) * 5)) : 100);
+const oneOf = <T extends string>(v: unknown, fallback: T, ...others: T[]): T => others.find((o) => o === v) ?? fallback;
+export const densityOf = (a: Appearance) => oneOf(a.density, 'standard', 'compact', 'spacious');
+export const detailOf = (a: Appearance) => oneOf(a.detail, 'standard', 'simple', 'full');
+export const textColorOf = (a: Appearance) => (['soft', 'bright', 'warm'].includes(a.textColor) || (typeof a.textColor === 'string' && isHex(a.textColor)) ? a.textColor : '');
 
 const CORNERS: Record<string, [number, number, number]> = { sharp: [1, 2, 2], default: [4, 6, 10], round: [6, 9, 14] };
 const HAS_TAURI = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
