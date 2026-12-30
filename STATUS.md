@@ -1,7 +1,7 @@
 # Status
 
 Updated: 2026-12-30
-Version: 1.2.7
+Version: 1.2.8
 
 ## In progress
 
@@ -18,7 +18,7 @@ Version: 1.2.7
 
 ## Unverified
 
-- Highlights only repair (branch `mattcui951/highlights-only`, not released): unit tests, the
+- Highlights only repair (1.2.8): unit tests, the
   capture fixture (including starting and dropping a full-match file mid-capture) and a browser
   preview passed. The mock match (plan test 8, 2026-12-30, debug test copy) also passed: clip
   lengths, sound, event positions, the 180 s fallback and the notification texts. Still unproven:
@@ -74,10 +74,10 @@ Version: 1.2.7
 
 ## Recently done
 
-- Highlights only and window zoom combined: in the narrow layout a moment now scrolls the video
+- (1.2.8, 2026-12-30) Highlights only and window zoom combined: in the narrow layout a moment now scrolls the video
   into view, and wrapped filter chips no longer slide under the video. Checked in the browser
   preview at 1440x900, 960x600 and 720x450, not in the app window.
-- Highlights only repaired: long fights keep their start, nearby events share a clip, an earlier
+- (1.2.8, 2026-12-30) Highlights only repaired: long fights keep their start, nearby events share a clip, an earlier
   multikill clip survives a new one, turrets and inhibitors are detected again (also in Full
   match), crashes keep champion and mode and lose the disk buffer file, failed clips and matches
   without highlights are reported, and matches without event data record in full (new setting:
@@ -89,7 +89,7 @@ Version: 1.2.7
   runs both against a stand-in WebView2 and needs `rustc` on the PATH.
   Real window, separate test builds, a second launch 0 to 1500 ms after the first, and two launches
   with the window closed to the tray: 1.2.6 froze in 19 of 34 runs, the fix in none.
-- (unreleased) Browser-style zoom of the main window: Ctrl+wheel, Ctrl +/- and Ctrl+0 (Cmd on
+- (1.2.8, 2026-12-30) Browser-style zoom of the main window: Ctrl+wheel, Ctrl +/- and Ctrl+0 (Cmd on
   macOS), steps of 10, remembered as `ui.zoom`. It multiplies with Appearance > Size and the result
   stays within 50-200% (`zoom.ts`); the live dashboard is not zoomed. In the narrow layout the
   picture and its controls fit one screen, and clicking a moment scrolls to them. The match timeline keeps its
