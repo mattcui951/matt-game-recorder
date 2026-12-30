@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-12-26
+Updated: 2026-12-30
 Version: 1.2.6
 
 ## In progress
@@ -40,8 +40,13 @@ Version: 1.2.6
 - The Supercut game mode filter: a real Outplayed import with the new mode rule, and the new
   translations, which native speakers have not read.
 
+- The startup freeze fix (see Recently done): checked in the real window on Windows only, and not
+  while a match was being recorded or the live dashboard was opening (covered by a unit test).
+  A real double click bringing the window to the front was not checked either.
+
 ## Next
 
+- Release the startup freeze fix.
 - Enable Teamfight Tactics in Settings > Games in the official Windows app. Verify that
   a real standard match saves with game-only audio.
   Check early elimination, spectating and reconnects before broadening mode support.
@@ -62,6 +67,12 @@ Version: 1.2.6
 
 ## Recently done
 
+- (unreleased) A second launch while a window was being created froze the app for good, and a
+  recording in progress was never finished (seen 2026-12-29). The single-instance callback now
+  only starts a thread, and only one creation of the main window runs at a time. The unit test
+  runs both against a stand-in WebView2 and needs `rustc` on the PATH.
+  Real window, separate test builds, a second launch 0 to 1500 ms after the first, and two launches
+  with the window closed to the tray: 1.2.6 froze in 19 of 34 runs, the fix in none.
 - (1.2.6, 2026-12-26) The Supercut game mode filter counts imported CLASSIC matches as Summoner's Rift
   when the library has an imported ARAM match. The import never saves ARAM, so that match shows
   the modes were corrected by hand. Other libraries keep the 1.2.5 rule below.
