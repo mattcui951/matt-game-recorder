@@ -11,6 +11,7 @@ const server = await createServer({ root, logLevel: 'error', appType: 'custom', 
 after(() => server.close());
 const A = await server.ssrLoadModule('/src/lib/appearance.ts');
 const { i18n } = await server.ssrLoadModule('/src/lib/i18n.svelte.ts');
+const T = await server.ssrLoadModule('/src/lib/themes.ts');
 
 const theme = A.themeById(A.DEFAULT_APPEARANCE, 'cafe');
 const vars = (patch = {}) => A.cssVars({ ...A.DEFAULT_APPEARANCE, ...patch }, theme, theme.colors);
@@ -88,4 +89,72 @@ test('text roles: the sizes of the plan, and nothing under 11 px', () => {
   for (let percent = 80; percent <= 150; percent += 5) {
     for (const [name, size] of Object.entries(at(percent / 100))) assert.ok(size >= 11, `--fs-${name} is ${size}px at ${percent} %`);
   }
+});
+
+const look = (patch = {}) => ({ ...structuredClone(A.DEFAULT_APPEARANCE), ...patch });
+const colorsOf = (id, textColor = '', overrides = {}) => A.themeColors(look({ theme: id, textColor, overrides }), id);
+
+/** What section 3 of the plan asks of a theme's applied colors; returns what fails. */
+function unreadable(c, picked) {
+  const bad = [];
+  const need = (key, surfaces, min) => {
+    const got = Math.min(...surfaces.map((s) => T.contrast(c[key], c[s])));
+    if (got < min) bad.push(`${key} ${got.toFixed(2)} < ${min}`);
+  };
+  const all = T.SURFACES;
+  need('text', all, 4.5);
+  need('text', ['bg', 'bgSunk', 'panel'], 7);
+  need('text2', all, 4.5);
+  need('text3', all, 4.5);
+  need('you', all, 4.5);
+  need('objective', all, 4.5);
+  for (const key of ['death', 'win', 'assist', 'warn']) need(key, all.slice(0, 4), 4.5);
+  if (T.contrast(c.youInk, c.you) < 4.5) bad.push('youInk on you');
+  if (picked) for (const key of T.ACCENTS) if (T.distance(c.text, c[key]) < 0.1) bad.push(`text too close to ${key}: ${T.distance(c.text, c[key]).toFixed(3)}`);
+  return bad;
+}
+
+test('every theme with every text color stays readable and its accents stay apart', () => {
+  const bad = [];
+  let cases = 0;
+  for (const th of T.THEMES) {
+    const own = th.colors;
+    for (const textColor of ['', 'soft', 'bright', 'warm', '#000000', '#ffffff', '#808080', own.bg, own.panel3, '#ff0000', '#00ff00', '#0000ff', '#ffff00', own.death, own.you, own.win]) {
+      const c = colorsOf(th.id, textColor);
+      cases++;
+      for (const fault of unreadable(c, !!textColor)) bad.push(`${th.id} ${textColor || 'from theme'}: ${fault}`);
+      for (const [i, a] of T.ACCENTS.entries()) for (const b of T.ACCENTS.slice(i + 1)) if (T.distance(c[a], c[b]) < 0.055) bad.push(`${th.id} ${textColor || 'from theme'}: ${a} and ${b} look alike`);
+    }
+  }
+  assert.equal(cases, 448);
+  assert.deepEqual(bad, []);
+});
+
+test('text color: the choices give their colors, a picked one is calmed, nothing stored changes', () => {
+  // On a theme dark enough, and one light enough, that no correction is needed.
+  for (const [choice, dark, light] of [['soft', '#cdd3da', '#343c45'], ['bright', '#ffffff', '#000000'], ['warm', '#f2e4cc', '#3b2d1c']]) {
+    assert.equal(colorsOf('cafe', choice).text, dark, choice);
+    assert.equal(colorsOf('cafe-day', choice).text, light, choice);
+  }
+  assert.equal(colorsOf('cafe', '').text, T.THEMES[0].colors.text);
+  assert.equal(colorsOf('cafe', 'bright').text2, T.blend('#ffffff', T.THEMES[0].colors.bg, 0.1));
+  const [, a, b] = T.oklab(T.calm('#ff0000'));
+  assert.ok(Math.hypot(a, b) <= 0.065, `chroma ${Math.hypot(a, b)}`);
+  assert.equal(T.calm('#808080'), '#808080');
+  const stored = look({ textColor: '#000000', overrides: { cafe: { death: '#200000' } } });
+  const was = structuredClone(stored);
+  const applied = A.themeColors(stored, 'cafe');
+  assert.notEqual(applied.death, '#200000');
+  assert.equal(A.storedColors(stored, 'cafe').death, '#200000');
+  assert.deepEqual(stored, was);
+});
+
+test('a custom theme whose surfaces are too far apart is pulled together until text can be read', () => {
+  const colors = colorsOf('cafe', '', { cafe: { panel: '#ffffff', panel3: '#cccccc' } });
+  assert.deepEqual(unreadable(colors, false), []);
+  assert.notEqual(colors.panel, '#ffffff');
+  assert.equal(colors.bg, T.THEMES[0].colors.bg);
+  // A middle gray background cannot give 7:1; text is still the best of black and white.
+  const grey = colorsOf('cafe', '', { cafe: { bg: '#777777' } });
+  assert.ok(['#000000', '#ffffff'].includes(grey.text), grey.text);
 });

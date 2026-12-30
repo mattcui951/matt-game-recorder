@@ -5,7 +5,7 @@ import { emit } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { i18n, t } from './i18n.svelte';
-import { bestInk, contrast, DEFAULT_THEME, isHex, THEMES, TOKENS, type Colors, type ThemeDef, type TokenKey } from './themes';
+import { bestInk, blend, calm, DEFAULT_THEME, isHex, readableColors, THEMES, TOKENS, type Colors, type ThemeDef, type TokenKey } from './themes';
 import type { Appearance, CustomTheme } from './types';
 import { resultZoom } from './zoom';
 
@@ -45,6 +45,9 @@ export const densityOf = (a: Appearance) => oneOf(a.density, 'standard', 'compac
 export const detailOf = (a: Appearance) => oneOf(a.detail, 'standard', 'simple', 'full');
 export const textColorOf = (a: Appearance) => (['soft', 'bright', 'warm'].includes(a.textColor) || (typeof a.textColor === 'string' && isHex(a.textColor)) ? a.textColor : '');
 
+/** Text colour choices: [on dark themes, on light themes]. */
+export const TEXT_COLORS: Record<string, [string, string]> = { soft: ['#cdd3da', '#343c45'], bright: ['#ffffff', '#000000'], warm: ['#f2e4cc', '#3b2d1c'] };
+
 const CORNERS: Record<string, [number, number, number]> = { sharp: [1, 2, 2], default: [4, 6, 10], round: [6, 9, 14] };
 const HAS_TAURI = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 const CACHE_KEY = 'mgr.theme';
@@ -72,19 +75,30 @@ export function activeThemeId(a: Appearance): string {
   return a.followSystem ? (systemDark() ? a.darkTheme : a.lightTheme) : a.theme;
 }
 
-/** Final colors of a theme: the theme, plus the user's tweaks to it. */
-export function themeColors(a: Appearance, id: string): Colors {
+/** A theme's colors as stored: the theme, plus the user's tweaks to it. */
+export function storedColors(a: Appearance, id: string): Colors {
   const th = themeById(a, id);
   const colors = { ...th.colors };
-  const tweaks = a.overrides[th.id] ?? {};
-  for (const [k, v] of Object.entries(tweaks)) if (k in colors && isHex(v)) colors[k as TokenKey] = v.toLowerCase();
-  // A changed accent gets readable label text unless that was set too.
-  // The theme's own colors come first; pure black or white only when none of them reads well.
-  if (tweaks.you && !tweaks.youInk) {
-    const own = [th.colors.youInk, colors.bg, colors.bgSunk, colors.text];
-    colors.youInk = own.find((c) => contrast(c, colors.you) >= 4.5) ?? bestInk(colors.you, [...own, '#000000', '#ffffff']);
-  }
+  for (const [k, v] of Object.entries(a.overrides[th.id] ?? {})) if (k in colors && isHex(v)) colors[k as TokenKey] = v.toLowerCase();
   return colors;
+}
+
+/**
+ * Colors of a theme as applied: the stored ones, with the chosen text color, made readable.
+ * The correction is never saved.
+ */
+export function themeColors(a: Appearance, id: string): Colors {
+  const th = themeById(a, id);
+  const colors = storedColors(a, id);
+  const choice = textColorOf(a);
+  if (choice) {
+    // Secondary and muted text follow the main one.
+    const [second, muted] = choice === 'bright' ? [0.1, 0.24] : [0.18, 0.36];
+    colors.text = TEXT_COLORS[choice]?.[th.dark ? 0 : 1] ?? calm(choice.toLowerCase());
+    colors.text2 = blend(colors.text, colors.bg, second);
+    colors.text3 = blend(colors.text, colors.bg, muted);
+  }
+  return readableColors(colors, !!choice, th.colors.youInk);
 }
 
 function mix(a: string, b: string, t: number): string {

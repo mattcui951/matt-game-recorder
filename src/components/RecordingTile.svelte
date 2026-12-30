@@ -119,4 +119,8 @@
   .ev .num {
     font-size: var(--fs-note);
   }
+  /* Small accent text is too faint on the selected surface: the icon keeps the colour. */
+  .tile.active .ev .num {
+    color: var(--text-2);
+  }
 </style>

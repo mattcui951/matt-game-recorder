@@ -9,7 +9,6 @@ import path from 'node:path';
 const EXCEPTIONS = [
   ['components/Timeline.svelte', 'calc(11.5px * var(--k))', 'multikill name grows with its mark, not with the text roles'],
   ['components/Timeline.svelte', 'calc(11px * var(--k))', 'group count grows with its mark, not with the text roles'],
-  ['components/TitleBar.svelte', 'color: white', 'waits for step 5: --danger-ink'],
 ];
 
 const NAMED =

@@ -349,7 +349,7 @@
   }
   .win-btn.close:hover {
     background: var(--death);
-    color: white;
+    color: var(--danger-ink);
   }
   .pop-body {
     display: grid;
@@ -463,7 +463,7 @@
   }
   .rec-btn.live {
     background: var(--death);
-    color: white;
+    color: var(--danger-ink);
   }
   .timer {
     font-size: var(--fs-section);
