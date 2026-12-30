@@ -327,8 +327,9 @@ export const ko: Messages = {
     yesOff: '예, 끄기',
   },
   fonts: {
-    theme: '테마',
-    themeDefault: '테마 기본값',
+    automatic: '자동',
+    suggested: '추천',
+    all: '모든 글꼴',
     builtIn: '내장',
     search: (n) => (n ? `글꼴 ${n}개 검색` : '글꼴 검색'),
     searchAria: '글꼴 검색',

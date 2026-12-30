@@ -328,8 +328,9 @@ export const zhCN: Messages = {
     yesOff: '是，关闭',
   },
   fonts: {
-    theme: '主题',
-    themeDefault: '主题默认',
+    automatic: '自动',
+    suggested: '推荐',
+    all: '全部字体',
     builtIn: '内置',
     search: (n) => (n ? `搜索 ${n} 种字体` : '搜索字体'),
     searchAria: '搜索字体',

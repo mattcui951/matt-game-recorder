@@ -2,10 +2,10 @@
   import Icon from './Icon.svelte';
   import Popover from './Popover.svelte';
   import { api } from '../lib/api';
-  import { BUNDLED_FONTS } from '../lib/appearance';
+  import { BUNDLED_FONTS, FACES, fontName, SUGGESTED_FONTS } from '../lib/appearance';
   import { t } from '../lib/i18n.svelte';
 
-  // Pick any installed font; each name is shown in its own face. Empty value = the theme's font.
+  // Pick any installed font; each name is shown in its own face. Empty value = automatic.
   let { value, fallback, label, onchange }: { value: string; fallback: string; label: string; onchange: (v: string) => void } = $props();
 
   let open = $state(false);
@@ -36,7 +36,7 @@
     return q ? fonts.filter((f) => f.toLowerCase().includes(q)) : fonts;
   });
   const current = $derived(value || fallback);
-  const face = (f: string) => `font-family: "${f.replace(/"/g, '')}", system-ui`;
+  const face = (f: string) => `font-family: "${(FACES[f] ?? f).replace(/"/g, '')}", system-ui`;
 
   function pick(v: string, close: () => void) {
     onchange(v);
@@ -47,11 +47,18 @@
   }
 </script>
 
+{#snippet option(f: string, name: string, close: () => void)}
+  <button class="opt" class:on={value === f} role="option" aria-selected={value === f} onclick={() => pick(f, close)}>
+    <span style={face(f)}>{name}</span>
+    {#if BUNDLED_FONTS.includes(f)}<span class="tag">{t.fonts.builtIn}</span>{/if}
+  </button>
+{/snippet}
+
 <Popover bind:open width={300} align="right">
   {#snippet anchor(toggle)}
-    <button class="trigger" onclick={toggle} aria-label="{label}: {current}" aria-expanded={open}>
-      <span class="name" style={face(current)}>{current}</span>
-      {#if !value}<span class="tag">{t.fonts.theme}</span>{/if}
+    <button class="trigger" onclick={toggle} aria-label="{label}: {fontName(current)}" aria-expanded={open}>
+      <span class="name" style={face(current)}>{fontName(current)}</span>
+      {#if !value}<span class="tag">{t.fonts.automatic}</span>{/if}
       <Icon name="chevron-down" size={14} />
     </button>
   {/snippet}
@@ -64,14 +71,16 @@
       <div class="list" role="listbox" aria-label={label}>
         {#if !query}
           <button class="opt" class:on={!value} role="option" aria-selected={!value} onclick={() => pick('', close)}>
-            <span style={face(fallback)}>{fallback}</span><span class="tag">{t.fonts.themeDefault}</span>
+            <span style={face(fallback)}>{fontName(fallback)}</span><span class="tag">{t.fonts.automatic}</span>
           </button>
+          <span class="grp">{t.fonts.suggested}</span>
+          {#each SUGGESTED_FONTS.filter((f) => fonts.includes(f)) as f (f)}
+            {@render option(f, fontName(f), close)}
+          {/each}
+          <span class="grp">{t.fonts.all}</span>
         {/if}
         {#each shown as f (f)}
-          <button class="opt" class:on={value === f} role="option" aria-selected={value === f} onclick={() => pick(f, close)}>
-            <span style={face(f)}>{f}</span>
-            {#if BUNDLED_FONTS.includes(f)}<span class="tag">{t.fonts.builtIn}</span>{/if}
-          </button>
+          {@render option(f, f, close)}
         {:else}
           <p class="empty">{loading ? t.fonts.loading : t.fonts.none}</p>
         {/each}
@@ -159,6 +168,11 @@
   .opt.on {
     background: var(--panel-3);
     color: var(--you);
+  }
+  .grp {
+    padding: calc(8px * var(--sp)) calc(8px * var(--sp)) 2px;
+    font-size: var(--fs-note);
+    color: var(--text-3);
   }
   .empty {
     margin: calc(8px * var(--sp));

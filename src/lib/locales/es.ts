@@ -329,8 +329,9 @@ export const es: Messages = {
     yesOff: 'Sí, desactivar',
   },
   fonts: {
-    theme: 'Tema',
-    themeDefault: 'Predeterminada del tema',
+    automatic: 'Automática',
+    suggested: 'Sugeridas',
+    all: 'Todas las fuentes',
     builtIn: 'Incluidas',
     search: (n) => (n ? `Buscar entre ${n} fuentes` : 'Buscar fuentes'),
     searchAria: 'Buscar fuentes',

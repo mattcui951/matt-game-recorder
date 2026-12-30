@@ -34,6 +34,9 @@ mockIPC(
         return idleUpdate;
       case 'import_cpu_assist':
         return { on: false, available: false, speedup: null, measuring: false };
+      // Made-up names in the layout tests; the app's debug endpoints have no font list.
+      case 'system_fonts':
+        return dev('fonts').catch(() => []);
       case 'champion_names':
         return {};
       case 'get_library':

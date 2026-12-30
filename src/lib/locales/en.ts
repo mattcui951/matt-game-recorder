@@ -298,8 +298,9 @@ export const en = {
     yesOff: 'Yes, turn it off',
   },
   fonts: {
-    theme: 'Theme',
-    themeDefault: 'Theme default',
+    automatic: 'Automatic',
+    suggested: 'Suggested',
+    all: 'All fonts',
     builtIn: 'Built in',
     search: (n: number | '') => (n ? `Search ${n} fonts` : 'Search fonts'),
     searchAria: 'Search fonts',

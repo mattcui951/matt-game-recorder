@@ -12,6 +12,8 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@fontsource-variable/atkinson-hyperlegible-next": "6.0.0",
+    "@fontsource-variable/inter": "6.0.1",
     "@fontsource/chakra-petch": "5.3.0",
     "@fontsource/rajdhani": "5.3.0",
     "@tauri-apps/api": "2.12.4",

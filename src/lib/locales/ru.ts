@@ -335,8 +335,9 @@ export const ru: Messages = {
     yesOff: 'Да, выключить',
   },
   fonts: {
-    theme: 'Тема',
-    themeDefault: 'Как в теме',
+    automatic: 'Автоматически',
+    suggested: 'Рекомендуемые',
+    all: 'Все шрифты',
     builtIn: 'Встроенные',
     search: (n) => (n ? `Поиск среди ${n} шрифтов` : 'Поиск шрифтов'),
     searchAria: 'Поиск шрифтов',

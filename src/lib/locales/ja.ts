@@ -327,8 +327,9 @@ export const ja: Messages = {
     yesOff: 'はい、オフにする',
   },
   fonts: {
-    theme: 'テーマ',
-    themeDefault: 'テーマの既定',
+    automatic: '自動',
+    suggested: 'おすすめ',
+    all: 'すべてのフォント',
     builtIn: '内蔵',
     search: (n) => (n ? `${n} 種類のフォントを検索` : 'フォントを検索'),
     searchAria: 'フォントを検索',

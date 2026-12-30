@@ -328,8 +328,9 @@ export const zhTW: Messages = {
     yesOff: '是，關閉',
   },
   fonts: {
-    theme: '主題',
-    themeDefault: '主題預設',
+    automatic: '自動',
+    suggested: '推薦',
+    all: '全部字型',
     builtIn: '內建',
     search: (n) => (n ? `搜尋 ${n} 種字型` : '搜尋字型'),
     searchAria: '搜尋字型',

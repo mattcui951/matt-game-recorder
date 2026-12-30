@@ -31,7 +31,12 @@ export const DEFAULT_APPEARANCE: Appearance = {
 export const DEFAULT_FONT_UI = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform) ? 'System UI' : 'Segoe UI Variable Text';
 export const DEFAULT_FONT_SCORE = 'Rajdhani';
 /** Fonts that ship inside the app (always available, even if not installed on the system). */
-export const BUNDLED_FONTS = ['Rajdhani', 'Chakra Petch'];
+export const BUNDLED_FONTS = ['Rajdhani', 'Chakra Petch', 'Inter', 'Atkinson Hyperlegible Next'];
+/** Shown first in the font list, when they exist. */
+export const SUGGESTED_FONTS = ['Segoe UI Variable Text', 'Inter', 'Atkinson Hyperlegible Next', 'Microsoft YaHei UI', 'Noto Sans SC'];
+/** The family names the bundled variable fonts register themselves under. */
+export const FACES: Record<string, string> = { Inter: 'Inter Variable', 'Atkinson Hyperlegible Next': 'Atkinson Hyperlegible Next Variable' };
+export const fontName = (name: string) => (name === 'Segoe UI Variable Text' ? 'Segoe UI Variable' : name);
 
 // The Rust reader validates the settings file; these repeat it for what does not pass through Rust.
 export const clampSize = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(150, Math.max(80, Math.round(v / 5) * 5)) : 100);
@@ -107,7 +112,7 @@ function mix(a: string, b: string, t: number): string {
   return x.map((v, i) => Math.round(v + (y[i] - v) * t)).join(' ');
 }
 
-const font = (name: string, fallback: string) => `"${name.replace(/"/g, '')}", ${fallback}`;
+const font = (name: string, fallback: string) => `"${(FACES[name] ?? name).replace(/"/g, '')}", ${fallback}`;
 
 // Windows' face first, then its macOS equivalent.
 const CJK: Record<string, string> = {

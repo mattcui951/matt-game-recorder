@@ -330,8 +330,9 @@ export const fr: Messages = {
     yesOff: 'Oui, désactiver',
   },
   fonts: {
-    theme: 'Thème',
-    themeDefault: 'Police du thème',
+    automatic: 'Automatique',
+    suggested: 'Suggérées',
+    all: 'Toutes les polices',
     builtIn: 'Intégrées',
     search: (n) => (n ? `Rechercher parmi ${n} polices` : 'Rechercher une police'),
     searchAria: 'Rechercher une police',
