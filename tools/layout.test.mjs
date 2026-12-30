@@ -53,6 +53,8 @@ test('the timeline groups moments as 1.2.7 did, at default, small text and every
 // moved label reach the one before it, which then has to go.
 test("the ruler's time labels are complete and never overlap", async () => {
   const page = await preview.open();
+  // Reduced motion leaves a 1 ms transition on everything, so a change can be read a frame late.
+  await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important }' });
   let covered = 0;
   for (const [duration, widths, end] of [[605, [null], '10:00'], [3605, Array.from({ length: 141 }, (_, i) => 400 + 5 * i), null]]) {
     await page.evaluate(async (duration) => {
