@@ -17,7 +17,6 @@ use tauri_plugin_notification::NotificationExt;
 
 static CORE: OnceLock<Arc<Core>> = OnceLock::new();
 
-/// Debug builds: `MGR_DEVTOOLS_PORT=9333` opens the webviews to DevTools-protocol test scripts.
 /// A monitor's size without the taskbar (macOS: menu bar and Dock), in the units windows are sized in.
 fn free_area(m: &tauri::Monitor) -> (f64, f64) {
     let size = m.work_area().size.to_logical::<f64>(m.scale_factor());
@@ -37,6 +36,7 @@ fn dashboard_size(text_size: u32, free: Option<(f64, f64)>) -> (f64, f64) {
     ((400.0 * k).min(w - 48.0), (640.0 * k).min(h - 48.0))
 }
 
+/// Debug builds: `MGR_DEVTOOLS_PORT=9333` opens the webviews to DevTools-protocol test scripts.
 /// Every window must use the same arguments, since they share one WebView2 environment.
 /// Debug builds get a WebView data folder of their own, so a test run never changes what the
 /// installed app's windows remember; and the DevTools port when `MGR_DEVTOOLS_PORT` is set.

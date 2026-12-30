@@ -396,6 +396,97 @@ test('under 540 px of height the library scrolls as one page, tabs included', { 
   assert.deepEqual(found.report(), []);
 });
 
+// Both sliders move what is under the pointer, so applying while dragging made the value jump.
+test('Text size and Zoom apply on release; keys, clicks and buttons apply at once', async () => {
+  const page = await preview.open();
+  await show(page, 'settings-appearance');
+  const sliders = [
+    { name: '文字大小', min: 80, max: 150, key: 'textSize', buttons: ['放大文字', '缩小文字'] },
+    { name: '整体缩放', min: 50, max: 200, key: 'zoom', buttons: ['放大', '缩小'] },
+  ];
+  for (const { name, min, max, key, buttons } of sliders) {
+    const slider = page.getByRole('slider', { name, exact: true });
+    const shown = async () => Number(await slider.inputValue());
+    const applied = () => page.evaluate(async (key) => {
+      const S = await import('/src/lib/state.svelte.ts');
+      return key === 'zoom' ? S.app.settings.ui.zoom : S.app.settings.appearance.textSize;
+    }, key);
+    const agree = async (where) => {
+      await settle(page, 20);
+      const v = await applied();
+      assert.equal(await shown(), v, where);
+      assert.equal(await slider.locator('+ .val').textContent(), `${v}%`, where);
+      return v;
+    };
+    /** Where the pointer is on `v`: the knob is 14 px wide. */
+    const at = async (v) => {
+      await slider.scrollIntoViewIfNeeded();
+      const b = await slider.boundingBox();
+      return [b.x + 7 + (b.width - 14) * ((v - min) / (max - min)), b.y + b.height / 2];
+    };
+
+    for (const dir of [1, -1]) {
+      const start = await applied();
+      let [x, y] = await at(start);
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      let last = start;
+      for (let i = 0; i < 30; i++) {
+        x += 2 * dir;
+        await page.mouse.move(x, y);
+        await page.waitForTimeout(15);
+        const v = await shown();
+        assert.ok((v - last) * dir >= 0, `${name}: went back from ${last} to ${v}`);
+        assert.equal(await slider.locator('+ .val').textContent(), `${v}%`);
+        assert.equal(await applied(), start, `${name}: applied during the drag`);
+        last = v;
+      }
+      await page.mouse.up();
+      assert.notEqual(last, start, `${name}: the drag did not move`);
+      assert.equal(await agree(`${name} after release`), last);
+    }
+
+    let before = await applied();
+    const changed = async (what) => {
+      const v = await agree(`${name}, ${what}`);
+      assert.notEqual(v, before, `${name}, ${what}: nothing was applied`);
+      before = v;
+    };
+    await slider.focus();
+    for (const k of ['ArrowRight', 'ArrowLeft', 'PageUp', 'PageDown', 'Home', 'End']) {
+      await page.keyboard.press(k);
+      await changed(k);
+    }
+    await page.mouse.click(...(await at(min + (max - min) / 4)));
+    await changed('a click on the track');
+    for (const button of buttons) {
+      await page.getByRole('button', { name: button, exact: true }).click();
+      await changed(button);
+    }
+
+    // Dragged away and back: no change event, and a later change from outside still shows.
+    const [x, y] = await at(before);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 40, y);
+    await page.mouse.move(x, y);
+    await page.mouse.up();
+    assert.equal(await agree(`${name}, dragged back`), before);
+    await page.getByRole('button', { name: '重置文字和布局' }).click();
+    assert.equal(await agree(`${name}, after Reset`), 100);
+  }
+  await page.getByRole('button', { name: '使用旧外观' }).click();
+  await settle(page, 20);
+  assert.equal(await page.getByRole('slider', { name: '文字大小', exact: true }).inputValue(), '90');
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, -120);
+  await page.keyboard.up('Control');
+  await settle(page, 20);
+  assert.equal(await page.getByRole('slider', { name: '整体缩放', exact: true }).inputValue(), '110');
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test('"Use the old look" changes four settings and "Reset text and layout" brings every one back', async () => {
   const appearance = { theme: 'rose-pine-moon', fontUi: 'Verdana', textSize: 120, textColor: 'warm', density: 'spacious', detail: 'full', corners: 'round', uiScale: 125 };
   const page = await preview.open({ appearance, ui: { zoom: 150 } });

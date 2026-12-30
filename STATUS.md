@@ -23,7 +23,8 @@ Version: 1.2.7
   languages; the other six are listed in `D:/MattGameRecorder-appearance/review-2/translations.md`.
   Accents and the manual mark colour keep 4.5:1 on the surfaces; text on a tint of its own colour is
   accepted down to 3:1. The check in the real window is in
-  `D:/MattGameRecorder-appearance/review-3/REPORT.md`, the release notes line in
+  `D:/MattGameRecorder-appearance/review-3/REPORT.md` (the two sliders, which apply when let go:
+  `review-4/REPORT.md`), the release notes line in
   `review-2/REPORT.md`.
 
 ## Unverified

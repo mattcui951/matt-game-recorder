@@ -375,7 +375,7 @@ export const zhCN: Messages = {
     assists: '助攻',
     moments: '已捕捉的时刻',
     clipsSaved: (n) => `已保存 ${n} 个片段`,
-    empty: '击杀、阵亡和目标会实时显示在这里。',
+    empty: '击杀、阵亡和地图资源会实时显示在这里。',
     noBookmarks: '暂无手动标记。',
     bookmarking: '正在手动捕捉',
   },

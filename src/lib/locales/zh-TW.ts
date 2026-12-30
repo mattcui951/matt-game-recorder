@@ -375,7 +375,7 @@ export const zhTW: Messages = {
     assists: '助攻',
     moments: '已擷取的時刻',
     clipsSaved: (n) => `已儲存 ${n} 個片段`,
-    empty: '擊殺、死亡和目標會即時顯示在這裡。',
+    empty: '擊殺、死亡和地圖資源會即時顯示在這裡。',
     noBookmarks: '尚無手動標記。',
     bookmarking: '正在手動擷取',
   },

@@ -246,7 +246,7 @@
       <span>{t.appearance.size}<small>{t.appearance.sizeHint}</small></span>
       <div class="ctl step">
         <button class="icon-btn" aria-label={t.appearance.textSmaller} disabled={size <= 80} onclick={() => setSize(size - 5)}><Icon name="minus" size={16} /></button>
-        <Slider label={t.appearance.size} value={size} min={80} max={150} step={5} suffix="%" onchange={setSize} />
+        <Slider label={t.appearance.size} value={size} min={80} max={150} step={5} suffix="%" onchange={setSize} onRelease />
         <button class="icon-btn" aria-label={t.appearance.textLarger} disabled={size >= 150} onclick={() => setSize(size + 5)}><Icon name="plus" size={16} /></button>
       </div>
     </div>
@@ -320,7 +320,7 @@
       <span>{t.appearance.zoom}<small>{t.appearance.zoomHint}</small></span>
       <div class="ctl step">
         <button class="icon-btn" aria-label={t.session.zoomOut} disabled={nextZoom(zoom, 'out', 100) === zoom} onclick={() => setZoom(nextZoom(zoom, 'out', 100))}><Icon name="minus" size={16} /></button>
-        <Slider label={t.appearance.zoom} value={zoom} min={50} max={200} step={10} suffix="%" onchange={setZoom} />
+        <Slider label={t.appearance.zoom} value={zoom} min={50} max={200} step={10} suffix="%" onchange={setZoom} onRelease />
         <button class="icon-btn" aria-label={t.session.zoomIn} disabled={nextZoom(zoom, 'in', 100) === zoom} onclick={() => setZoom(nextZoom(zoom, 'in', 100))}><Icon name="plus" size={16} /></button>
       </div>
     </div>
