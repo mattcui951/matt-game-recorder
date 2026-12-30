@@ -245,4 +245,28 @@
     border-radius: 50%;
     background: var(--text);
   }
+  /* Narrow page (high zoom): speeds on their own row; in the window the video keeps its own
+     shape and the player is as tall as video plus controls. */
+  @media (max-width: 899.98px) {
+    .controls {
+      flex-wrap: wrap;
+    }
+    .time {
+      white-space: nowrap;
+    }
+    .rates {
+      order: 1;
+      flex-basis: 100%;
+      justify-content: flex-end;
+    }
+    .player:not(.fs) {
+      height: auto;
+    }
+    .player:not(.fs) video,
+    .player:not(.fs) .still {
+      flex: none;
+      height: auto;
+      aspect-ratio: var(--ar);
+    }
+  }
 </style>

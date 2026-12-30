@@ -7,6 +7,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { t } from './i18n.svelte';
 import { bestInk, contrast, DEFAULT_THEME, isHex, THEMES, TOKENS, type Colors, type ThemeDef, type TokenKey } from './themes';
 import type { Appearance, CustomTheme } from './types';
+import { resultZoom } from './zoom';
 
 export const DEFAULT_APPEARANCE: Appearance = {
   theme: DEFAULT_THEME,
@@ -126,7 +127,8 @@ let uiScale = 100;
 let windowZoom = 100;
 
 /** The webview zoom factor in use. */
-export const pageZoom = () => (uiScale * windowZoom) / 10000;
+export const pageZoom = () => resultZoom(uiScale, windowZoom) / 100;
+export const sizeInUse = () => uiScale;
 
 function applyZoom() {
   const zoom = pageZoom();

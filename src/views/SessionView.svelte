@@ -677,4 +677,76 @@
       grid-template-columns: minmax(0, 1fr) 360px;
     }
   }
+  /* Narrow page (high zoom): one column that scrolls. */
+  @media (max-width: 899.98px) {
+    .head > :global(*) {
+      flex: none;
+    }
+    .head > .titles {
+      flex: 0 1 auto;
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .head > .grow {
+      flex: 1;
+    }
+    .name {
+      display: block;
+    }
+    .name,
+    .sub {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .name :global(svg) {
+      margin-left: 8px;
+    }
+    .rename {
+      width: 100%;
+    }
+    .main {
+      display: block;
+      overflow-y: auto;
+    }
+    .video {
+      flex: none;
+      min-height: 0;
+    }
+    .toolbar {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 4px;
+    }
+    .tools {
+      justify-content: flex-end;
+    }
+    /* The scroll area would cut off a panel opening upwards: pin it to the window instead. */
+    .tools :global(.pop) {
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      max-height: calc(100vh - 32px) !important;
+    }
+    .filters {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+    }
+    .fchip {
+      flex: none;
+    }
+    .side {
+      border-left: 0;
+      border-top: 1px solid var(--seam);
+    }
+    .moments {
+      flex: none;
+      min-height: 0;
+      overflow: visible;
+    }
+    .in-session {
+      max-height: none;
+    }
+    .strip {
+      overflow: visible;
+    }
+  }
 </style>

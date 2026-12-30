@@ -56,9 +56,6 @@ Version: 1.2.7
 
 ## Known issues
 
-- At 200% zoom in the default 1440x900 window (720x450 for the page) the library toolbar tabs overlap
-  Supercut and Import, and the match page's player controls and filter chips are clipped or overlap.
-  50 to 150% are fine. Fixing it needs a choice of what wraps, scrolls or hides.
 - Black stretches inside a real match (seen 11-15 Match 01, about 19%) happen while the champion
   stands in the fountain, so most likely the player was tabbed out of fullscreen League. A
   minimized mock game does not reproduce it (Windows keeps the last frame).
@@ -76,9 +73,11 @@ Version: 1.2.7
   Real window, separate test builds, a second launch 0 to 1500 ms after the first, and two launches
   with the window closed to the tray: 1.2.6 froze in 19 of 34 runs, the fix in none.
 - (unreleased) Browser-style zoom of the main window: Ctrl+wheel, Ctrl +/- and Ctrl+0 (Cmd on
-  macOS), 50-200% in steps of 10, remembered as `ui.zoom`. It multiplies with Appearance > Size;
-  the live dashboard is not zoomed. The match timeline keeps its own Ctrl+wheel. Checked in an
-  isolated Windows debug build; not on macOS, with a trackpad or with a physical keyboard or mouse.
+  macOS), steps of 10, remembered as `ui.zoom`. It multiplies with Appearance > Size and the result
+  stays within 50-200% (`zoom.ts`); the live dashboard is not zoomed. The match timeline keeps its
+  own Ctrl+wheel. Below a 900 px page width the library toolbar takes two rows, table rows drop
+  tags, length, size and delete, and the match page is one scrolling column. Checked in an isolated
+  Windows debug build; not on macOS, with a trackpad or with a physical keyboard or mouse.
 - (1.2.6, 2026-12-26) The Supercut game mode filter counts imported CLASSIC matches as Summoner's Rift
   when the library has an imported ARAM match. The import never saves ARAM, so that match shows
   the modes were corrected by hand. Other libraries keep the 1.2.5 rule below.

@@ -1,17 +1,42 @@
 // npm test
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { nextZoom, wheelNotches, zoomKey } from '../src/lib/zoom.ts';
+import { nextZoom, resultZoom, wheelNotches, zoomKey } from '../src/lib/zoom.ts';
 
-const run = (level, action, n) => (n ? run(nextZoom(level, action), action, n - 1) : level);
+const run = (level, action, n, size = 100) => (n ? run(nextZoom(level, action, size), action, n - 1, size) : level);
 const press = (key, code, mods = { ctrlKey: true }, mac = false) => zoomKey({ key, code, ctrlKey: false, metaKey: false, altKey: false, ...mods }, mac);
 
 test('steps of 10, limits and reset', () => {
-  assert.equal(nextZoom(100, 'in'), 110);
-  assert.equal(nextZoom(100, 'out'), 90);
+  assert.equal(nextZoom(100, 'in', 100), 110);
+  assert.equal(nextZoom(100, 'out', 100), 90);
   assert.equal(run(100, 'in', 30), 200);
   assert.equal(run(100, 'out', 30), 50);
-  assert.equal(nextZoom(170, 'reset'), 100);
+  assert.equal(nextZoom(170, 'reset', 100), 100);
+});
+
+test('size times level stays within 50 to 200', () => {
+  // Size 150: level 130 gives 195 and is the last step in, 10 more points do not fit.
+  assert.equal(resultZoom(150, 130), 195);
+  assert.equal(run(100, 'in', 9, 150), 130);
+  assert.equal(nextZoom(130, 'in', 150), 130);
+  assert.equal(nextZoom(130, 'out', 150), 120);
+  // Size 80: level 70 gives 56; 60 would give 48.
+  assert.equal(run(100, 'out', 9, 80), 70);
+  assert.equal(nextZoom(70, 'out', 80), 70);
+});
+
+test('after a size change the result is clamped and the opposite step shows at once', () => {
+  // Size raised to 150 with level 140 or 160 saved.
+  assert.equal(resultZoom(150, 140), 200);
+  assert.equal(nextZoom(140, 'in', 150), 140);
+  assert.equal(nextZoom(140, 'out', 150), 130);
+  assert.equal(nextZoom(160, 'out', 150), 130);
+  // Size lowered to 80 with level 60 or 50 saved.
+  assert.equal(resultZoom(80, 60), 50);
+  assert.equal(nextZoom(60, 'out', 80), 60);
+  assert.equal(nextZoom(60, 'in', 80), 70);
+  assert.equal(nextZoom(50, 'in', 80), 70);
+  assert.equal(nextZoom(150, 'reset', 150), 100);
 });
 
 test('shortcuts', () => {

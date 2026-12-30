@@ -1373,4 +1373,49 @@
       display: none;
     }
   }
+  /* Narrow page (high zoom): tabs above the toolbar, rows without tags, receipt and delete
+     (all reachable by opening the match). */
+  @media (max-width: 899.98px) {
+    .head {
+      flex-direction: column;
+      align-items: flex-start;
+      height: auto;
+      gap: 0;
+    }
+    .tabs {
+      height: 44px;
+    }
+    .head > .btn {
+      margin-bottom: 8px;
+    }
+    .find {
+      flex: none;
+      align-self: stretch;
+      flex-wrap: wrap;
+      justify-content: flex-start;
+      padding: 8px 0;
+      border-top: 1px solid var(--seam);
+    }
+    /* Supercut and Import sit at the left here, so their panels open rightwards. */
+    .find > :global(.pop-root:nth-child(-n + 2) .pop) {
+      left: 0;
+      right: auto;
+    }
+    .row {
+      grid-template-columns: 96px 40px minmax(0, 1fr) 92px 132px;
+      gap: 12px;
+    }
+    .row.selecting {
+      grid-template-columns: 22px 96px 40px minmax(0, 1fr) 92px 132px;
+    }
+    .row .t,
+    .row .s {
+      white-space: normal;
+    }
+    .r-tags,
+    .r-rcpt,
+    .row .del {
+      display: none;
+    }
+  }
 </style>

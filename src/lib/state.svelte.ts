@@ -1,6 +1,6 @@
 import { emit, listen } from '@tauri-apps/api/event';
 import { api } from './api';
-import { activeThemeId, applyAppearance, broadcastAppearance, DEFAULT_APPEARANCE, pageZoom, setWindowZoom, themeColors } from './appearance';
+import { activeThemeId, applyAppearance, broadcastAppearance, DEFAULT_APPEARANCE, pageZoom, setWindowZoom, sizeInUse, themeColors } from './appearance';
 import { championsLocal } from './format.svelte';
 import { applyLanguage, i18n, resolveLanguage, t, type LanguageSetting } from './i18n.svelte';
 import { nextZoom, wheelNotches, zoomKey, type ZoomAction } from './zoom';
@@ -255,7 +255,7 @@ export function recordingsOf(sessionId: string): Recording[] {
 function startZoom() {
   const zoom = (action: ZoomAction) => {
     if (!app.settings) return;
-    const level = nextZoom(app.settings.ui.zoom, action);
+    const level = nextZoom(app.settings.ui.zoom, action, sizeInUse());
     if (level === app.settings.ui.zoom) return;
     updateSettings((s) => (s.ui.zoom = level));
     setWindowZoom(level);
