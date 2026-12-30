@@ -110,11 +110,20 @@ Native checks on either platform:
 ```bash
 npm run check
 npm test
+npm run test:layout
 cargo test --manifest-path src-tauri/Cargo.toml --lib
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 cargo run --manifest-path src-tauri/Cargo.toml --example capture_test -- /tmp/mgr-capture 15
 cargo run --manifest-path src-tauri/Cargo.toml --example editing_test -- recording.mp4 /tmp/mgr-editing
 ```
+
+`npm test` covers the zoom, the appearance values and colours, and the style guard (no hand-written
+text size, font or text colour in `src`). `npm run test:layout` loads the UI with made-up matches in
+Playwright's headless shell (`npx playwright install chromium-headless-shell` once) and fails on
+controls off screen, clipped, covered or overlapping, across window sizes, text sizes, spacings and
+the eight languages. It takes about half an hour and is not part of `npm test`; run it before a
+release. `LAYOUT_SIZES=550x340,1100x680` narrows it while working on a fault, and
+`--test-name-pattern` picks one test.
 
 The capture example records the primary display and tests ring-buffer extraction; the editing
 example needs a recording longer than 64 seconds. Both choose an available platform encoder.

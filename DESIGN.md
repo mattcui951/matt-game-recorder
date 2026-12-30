@@ -28,13 +28,28 @@ Each accent carries exactly one meaning; never use one for decoration or a diffe
 
 KDA is always kills in `--you`, deaths in `--death`, assists in `--assist`.
 
+**Readable colours.** A theme's colours, the user's changes and the chosen text colour are corrected
+when they are applied (`readableColors` in `themes.ts`); what is stored never changes. Main text is
+at least 4.5:1 on all five surfaces and 7:1 on background, sunken and panel; secondary and muted
+text, `--you` and `--objective` 4.5:1 on all five; `--death`, `--win`, `--assist` and `--warn` 4.5:1
+on all but `--panel-3`, so small text in those four never stands on the selected surface (the icon
+keeps the colour, the number uses `--text-2`). Only lightness changes (OKLCH). Text on a red fill is
+`--danger-ink`, never a written white.
+
+**Text colour** (Appearance, every theme): from the theme, Soft, Bright, Warm or a custom colour
+with its colourfulness capped. Secondary and muted follow it, and it keeps apart from the accents.
+
 ## Type
 
-- UI text: Segoe UI Variable (system; Microsoft YaHei for Chinese), 13.5px base, 1.45 line height.
-- Score voice: Rajdhani 500/600/700, self-hosted via `@fontsource/rajdhani`, for headings, KDA,
-  timers, sizes and every number (`.num`, tabular figures). Chakra Petch stays bundled as an
-  Appearance choice.
-- No glow, no scanlines, no pixel fonts.
+- Sizes are roles, never px in a component: `--fs-tag`, `-note`, `-label`, `-body` (15px), `-title`,
+  `-section`, `-page`, `-score`, `-hero` (`app.css`). They follow Appearance > Text size (80-150%);
+  the big ones grow more slowly, and nothing goes under 11px.
+- Line height `--lh`, set by Spacing (1.4 / 1.5 / 1.6).
+- Fonts are roles too: `--font-ui` (Segoe UI Variable, with the interface language's CJK face
+  first behind it), `--font-title` and `--font-num` (the same unless "Titles and numbers" is set),
+  `--font-display` (Rajdhani, scores of 20px and larger only). Numbers use `.num`, tabular figures.
+- Bundled: Rajdhani, Chakra Petch, Inter, Atkinson Hyperlegible Next (`THIRD-PARTY-FONTS.md`).
+- No extra letter spacing in Chinese, Japanese or Korean. No glow, no scanlines, no pixel fonts.
 
 ## Shape and depth
 
@@ -66,9 +81,21 @@ Recently deleted items keep a struck, grayscale state until purged.
 
 ## Layout
 
+Never write a px size for text, spacing or a control: `tools/style-guard.test.mjs` fails on
+hand-written type, and these variables carry the settings.
+
+- `--sp`: factor for padding, margin and gap (Compact 0.7, Standard 1, Spacious 1.35).
+- `--hk`: control heights (no control under 24px). `--wk`: fixed widths of fields and panels.
+  `--ik`: icons. `--thumb`: library picture width (88 / 128 / 168px).
+- Timeline marks use `markK()` instead: unchanged up to 100% text size, 1.2 at 150%, and no spacing.
+
 Title bar 40px (custom, draggable), rail 56px, content fills the rest. The match view puts the
-player and timeline left and a 300px moments/clips column right. The video box takes the
-recording's own aspect ratio (container query on `.stage`), so ultrawide matches are not
-letterboxed and the timeline sits right under the picture. Settings pages share `.settings-page`
-styles in `app.css`. Champion splash art can sit behind the content at low opacity
-(Change app layout > Show champion art).
+player and timeline left and a 20em moments/clips column right. The video box takes the
+recording's own aspect ratio (container query on `.stage`) and gives up height first, so in every
+window from 1100x680 the controls, filters and timeline show without scrolling. Below 540px of
+window height pages scroll as one. Layouts fold by container width in `em`, so larger text folds
+them earlier. Settings pages share `.settings-page` styles in `app.css`. Champion splash art can sit
+behind the content at low opacity (Change app layout > Show champion art).
+
+The main window opens at 1440x900 (smallest 1100x680), both capped to the screen's free area. The
+live dashboard opens at 400x640 grown with the text size.
