@@ -9,6 +9,7 @@ import path from 'node:path';
 const EXCEPTIONS = [
   ['components/Timeline.svelte', 'calc(11.5px * var(--k))', 'multikill name grows with its mark, not with the text roles'],
   ['components/Timeline.svelte', 'calc(11px * var(--k))', 'group count grows with its mark, not with the text roles'],
+  ['views/Library.svelte', 'calc(14px * var(--sp) + 12px * var(--ik))', 'sizes no text: 1em of the tags column is a pill with its icon, for a container query'],
 ];
 
 const NAMED =
