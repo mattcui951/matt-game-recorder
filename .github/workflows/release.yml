@@ -95,6 +95,8 @@ jobs:
 
       - run: npm ci
 
+      - run: node tools/licenses.mjs --check
+
       - run: npm test
 
       - name: Test

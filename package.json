@@ -7,9 +7,10 @@
     "dev": "vite",
     "build": "vite build",
     "check": "svelte-check --tsconfig ./tsconfig.json",
-    "test": "node --test tools/zoom.test.mjs tools/appearance.test.mjs tools/style-guard.test.mjs",
+    "test": "node --test tools/zoom.test.mjs tools/appearance.test.mjs tools/style-guard.test.mjs tools/licenses.test.mjs",
     "test:layout": "node --test tools/layout.test.mjs",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "licenses": "node tools/licenses.mjs"
   },
   "dependencies": {
     "@fontsource-variable/atkinson-hyperlegible-next": "6.0.0",
@@ -31,5 +32,6 @@
     "svelte-check": "4.7.7",
     "typescript": "6.0.3",
     "vite": "8.3.5"
-  }
+  },
+  "license": "MIT"
 }

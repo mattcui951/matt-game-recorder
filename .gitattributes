@@ -4,3 +4,7 @@
 *.webp binary
 *.ico binary
 *.icns binary
+
+# Licence files ship as they are and tools/licenses.mjs --check compares them byte for byte.
+LICENSE text eol=lf
+licenses/* text eol=lf
