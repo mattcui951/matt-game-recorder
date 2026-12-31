@@ -1,7 +1,7 @@
 # Status
 
-Updated: 2026-12-30
-Version: 1.2.8
+Updated: 2026-12-31
+Version: 1.3.0
 
 ## In progress
 
@@ -15,32 +15,16 @@ Version: 1.2.8
   on 1.1.0 install it with the old updater code: it installs but sits at "Installing" until they
   quit and reopen once (said in the release notes). From 1.1.1 on, Mac updates restart by
   themselves.
-- Appearance settings (branch `mattcui951/appearance-settings`, not released): all ten steps of the
-  plan and the review corrections are done and wait for the last review. Readable colours and a text
-  colour choice, text size, spacing, match details, bundled fonts, the new Appearance page with
-  "Use the old look", layouts that fold by container width, and window sizes that fit the screen. A
-  Zoom row on the page replaces "Interface size". The approved new labels are in, all eight
-  languages; the other six are listed in `D:/MattGameRecorder-appearance/review-2/translations.md`.
-  Accents and the manual mark colour keep 4.5:1 on the surfaces; text on a tint of its own colour is
-  accepted down to 3:1. The check in the real window is in
-  `D:/MattGameRecorder-appearance/review-3/REPORT.md` (the two sliders, which apply when let go:
-  `review-4/REPORT.md`), the release notes line in
-  `review-2/REPORT.md`. Also on the branch: the tags of a library row stay left of the receipt's
-  divider, and the library toolbar moves under the tabs when the two do not fit on one line (1.2.8
-  overlaps them at page widths 910 to 990 in some languages).
-- Settings regrouped (same branch, same release): seven entries in the list instead of ten, each page
-  a few framed groups; every setting is kept and no setting added. Language is one list on General;
-  Games, Language, Updates and Notifications are folded into General and League of Legends. Checked
-  in the browser preview and in a test copy of the app (Windows at 100% scaling): `D:/MattGameRecorder-appearance/review-5/REPORT.md`.
 
 ## Unverified
 
 - Appearance settings: checked in a separate copy of the app on Windows (3440x1440 at 125%, copied
-  matches), not on macOS or during a game. By hand before a release: no flash at first start, moving
-  between monitors with different scaling, going back to 1.2.8, the Windows colour picker, the new
+  matches), not on macOS, during a real match or with a screen reader. Still to check by hand: no
+  flash at first start, moving between monitors with different scaling, going back to 1.2.8, the
+  Windows colour picker, the new
   notification texts, a new F8 clip's title and file name, a new Outplayed import's label and the
   heading of a full-session match. The new translations other than Chinese have not been read by
-  native speakers.
+  native speakers (list: `D:/MattGameRecorder-appearance/review-2/translations.md`).
 
 - Highlights only repair (1.2.8): unit tests, the
   capture fixture (including starting and dropping a full-match file mid-capture) and a browser
@@ -78,6 +62,8 @@ Version: 1.2.8
 
 ## Next
 
+- Night Owl's row lines are nearly invisible (contrast 1.05).
+- At 200% zoom the chosen entry of the Settings section strip should scroll into view.
 - Enable Teamfight Tactics in Settings > Teamfight Tactics in the official Windows app. Verify that
   a real standard match saves with game-only audio.
   Check early elimination, spectating and reconnects before broadening mode support.
@@ -98,6 +84,12 @@ Version: 1.2.8
 
 ## Recently done
 
+- (1.3.0, 2026-12-31) New look and regrouped Settings: readable colours, a text colour choice, text
+  size, spacing, bundled fonts, an Appearance page with "Use the old look", a Zoom row instead of
+  "Interface size", and seven Settings entries instead of ten with every setting kept. Also: library
+  tags stay left of the receipt's divider, and the toolbar moves under the tabs when both do not fit.
+  Checked in the browser preview and in a test copy on Windows:
+  `D:/MattGameRecorder-appearance/review-3/REPORT.md`, `review-4/REPORT.md`, `review-5/REPORT.md`.
 - (1.2.8, 2026-12-30) Highlights only and window zoom combined: in the narrow layout a moment now scrolls the video
   into view, and wrapped filter chips no longer slide under the video. Checked in the browser
   preview at 1440x900, 960x600 and 720x450, not in the app window.
