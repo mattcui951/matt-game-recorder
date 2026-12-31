@@ -178,7 +178,7 @@ impl Core {
     pub fn init(app: AppHandle) -> Arc<Core> {
         let settings = Settings::load();
         crate::i18n::set(&settings.general.language);
-        let library = Library::new(settings.media_folder());
+        let library = Library::with_folders(settings.media_folder(), crate::folders::all(&settings.storage).split_off(1));
         let core = Arc::new(Core {
             app,
             settings: RwLock::new(settings),
@@ -468,45 +468,55 @@ impl Core {
 
     // ---------- storage ----------
 
-    /// "Delete the oldest matches": make room before a recording and after a saved match.
-    /// `running` is the session being recorded, which is left alone.
-    pub fn make_room(&self, running: Option<&str>) {
+    /// "Delete the oldest matches": make room before a recording and after a saved match, in the
+    /// folder whose oldest deletable match is the oldest, when no folder has room for 2.
+    /// `running` is the session being recorded, which is left alone. Returns the folder that was
+    /// deleted from.
+    pub fn make_room(&self, running: Option<&str>) -> Option<std::path::PathBuf> {
         let s = self.settings();
-        let root = self.library.root();
         if s.storage.when_low != "deleteOldest" {
-            return;
+            return None;
         }
-        let now = space::look(&self.library, &root, &s);
-        let Some(free) = now.free else { return };
+        let root = self.library.root();
         let Some(protected) = crate::editor::known_protected_ids(&root) else {
             log::warn!("not deleting anything: the editor projects cannot be read");
-            return;
+            return None;
         };
-        let n = space::make_room(&self.library, &root, &now, free, || space::free(&root), &protected, running);
-        if n > 0 {
-            self.library_changed();
-            if s.notifications.low_space {
-                self.notify("Matt Game Recorder", &space::deleted(n));
-            }
+        let folder = self.recording_folder(running);
+        let now = space::look(&self.library, &folder, &s);
+        let free = now.free?;
+        let n = space::make_room(&self.library, &folder, &now, free, || space::free(&folder), &protected, running);
+        if n == 0 {
+            return None;
         }
+        self.library_changed();
+        if s.notifications.low_space {
+            self.notify("Matt Game Recorder", &space::deleted(n));
+        }
+        Some(folder)
     }
 
     /// Warn when the room for matches has got worse since `told`. Not called while recording.
     pub fn check_space(&self, told: &mut space::Level) {
         let s = self.settings();
-        let root = self.library.root();
-        let now = space::look(&self.library, &root, &s);
-        if !space::worsened(told, now.level) || !s.notifications.low_space {
+        let all = self.overall(&s);
+        if !space::worsened(told, all.level) || !s.notifications.low_space {
             return;
         }
         let mut when_low = s.storage.when_low.as_str();
         // When deleting cannot help, say what to do instead.
-        let free = now.free.unwrap_or(u64::MAX);
-        let helps = |protected: Vec<String>| space::plan(&self.library.snapshot(), &root, &now, free, &protected, None).is_some();
-        if when_low == "deleteOldest" && !crate::editor::known_protected_ids(&root).is_some_and(helps) {
+        let helps = |protected: Vec<String>| {
+            let library = self.library.snapshot();
+            self.usable_folders().iter().any(|f| {
+                let now = space::look(&self.library, f, &s);
+                space::plan(&library, f, &now, now.free.unwrap_or(u64::MAX), &protected, None).is_some()
+            })
+        };
+        if when_low == "deleteOldest" && !crate::editor::known_protected_ids(&self.library.root()).is_some_and(helps) {
             when_low = "warn";
         }
-        let (title, body) = space::warning(now.left.unwrap_or(0), &crate::platform::drive_name(&root), when_low);
+        let drive = (self.library.folders().len() < 2).then(|| crate::platform::drive_name(&all.next));
+        let (title, body) = space::warning(all.left.unwrap_or(0), drive.as_deref(), when_low);
         self.notify(&title, &body);
     }
 
@@ -526,7 +536,9 @@ impl Core {
         } else if st.age_limit_enabled || st.mode == "auto" {
             log::warn!("age and size limits skipped: the editor projects cannot be read");
         }
-        let purged = self.library.purge_expired(st.keep_deleted_days);
+        // Without the main folder nothing is removed by itself.
+        let main_there = self.library.root().is_dir();
+        let purged = if main_there { self.library.purge_expired(st.keep_deleted_days) } else { 0 };
         if removed + purged > 0 {
             log::info!("retention: {removed} recordings moved to Recently deleted, {purged} removed for good");
             self.library_changed();

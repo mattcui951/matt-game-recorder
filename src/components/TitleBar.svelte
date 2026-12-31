@@ -17,11 +17,13 @@
   const pct = (n: number) => (disk && disk.total ? (n / disk.total) * 100 : 0);
   const usedPct = $derived(disk ? pct(disk.total - disk.free) : 0);
   // The library can only be part of what is used (it may live on another drive's quota).
-  const libPct = $derived(disk ? Math.min(pct(disk.library), usedPct) : 0);
+  const libPct = $derived(disk ? Math.min(pct(disk.libraryHere), usedPct) : 0);
   const diskColor = $derived(disk?.level === 'critical' ? 'var(--death)' : disk?.level === 'low' ? 'var(--warn)' : 'var(--win)');
   const diskText = $derived(disk?.level === 'critical' || disk?.level === 'low' ? '' : t.titleBar.goodText);
   const diskState = $derived(disk?.level === 'critical' ? t.titleBar.critical : disk?.level === 'low' ? t.titleBar.low : t.titleBar.good);
   const roomLeft = $derived(disk?.matchesLeft ?? null);
+  // With several folders, each drive once with its free space.
+  const drives = $derived(disk && disk.folders.length > 1 ? [...new Map(disk.folders.filter((f) => f.connected).map((f) => [f.drive, f.free]))] : []);
 
   const ev = $derived(app.status.eventsStatus);
   const evColor = $derived(ev === 'down' ? 'var(--death)' : ev === 'partial' ? 'var(--warn)' : 'var(--win)');
@@ -85,10 +87,15 @@
             <span style="width:{usedPct - libPct}%;background:var(--text-3)"></span>
           </div>
           <div class="keys">
-            <span><i style="background:{diskColor}"></i>{t.titleBar.recordings} <b class="num">{bytes(disk?.library ?? 0)}</b></span>
-            <span><i style="background:var(--text-3)"></i>{t.titleBar.otherFiles} <b class="num">{bytes(Math.max(0, (disk?.total ?? 0) - (disk?.free ?? 0) - (disk?.library ?? 0)))}</b></span>
+            <span><i style="background:{diskColor}"></i>{t.titleBar.recordings} <b class="num">{bytes(disk?.libraryHere ?? 0)}</b></span>
+            <span><i style="background:var(--text-3)"></i>{t.titleBar.otherFiles} <b class="num">{bytes(Math.max(0, (disk?.total ?? 0) - (disk?.free ?? 0) - (disk?.libraryHere ?? 0)))}</b></span>
             <span><i class="free"></i>{t.titleBar.free} <b class="num">{bytes(disk?.free ?? 0)}</b></span>
           </div>
+          {#if drives.length}
+            <div class="keys">
+              {#each drives as [name, free] (name)}<span>{name} {t.titleBar.free} <b class="num">{bytes(free)}</b></span>{/each}
+            </div>
+          {/if}
           <p class="note"><strong style="color:{diskColor}">{diskState}</strong> {diskText}</p>
           {#if roomLeft !== null}<p class="note">{t.space.room(roomLeft)}</p>{/if}
           {#if disk && disk.level !== 'ok'}

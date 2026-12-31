@@ -23,7 +23,11 @@ export const api = {
   purgeRecordings: (ids: string[]) => invoke<void>('purge_recordings', { ids }),
   emptyRecentlyDeleted: () => invoke<void>('empty_recently_deleted'),
   revealRecording: (id: string) => invoke<void>('reveal_recording', { id }),
-  openMediaFolder: () => invoke<void>('open_media_folder'),
+  openMediaFolder: (path?: string) => invoke<void>('open_media_folder', { path: path ?? null }),
+  /** Returns how many recordings the folder already held. */
+  addFolder: (path: string) => invoke<number>('add_folder', { path }),
+  removeFolder: (path: string) => invoke<void>('remove_folder', { path }),
+  recordFirst: (path: string) => invoke<void>('record_first', { path }),
   diskInfo: () => invoke<DiskInfo>('disk_info'),
   quickTrim: (id: string, start: number, end: number, title: string) => invoke<Recording>('quick_trim', { id, start, end, title }),
   supercut: (id: string, kinds: string[], before: number, after: number) => invoke<string>('supercut', { id, kinds, before, after }),

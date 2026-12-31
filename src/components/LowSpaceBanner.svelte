@@ -11,7 +11,7 @@
 {#if show && disk && disk.level !== 'ok'}
   <div class="banner" role="status">
     <span class="mark"><Icon name="disk" size={16} /></span>
-    <b class="text">{t.space.roomOn(disk.matchesLeft!, disk.drive)}</b>
+    <b class="text">{disk.folders.length > 1 ? t.folders.room(disk.matchesLeft!) : t.space.roomOn(disk.matchesLeft!, disk.drive)}</b>
     <button class="btn sm primary" onclick={() => (ui.makeRoom = true)}>{t.space.makeRoom}</button>
     <button class="btn sm ghost" aria-label={t.common.close} title={t.common.close} onclick={() => (app.spaceDismissed = disk.level as 'low' | 'critical')}><Icon name="close" size={14} /></button>
   </div>

@@ -677,8 +677,11 @@ pub fn scan_outplayed(core: &Core, folder: Option<&str>) -> OutplayedScan {
         let v = dirs::video_dir()?.join("Overwolf").join("Outplayed");
         v.exists().then_some(v)
     });
-    let root = core.library.root();
-    let free_bytes = crate::platform::disk_space(&root).map_or(0, |(free, _)| free);
+    let folders: Vec<(PathBuf, u64)> = core.library.connected().into_iter().map(|f| {
+        let free = crate::platform::disk_space(&f).map_or(0, |(free, _)| free);
+        (f, free)
+    }).collect();
+    let free_bytes = crate::folders::once_per_drive(&folders).into_iter().sum();
     let Some(folder) = folder else {
         return OutplayedScan { folder: None, files: 0, bytes: 0, with_events: 0, already_imported: 0, deleted_after_import: 0, free_bytes, same_drive: false };
     };
@@ -705,7 +708,7 @@ pub fn scan_outplayed(core: &Core, folder: Option<&str>) -> OutplayedScan {
         already_imported: already,
         deleted_after_import: deleted,
         free_bytes,
-        same_drive: crate::platform::same_volume(&folder, &root),
+        same_drive: folders.iter().any(|(f, _)| crate::platform::same_volume(&folder, f)),
     }
 }
 
@@ -888,7 +891,10 @@ impl Run<'_> {
         if ctx.cancelled() {
             bail!("cancelled");
         }
-        if let Some((free, _)) = crate::platform::disk_space(&core.library.root()) {
+        // The match's folder if it has one, else any folder with room.
+        let dir = self.state.lock().sessions.get(&item.match_id).map(|s| s.dir.clone());
+        let dir = dir.unwrap_or_else(|| core.folder_for(item.size).unwrap_or_else(|_| core.library.root()));
+        if let Some((free, _)) = crate::platform::disk_space(&dir) {
             if free < item.size + crate::space::FLOOR {
                 let n = self.state.lock().imported;
                 bail!(tr!("Not enough free space on the media drive to continue ({n} imported so far).",
@@ -1022,7 +1028,8 @@ impl Run<'_> {
         let op = self.by_id.get(item.match_id.as_str());
         let n = core.library.next_match_number_on(&game, item.when.date_naive());
         let noun = if game == "Screen recorder" { "Screen recording" } else if item.kind == "session" { "Session" } else { "Match" };
-        let mut session = core.library.create_session_at(&game, &format!("{noun} {n:02}"), "match", item.when)?;
+        let folder = core.folder_for(item.size)?;
+        let mut session = core.library.create_session_in(&folder, &game, &format!("{noun} {n:02}"), "match", item.when)?;
         if let Some(op) = op.filter(|_| game == crate::game::LOL_GAME) {
             session.champion = op.champion.clone();
             session.champion_key = op.champion.as_deref().map(champion_key);
@@ -1472,7 +1479,6 @@ fn copy_library_recording(
 }
 
 fn import_library_inner(core: &Arc<Core>, folder: &Path, ctx: &JobCtx) -> Result<Option<String>> {
-    let root = core.library.root();
     if !folder.exists() {
         let f = folder.display();
         bail!(tr!("Folder not found: {f}",
@@ -1480,7 +1486,7 @@ fn import_library_inner(core: &Arc<Core>, folder: &Path, ctx: &JobCtx) -> Result
             es: "No se encontró la carpeta: {f}", fr: "Dossier introuvable : {f}",
             ja: "フォルダーが見つかりません: {f}", ko: "폴더를 찾을 수 없습니다: {f}", ru: "Папка не найдена: {f}"));
     }
-    if folder.canonicalize().ok() == root.canonicalize().ok() {
+    if core.library.folders().iter().any(|f| folder.canonicalize().ok() == f.canonicalize().ok()) {
         bail!(tr!("That is this app's own media folder.",
             zh: "这是本应用自己的媒体文件夹。", tw: "這是本應用程式自己的媒體資料夾。",
             es: "Esa es la carpeta multimedia de esta misma app.", fr: "C'est le dossier multimédia de l'app elle-même.",
@@ -1578,13 +1584,18 @@ fn import_library_inner(core: &Arc<Core>, folder: &Path, ctx: &JobCtx) -> Result
     let count: usize = work.iter().map(|(_, _, c)| c.len()).sum();
     let mut done = 0u64;
     let mut imported = 0usize;
-    // On the same drive, link the files until the new sidecar is saved. Otherwise copy them.
-    let moving = crate::platform::same_volume(folder, &root);
     for (session, src_dir, copies) in work {
         if ctx.cancelled() {
             bail!("cancelled");
         }
-        let dest = match core.library.session(&session.id) {
+        let found = core.library.session(&session.id);
+        let root = match &found {
+            Some(s) => core.library.folder_of(&s.dir),
+            None => core.folder_for(copies.iter().map(|c| c.size).sum())?,
+        };
+        // On the same drive, link the files until the new sidecar is saved. Otherwise copy them.
+        let moving = crate::platform::same_volume(folder, &root);
+        let dest = match found {
             Some(existing) => existing.dir,
             None => {
                 let base = root.join(paths::sanitize(&session.game)).join(src_dir.file_name().context("bad folder")?);

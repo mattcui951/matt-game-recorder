@@ -103,7 +103,7 @@ export type Settings = {
     bookmarkBefore: number;
     bookmarkAfter: number;
   };
-  storage: { mode: 'manual' | 'auto'; limitGb: number; ageLimitEnabled: boolean; ageLimitMonths: number; keepDeletedDays: number; mediaFolder: string; lowSpaceMatches: number; whenLow: 'warn' | 'deleteOldest' | 'smaller' | 'highlights' };
+  storage: { mode: 'manual' | 'auto'; limitGb: number; ageLimitEnabled: boolean; ageLimitMonths: number; keepDeletedDays: number; mediaFolder: string; extraFolders: string[]; recordFirst: string; lowSpaceMatches: number; whenLow: 'warn' | 'deleteOldest' | 'smaller' | 'highlights' };
   notifications: { sessionStart: boolean; matchStart: boolean; matchEnd: boolean; manualCapture: boolean; gameEventCapture: boolean; enabled: boolean; lowSpace: boolean };
   games: {
     lol: GameSettings;
@@ -226,6 +226,23 @@ export type DiskInfo = {
   estimate: number;
   smaller: { bitrateKbps: number; estimate: number };
   drive: string;
+  /** Free space over all connected folders, each drive once. */
+  freeAll: number;
+  /** Recordings on the drive the next match goes to. */
+  libraryHere: number;
+  /** The recording folders in order of use. */
+  folders: RecordingFolder[];
+};
+
+export type RecordingFolder = {
+  path: string;
+  drive: string;
+  connected: boolean;
+  free: number;
+  matchesLeft: number | null;
+  recordings: number;
+  bytes: number;
+  main: boolean;
 };
 
 export type Devices = {

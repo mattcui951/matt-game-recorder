@@ -241,7 +241,11 @@ struct Inner {
 }
 
 pub struct Library {
+    /// The main folder; `extra` are the other recording folders.
     root: RwLock<PathBuf>,
+    extra: RwLock<Vec<PathBuf>>,
+    /// The folders that were connected when the index was last built.
+    loaded: RwLock<Vec<PathBuf>>,
     inner: RwLock<Inner>,
     /// Bumped by every change, so background checks can skip a library they have already seen.
     generation: AtomicU64,
@@ -305,9 +309,40 @@ impl Drop for StagedFiles {
 
 impl Library {
     pub fn new(root: PathBuf) -> Library {
-        let lib = Library { root: RwLock::new(root), inner: RwLock::default(), generation: AtomicU64::new(0) };
+        Library::with_folders(root, Vec::new())
+    }
+
+    pub fn with_folders(root: PathBuf, extra: Vec<PathBuf>) -> Library {
+        let lib = Library { root: RwLock::new(root), extra: RwLock::new(extra), loaded: RwLock::default(), inner: RwLock::default(), generation: AtomicU64::new(0) };
         lib.reload();
         lib
+    }
+
+    /// The main folder and then the extra ones, connected or not.
+    pub fn folders(&self) -> Vec<PathBuf> {
+        std::iter::once(self.root()).chain(self.extra.read().iter().cloned()).collect()
+    }
+
+    pub fn connected(&self) -> Vec<PathBuf> {
+        self.folders().into_iter().filter(|f| f.is_dir()).collect()
+    }
+
+    /// Folders that were not there when the index was built and are now; `None` when nothing
+    /// was connected or disconnected since.
+    pub fn reconnected(&self) -> Option<Vec<PathBuf>> {
+        let now = self.connected();
+        let loaded = self.loaded.read();
+        (now != *loaded).then(|| now.into_iter().filter(|f| !loaded.contains(f)).collect())
+    }
+
+    /// The recording folder `path` lies in.
+    pub fn folder_of(&self, path: &Path) -> PathBuf {
+        self.folders().into_iter().find(|f| path.starts_with(f)).unwrap_or_else(|| self.root())
+    }
+
+    pub fn set_extra(&self, extra: Vec<PathBuf>) {
+        *self.extra.write() = extra;
+        self.reload();
     }
 
     pub fn root(&self) -> PathBuf {
@@ -319,12 +354,39 @@ impl Library {
         self.reload();
     }
 
-    /// Rebuild the index from the sidecars on disk.
+    /// Rebuild the index from the sidecars on disk. A recording found in two folders (a backup)
+    /// is taken from the earlier one; the other copy is left alone.
     pub fn reload(&self) {
         let root = self.root();
-        let _ = std::fs::create_dir_all(&root);
+        // With other folders, a main folder that is gone stays gone: its drive is not there.
+        if self.extra.read().is_empty() {
+            let _ = std::fs::create_dir_all(&root);
+        }
+        let connected = self.connected();
         let mut inner = Inner::default();
-        let mut stack = vec![(root.clone(), 0u32)];
+        for folder in &connected {
+            let found = Self::scan(folder);
+            for (id, s) in found.sessions {
+                inner.sessions.entry(id).or_insert(s);
+            }
+            for (id, r) in found.recordings {
+                match inner.recordings.entry(id) {
+                    std::collections::hash_map::Entry::Vacant(free) => {
+                        free.insert(r);
+                    }
+                    std::collections::hash_map::Entry::Occupied(first) => {
+                        log::warn!("{} is also at {}; only the first is used", r.path().display(), first.get().path().display());
+                    }
+                }
+            }
+        }
+        *self.write() = inner;
+        *self.loaded.write() = connected;
+    }
+
+    fn scan(root: &Path) -> Inner {
+        let mut inner = Inner::default();
+        let mut stack = vec![(root.to_path_buf(), 0u32)];
         while let Some((dir, depth)) = stack.pop() {
             let Ok(entries) = std::fs::read_dir(&dir) else { continue };
             for entry in entries.flatten() {
@@ -337,13 +399,13 @@ impl Library {
                 } else if name == SESSION_FILE {
                     if let Some(mut s) = read_json::<Session>(&path) {
                         s.dir = dir.clone();
-                        s.rel_dir = rel(&root, &dir);
+                        s.rel_dir = rel(root, &dir);
                         inner.sessions.insert(s.id.clone(), s);
                     }
                 } else if name.ends_with(".mgr.json") {
                     if let Some(mut r) = read_json::<Recording>(&path) {
                         r.dir = dir.clone();
-                        r.rel_dir = rel(&root, &dir);
+                        r.rel_dir = rel(root, &dir);
                         if r.path().exists() {
                             inner.recordings.insert(r.id.clone(), r);
                         }
@@ -351,7 +413,7 @@ impl Library {
                 }
             }
         }
-        *self.write() = inner;
+        inner
     }
 
     fn write(&self) -> parking_lot::RwLockWriteGuard<'_, Inner> {
@@ -378,6 +440,21 @@ impl Library {
         let mut recordings: Vec<Recording> = inner.recordings.values().cloned().collect();
         recordings.sort_by_key(|r| std::cmp::Reverse(r.created_at));
         Snapshot { sessions, recordings }
+    }
+
+    /// `snapshot` for the UI: a path in an extra folder starts with "@n/", which the media
+    /// server reads.
+    pub fn view(&self) -> Snapshot {
+        let folders = self.folders();
+        let mut v = self.snapshot();
+        let mark = |dir: &Path, rel: &mut String| {
+            if let Some(i) = folders.iter().skip(1).position(|f| dir.starts_with(f)) {
+                *rel = format!("@{}/{rel}", i + 1);
+            }
+        };
+        v.sessions.iter_mut().for_each(|s| mark(&s.dir, &mut s.rel_dir));
+        v.recordings.iter_mut().for_each(|r| mark(&r.dir, &mut r.rel_dir));
+        v
     }
 
     pub fn recording(&self, id: &str) -> Option<Recording> {
@@ -408,6 +485,10 @@ impl Library {
     /// Number a day's "Match NN" sessions 01, 02, ... in start order (imports can arrive out of order).
     /// Their recordings follow (see `sync_names`). Returns how many recordings were renamed.
     pub fn renumber_matches(&self, game: &str, day: chrono::NaiveDate) -> usize {
+        // With a folder away, its matches are not counted: no number changes because of that.
+        if self.connected().len() < self.folders().len() {
+            return 0;
+        }
         let is_auto = |t: &str| t.strip_prefix("Match ").is_some_and(|n| n.len() >= 2 && n.chars().all(|c| c.is_ascii_digit()));
         let mut day_sessions: Vec<Session> = self
             .inner
@@ -541,16 +622,20 @@ impl Library {
     }
 
     /// The "Video editor" session that collects exports or supercuts ("Exports", "Supercuts").
-    pub fn editor_session(&self, title: &str) -> Result<Session> {
-        match self.sessions_where(|s, _| s.game == "Video editor" && s.title == title).into_iter().next() {
+    pub fn editor_session(&self, title: &str, folder: &Path) -> Result<Session> {
+        match self.sessions_where(|s, _| s.game == "Video editor" && s.title == title && s.dir.starts_with(folder)).into_iter().next() {
             Some(s) => Ok(s),
-            None => self.create_session("Video editor", title, "export"),
+            None => self.create_session_in(folder, "Video editor", title, "export", Local::now()),
         }
     }
 
     /// Create a session dated `now` (imports use the original recording time).
     pub fn create_session_at(&self, game: &str, title: &str, capture_mode: &str, now: DateTime<Local>) -> Result<Session> {
-        let root = self.root();
+        self.create_session_in(&self.root(), game, title, capture_mode, now)
+    }
+
+    /// `create_session_at` in one of the recording folders.
+    pub fn create_session_in(&self, root: &Path, game: &str, title: &str, capture_mode: &str, now: DateTime<Local>) -> Result<Session> {
         let base = root.join(paths::sanitize(game)).join(now.format("%Y-%m-%d %H-%M-%S").to_string());
         let mut dir = base.clone();
         let mut n = 2;
@@ -572,7 +657,7 @@ impl Library {
             result_source: None,
             game_mode: None,
             capture_mode: capture_mode.into(),
-            rel_dir: rel(&root, &dir),
+            rel_dir: rel(root, &dir),
             dir,
         };
         self.save_session(&s)?;
@@ -587,8 +672,7 @@ impl Library {
 
     /// Fill size/probe data and persist a new or changed recording.
     pub fn save_recording(&self, r: &mut Recording) -> Result<()> {
-        let root = self.root();
-        r.rel_dir = rel(&root, &r.dir);
+        r.rel_dir = rel(&self.folder_of(&r.dir), &r.dir);
         if let Ok(meta) = std::fs::metadata(r.path()) {
             r.size = meta.len();
         }
@@ -727,7 +811,7 @@ impl Library {
         if r.deleted_at.is_some() {
             return Ok(false);
         }
-        let root = self.root();
+        let root = self.folder_of(&r.dir);
         let dest = root.join(DELETED_DIR).join(&r.id);
         let session_id = r.session_id.clone();
         r.original_dir = Some(rel(&root, &r.dir));
@@ -743,7 +827,7 @@ impl Library {
     pub fn restore(&self, id: &str) -> Result<()> {
         let mut r = self.recording(id).context(crate::i18n::recording_not_found())?;
         let Some(orig) = r.original_dir.take() else { return Ok(()) };
-        let root = self.root();
+        let root = self.folder_of(&r.dir);
         let dest = root.join(&orig);
         let old_dir = r.dir.clone();
         let session_id = r.session_id.clone();
@@ -776,21 +860,21 @@ impl Library {
             let _ = std::fs::remove_dir(&r.dir);
         }
         self.write().recordings.remove(id);
-        crate::platform::count_deleted(r.size);
-        self.prune_empty_session(&r.session_id, r.original_dir.as_deref());
+        crate::platform::count_deleted(&r.path(), r.size);
+        let original = r.original_dir.as_deref().map(|d| self.folder_of(&r.dir).join(d));
+        self.prune_empty_session(&r.session_id, original);
         Ok(())
     }
 
     /// Hide sessions that have no live recordings left (their folder stays for restores).
-    fn prune_empty_session(&self, session_id: &str, original_dir: Option<&str>) {
+    fn prune_empty_session(&self, session_id: &str, original_dir: Option<PathBuf>) {
         if !self.recordings_of(session_id).is_empty() {
             return;
         }
-        let root = self.root();
         let mut inner = self.write();
         let session = inner.sessions.remove(session_id);
         if !inner.recordings.values().any(|r| r.session_id == session_id) {
-            if let Some(dir) = session.map(|s| s.dir).or_else(|| original_dir.map(|d| root.join(d))) {
+            if let Some(dir) = session.map(|s| s.dir).or(original_dir) {
                 let _ = std::fs::remove_file(dir.join(SESSION_FILE));
                 let _ = std::fs::remove_dir(&dir);
             }
@@ -869,13 +953,17 @@ impl Library {
     /// Finalize recordings left as `.part.mp4` by a crash or power loss. The fragmented file is
     /// playable up to the last complete fragment; it becomes a normal recording (without events).
     pub fn recover_partials(&self) -> usize {
-        self.recover_partials_with(crate::space::free)
+        self.recover_partials_with(&self.connected(), crate::space::free)
     }
 
-    fn recover_partials_with(&self, free: impl Fn(&Path) -> Option<u64>) -> usize {
-        let root = self.root();
+    /// `recover_partials` in `folders` only.
+    pub fn recover_partials_in(&self, folders: &[PathBuf]) -> usize {
+        self.recover_partials_with(folders, crate::space::free)
+    }
+
+    fn recover_partials_with(&self, folders: &[PathBuf], free: impl Fn(&Path) -> Option<u64>) -> usize {
         let mut found = Vec::new();
-        let mut stack = vec![(root.clone(), 0)];
+        let mut stack: Vec<(PathBuf, u32)> = folders.iter().map(|f| (f.clone(), 0)).collect();
         while let Some((dir, depth)) = stack.pop() {
             let Ok(rd) = std::fs::read_dir(&dir) else { continue };
             for e in rd.flatten() {
@@ -1006,7 +1094,7 @@ mod tests {
         let lib = Library::new(root.clone());
         let s = lib.create_session(crate::game::LOL_GAME, "Match 01", "match").unwrap();
         std::fs::write(s.dir.join("Match 01.part.mp4"), b"fragments").unwrap();
-        assert_eq!(lib.recover_partials_with(|_| Some(0)), 1);
+        assert_eq!(lib.recover_partials_with(std::slice::from_ref(&root), |_| Some(0)), 1);
         assert!(!s.dir.join("Match 01.part.mp4").exists());
         assert_eq!(std::fs::read(s.dir.join("Match 01.mp4")).unwrap(), b"fragments", "not rewritten");
         std::fs::remove_dir_all(root).unwrap();

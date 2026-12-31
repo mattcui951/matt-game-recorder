@@ -6,10 +6,11 @@
   import { api } from '../lib/api';
   import { bytes } from '../lib/format.svelte';
   import { t } from '../lib/i18n.svelte';
-  import { app, errorText, go, toast, ui, updateSettings } from '../lib/state.svelte';
+  import { addFolder, app, errorText, go, toast, ui, updateSettings } from '../lib/state.svelte';
 
   const s = $derived(app.settings!);
   const disk = $derived(app.disk);
+  const many = $derived((disk?.folders.length ?? 0) > 1);
   const deleted = $derived(app.library.recordings.filter((r) => r.deletedAt));
   const hasMatches = $derived(app.library.recordings.some((r) => !r.deletedAt));
 
@@ -56,9 +57,10 @@
 {#if disk}
   {@const Sp = t.space}
   <dialog bind:this={dialog} aria-labelledby="make-room" onclose={(e) => e.target === dialog && (ui.makeRoom = false)}>
-    <h2 id="make-room">{Sp.dialogTitle(disk.drive)}</h2>
-    <p>{Sp.freeLine(bytes(disk.free), disk.matchesLeft === null ? '' : Sp.room(disk.matchesLeft))}</p>
+    <h2 id="make-room">{many ? Sp.makeRoom : Sp.dialogTitle(disk.drive)}</h2>
+    <p>{Sp.freeLine(bytes(many ? disk.freeAll : disk.free), disk.matchesLeft === null ? '' : Sp.room(disk.matchesLeft))}</p>
     <ul>
+      {@render row(t.folders.anotherTitle, t.folders.anotherText, t.folders.add, addFolder)}
       {#if deleted.length}
         {@render row(Sp.emptyTitle, Sp.emptyText(bytes(deleted.reduce((a, r) => a + r.size, 0))), Sp.empty, () => emptyAsk?.open())}
       {/if}

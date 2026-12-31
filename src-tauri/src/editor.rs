@@ -37,7 +37,8 @@ pub struct Project {
 
 fn dir(root: &Path) -> PathBuf {
     let d = root.join("Projects");
-    let _ = std::fs::create_dir_all(&d);
+    // Not `create_dir_all`: a media folder that is gone is not made again.
+    let _ = std::fs::create_dir(&d);
     d
 }
 

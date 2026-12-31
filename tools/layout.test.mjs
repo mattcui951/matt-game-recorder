@@ -665,6 +665,9 @@ test('the settings pages hold every control of before, each once, writing the sa
       'Show notifications -> notifications.enabled': 1,
       'Low disk space -> notifications.lowSpace': 1,
     });
+    // "Media folder" is now "Recording folders", with a button to add one.
+    delete want['Media folder -> on screen only'];
+    Object.assign(want, { 'Recording folders -> on screen only': 1, 'Add folder -> plugin:dialog|open add_folder': 1 });
     assert.deepEqual(got, want, state);
   }
   assert.equal(Object.keys(after).length, 8);
@@ -693,7 +696,7 @@ test('running low: the banner, the popover, the dialog and the new settings fit'
             const r = dialog.getBoundingClientRect();
             const bad = [...dialog.querySelectorAll('li, li span, li b, button, p, h2')].filter((e) => e.checkVisibility() && e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0).map((e) => 'text cut in ' + e.textContent.trim().slice(0, 20));
             if (r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight) bad.push('dialog off screen');
-            if (dialog.querySelectorAll('li').length !== 5) bad.push(`${dialog.querySelectorAll('li').length} rows`);
+            if (dialog.querySelectorAll('li').length !== 6) bad.push(`${dialog.querySelectorAll('li').length} rows`);
             return bad;
           })) found.add(`dialog: ${fault}`, where);
           for (const error of page.errors) found.add(`page error: ${error}`, where);

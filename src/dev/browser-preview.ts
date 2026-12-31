@@ -68,6 +68,7 @@ mockIPC(
         // disk popover agree with the library summary.
         const lib = await dev('library');
         const size = lib.recordings.reduce((a: number, r: { size: number }) => a + r.size, 0);
+        const media = (await dev('settings')).storage.mediaFolder;
         // `&room=4` makes the drive hold only that many more matches.
         const room = params.has('room') ? Number(params.get('room')) : null;
         return {
@@ -79,6 +80,13 @@ mockIPC(
           estimate: 5.9e9,
           smaller: { bitrateKbps: 5000, estimate: 3.8e9 },
           drive: 'D:',
+          freeAll: room === null ? 1.62e12 : (room + 1.5) * 5.9e9,
+          libraryHere: size,
+          // `&folders=2` adds a second folder, `&folders=missing` one that is not connected.
+          folders: [
+            { path: media, drive: 'D:', connected: true, free: room === null ? 1.62e12 : (room + 1.5) * 5.9e9, matchesLeft: room ?? 270, recordings: lib.recordings.length, bytes: size, main: true },
+            ...(params.has('folders') ? [{ path: 'E:\\Game recordings', drive: 'E:', connected: params.get('folders') !== 'missing', free: 4.2e11, matchesLeft: 70, recordings: 12, bytes: 3.1e10, main: false }] : []),
+          ],
         };
       }
       case 'list_devices':

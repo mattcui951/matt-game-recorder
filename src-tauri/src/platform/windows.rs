@@ -211,7 +211,7 @@ pub fn font_families() -> Vec<String> {
 
 /// (free bytes available to the user, total bytes) for the volume holding `path`.
 pub fn disk_space(path: &std::path::Path) -> Option<(u64, u64)> {
-    measure(path).map(|(free, total)| (super::fake_free().unwrap_or(free), total))
+    measure(path).map(|(free, total)| (super::fake_free(path).unwrap_or(free), total))
 }
 
 fn measure(path: &std::path::Path) -> Option<(u64, u64)> {

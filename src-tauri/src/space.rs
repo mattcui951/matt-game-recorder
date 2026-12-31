@@ -338,12 +338,14 @@ fn refuse(drive: &str, free: Option<u64>, bytes: u64) -> anyhow::Result<()> {
 // ---------- notification texts ----------
 
 /// The low-space warning: title and text.
-pub fn warning(n: u64, drive: &str, when_low: &str) -> (String, String) {
+pub fn warning(n: u64, drive: Option<&str>, when_low: &str) -> (String, String) {
     let title = tr!("Disk space is running low",
         zh: "磁盘空间即将不足", tw: "磁碟空間即將不足",
         es: "Queda poco espacio en disco", fr: "Espace disque bientôt insuffisant",
         ja: "ディスクの空き容量が少なくなっています", ko: "디스크 공간이 부족해지고 있습니다", ru: "Заканчивается место на диске");
-    let room = match n {
+    let room = match drive {
+        None => room_over_folders(n),
+        Some(drive) => match n {
         0 => tr!("{drive} has no room for another match.",
             zh: "{drive} 已无法再录制一场对局。", tw: "{drive} 已無法再錄製一場對局。",
             es: "{drive} no tiene espacio para otra partida.", fr: "{drive} n'a plus de place pour une autre partie.",
@@ -356,6 +358,7 @@ pub fn warning(n: u64, drive: &str, when_low: &str) -> (String, String) {
             zh: "{drive} 大约还能录制 {n} 场对局。", tw: "{drive} 大約還能錄製 {n} 場對局。",
             es: "{drive} tiene espacio para unas {n} partidas más.", fr: "{drive} a de la place pour environ {n} parties de plus.",
             ja: "{drive} にはあと約 {n} 試合を録画できます。", ko: "{drive}에 약 {n}게임을 더 녹화할 수 있습니다.", ru: "Диск {drive} вместит ещё матчей: около {n}."),
+        },
     };
     let next = match when_low {
         "deleteOldest" => tr!("The oldest matches will be deleted to make room.",
@@ -376,6 +379,38 @@ pub fn warning(n: u64, drive: &str, when_low: &str) -> (String, String) {
             ja: "Matt Game Recorder を開いて空き容量を増やしてください。", ko: "Matt Game Recorder를 열어 공간을 확보하세요.", ru: "Откройте Matt Game Recorder, чтобы освободить место."),
     };
     (title, format!("{room} {next}"))
+}
+
+/// The room over several folders, without naming a drive.
+fn room_over_folders(n: u64) -> String {
+    match n {
+        0 => tr!("There is no room for another match.",
+            zh: "已无法再录制一场对局。", tw: "已無法再錄製一場對局。",
+            es: "No queda espacio para otra partida.", fr: "Plus de place pour une autre partie.",
+            ja: "もう試合を録画する空きがありません。", ko: "게임을 더 녹화할 공간이 없습니다.", ru: "Места для ещё одного матча нет."),
+        1 => tr!("Room for about 1 more match.",
+            zh: "大约还能录制 1 场对局。", tw: "大約還能錄製 1 場對局。",
+            es: "Queda espacio para aproximadamente 1 partida más.", fr: "Place pour environ 1 partie de plus.",
+            ja: "あと約 1 試合を録画できます。", ko: "약 1게임을 더 녹화할 수 있습니다.", ru: "Хватит места примерно ещё на 1 матч."),
+        _ => tr!("Room for about {n} more matches.",
+            zh: "大约还能录制 {n} 场对局。", tw: "大約還能錄製 {n} 場對局。",
+            es: "Queda espacio para unas {n} partidas más.", fr: "Place pour environ {n} parties de plus.",
+            ja: "あと約 {n} 試合を録画できます。", ko: "약 {n}게임을 더 녹화할 수 있습니다.", ru: "Матчей, на которые ещё хватит места: около {n}."),
+    }
+}
+
+/// Recording went to another folder because `drive` ran out of room.
+pub fn moved_on(drive: &str, other: &str) -> (String, String) {
+    (
+        tr!("{drive} is almost full",
+            zh: "{drive} 即将写满", tw: "{drive} 即將寫滿",
+            es: "{drive} está casi lleno", fr: "{drive} est presque plein",
+            ja: "{drive} の空きがほとんどありません", ko: "{drive}이(가) 거의 가득 찼습니다", ru: "Диск {drive} почти заполнен"),
+        tr!("New matches are now saved on {other}.",
+            zh: "新对局现在保存到 {other}。", tw: "新對局現在儲存到 {other}。",
+            es: "Las partidas nuevas se guardan ahora en {other}.", fr: "Les nouvelles parties sont maintenant enregistrées sur {other}.",
+            ja: "新しい試合は {other} に保存されます。", ko: "이제 새 게임은 {other}에 저장됩니다.", ru: "Новые матчи теперь сохраняются на диск {other}."),
+    )
 }
 
 pub fn deleted(n: usize) -> String {

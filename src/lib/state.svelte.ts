@@ -1,3 +1,4 @@
+import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { emit, listen } from '@tauri-apps/api/event';
 import { api } from './api';
 import { activeThemeId, applyAppearance, broadcastAppearance, DEFAULT_APPEARANCE, pageZoom, setWindowZoom, shownZoom, themeColors } from './appearance';
@@ -189,6 +190,17 @@ export async function refreshDisk() {
   }
 }
 
+export async function addFolder() {
+  const path = await openDialog({ directory: true, multiple: false });
+  if (typeof path !== 'string') return;
+  try {
+    toast(t.folders.added(await api.addFolder(path)), 'ok');
+    refreshDisk();
+  } catch (e) {
+    toast(errorText(e), 'error');
+  }
+}
+
 export async function saveSettings(next: Settings) {
   const prev = app.settings;
   app.settings = next;
@@ -335,7 +347,7 @@ export async function init() {
     const j = e.payload;
     app.jobs[j.id] = j;
     if (j.state === 'error') toast(t.common.jobFailed(j.title, j.message ?? t.common.failedLower), 'error');
-    if (j.state === 'done' && j.kind === 'import' && j.message) toast(j.message, 'ok');
+    if (j.state === 'done' && (j.kind === 'import' || j.kind === 'backup') && j.message) toast(j.message, 'ok');
     if (j.state !== 'running') {
       jobEnded(j);
       setTimeout(() => delete app.jobs[j.id], j.state === 'done' ? 6000 : 300);

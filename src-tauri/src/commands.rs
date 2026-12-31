@@ -54,7 +54,10 @@ pub fn bootstrap(core: Core_) -> Bootstrap {
 }
 
 #[tauri::command]
-pub fn save_settings(core: Core_, settings: Settings) -> Res<()> {
+pub fn save_settings(core: Core_, mut settings: Settings) -> Res<()> {
+    // Only the folder commands change these.
+    let now = core.settings().storage;
+    (settings.storage.extra_folders, settings.storage.record_first) = (now.extra_folders, now.record_first);
     #[cfg(not(debug_assertions))]
     if core.settings().general.start_with_windows != settings.general.start_with_windows {
         use tauri_plugin_autostart::ManagerExt;
@@ -111,7 +114,7 @@ pub async fn list_devices() -> Res<Devices> {
 
 #[tauri::command]
 pub fn get_library(core: Core_) -> Snapshot {
-    core.library.snapshot()
+    core.library.view()
 }
 
 #[tauri::command]
@@ -243,9 +246,15 @@ pub fn reveal_recording(core: Core_, id: String) -> Res<()> {
 }
 
 #[tauri::command]
-pub fn open_media_folder(core: Core_) -> Res<()> {
-    let root = core.library.root();
-    std::fs::create_dir_all(&root).map_err(e)?;
+pub fn open_media_folder(core: Core_, path: Option<String>) -> Res<()> {
+    let folders = core.library.folders();
+    let root = path.map_or_else(|| folders[0].clone(), PathBuf::from);
+    if !folders.contains(&root) {
+        return Err(crate::i18n::recording_not_found());
+    }
+    if folders.len() == 1 {
+        std::fs::create_dir_all(&root).map_err(e)?;
+    }
     crate::platform::open_folder(&root).map_err(e)
 }
 
@@ -262,6 +271,25 @@ pub struct DiskInfo {
     estimate: u64,
     smaller: Smaller,
     drive: String,
+    /// Free space over all connected folders, each drive once.
+    free_all: u64,
+    /// Recordings on the drive the next match goes to.
+    library_here: u64,
+    /// The recording folders in order of use.
+    folders: Vec<FolderInfo>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderInfo {
+    path: String,
+    drive: String,
+    connected: bool,
+    free: u64,
+    matches_left: Option<u64>,
+    recordings: usize,
+    bytes: u64,
+    main: bool,
 }
 
 #[derive(Serialize)]
@@ -273,25 +301,50 @@ pub struct Smaller {
 
 #[tauri::command]
 pub fn disk_info(core: Core_) -> DiskInfo {
-    let root = core.library.root();
-    let space = crate::platform::disk_space(&root);
-    let free = space.map(|(free, _)| free);
     let settings = core.settings();
+    let overall = core.overall(&settings);
+    let space = crate::platform::disk_space(&overall.next);
     let all = core.library.snapshot();
     let want = space::Want::of(&settings);
-    let now = space::figures(&all.sessions, &all.recordings, &want, free, settings.storage.low_space_matches);
-    let (bitrate_kbps, estimate) = space::smaller_estimate(&all.sessions, &all.recordings, &want, now.estimate);
+    let (bitrate_kbps, estimate) = space::smaller_estimate(&all.sessions, &all.recordings, &want, overall.now.estimate);
     let smaller = Smaller { bitrate_kbps, estimate };
     let (free, total) = space.unwrap_or((0, 0));
+    let main = core.library.root();
+    let alone = core.library.folders().len() == 1;
+    let folders: Vec<FolderInfo> = crate::folders::in_order(&settings.storage)
+        .into_iter()
+        .map(|folder| {
+            // One folder is shown as before, even while it is missing.
+            let connected = alone || folder.is_dir();
+            let free = connected.then(|| space::free(&folder)).flatten();
+            let own: Vec<&Recording> = all.recordings.iter().filter(|r| r.deleted_at.is_none() && r.dir.starts_with(&folder)).collect();
+            FolderInfo {
+                path: folder.to_string_lossy().into_owned(),
+                drive: crate::platform::drive_name(&folder),
+                connected,
+                free: free.unwrap_or(0),
+                matches_left: space::matches_left(free, overall.now.estimate, &want),
+                recordings: own.len(),
+                bytes: own.iter().map(|r| r.size).sum(),
+                main: folder == main,
+            }
+        })
+        .collect();
+    let connected: Vec<(PathBuf, u64)> = folders.iter().filter(|f| f.connected).map(|f| (PathBuf::from(&f.path), f.free)).collect();
+    let here = crate::platform::drive_key(&overall.next);
+    let library_here = all.recordings.iter().filter(|r| r.deleted_at.is_none() && crate::platform::drive_key(&core.library.folder_of(&r.dir)) == here).map(|r| r.size).sum();
     DiskInfo {
         free,
         total,
         library: core.library.total_size(),
-        level: now.level,
-        matches_left: now.left,
-        estimate: now.estimate,
+        level: overall.level,
+        matches_left: overall.left,
+        estimate: overall.now.estimate,
         smaller,
-        drive: crate::platform::drive_name(&root),
+        drive: crate::platform::drive_name(&overall.next),
+        free_all: crate::folders::once_per_drive(&connected).into_iter().sum(),
+        library_here,
+        folders,
     }
 }
 
@@ -369,7 +422,7 @@ pub fn supercut(core: Core_, id: String, kinds: Vec<String>, before: f64, after:
     let session = core.library.session(&src.session_id).ok_or_else(crate::i18n::recording_not_found)?;
     let title = format!("{} supercut", src.title);
     let source = Some(src.id.clone());
-    Ok(render_supercut(core, vec![(src, wins)], session, title, source))
+    Ok(render_supercut(core, vec![(src, wins)], Some(session), title, source))
 }
 
 /// Supercut across every match from `from` to `to` (inclusive, "YYYY-MM-DD"): the picked kinds
@@ -395,7 +448,6 @@ pub fn supercut_range(core: Core_, from: String, to: String, mode: String, kinds
             es: "No hay momentos de los tipos elegidos en estas fechas.", fr: "Aucun moment des types choisis à ces dates.",
             ja: "この期間には選んだ種類の瞬間がありません。", ko: "이 기간에는 선택한 종류의 순간이 없습니다.", ru: "За эти даты нет моментов выбранных типов."));
     }
-    let session = core.library.editor_session("Supercuts").map_err(e)?;
     let (a, b) = (from.format("%Y-%m-%d").to_string(), to.format("%Y-%m-%d").to_string());
     let title = if from == to { tr!("Montage {a}",
         zh: "集锦 {a}", tw: "集錦 {a}",
@@ -409,14 +461,27 @@ pub fn supercut_range(core: Core_, from: String, to: String, mode: String, kinds
         "rift" => format!("{title} - {}", tr!("Summoner's Rift", zh: "召唤师峡谷", tw: "召喚峽谷", es: "Grieta del Invocador", fr: "Faille de l'invocateur", ja: "サモナーズリフト", ko: "소환사의 협곡", ru: "Ущелье призывателей")),
         _ => title,
     };
-    Ok(render_supercut(core, parts, session, title, None))
+    Ok(render_supercut(core, parts, None, title, None))
 }
 
-/// Render supercut windows (from one or many recordings, in order) into `session` as a job.
-fn render_supercut(core: Arc<Core>, parts: Vec<(Recording, Vec<crate::supercut::Window>)>, session: crate::library::Session, title: String, source: Option<String>) -> String {
+/// Render supercut windows (from one or many recordings, in order) into `session` as a job. A
+/// montage over several matches has none yet: it goes to a folder with room for it.
+fn render_supercut(core: Arc<Core>, parts: Vec<(Recording, Vec<crate::supercut::Window>)>, session: Option<crate::library::Session>, title: String, source: Option<String>) -> String {
     let job_title = crate::i18n::title(&title);
     let app = core.app.clone();
     core.clone().jobs.spawn(&app, "supercut", &job_title, move |ctx| {
+        // The parts and the joined file are both on disk for a while.
+        let shares: u64 = parts.iter().flat_map(|(r, ws)| ws.iter().map(move |w| share(r, w.end - w.start))).sum();
+        let session = match session {
+            Some(s) => {
+                space::need(&s.dir, 2 * shares)?;
+                s
+            }
+            None => {
+                let folder = core.folder_for(2 * shares)?;
+                core.library.editor_session("Supercuts", &folder)?
+            }
+        };
         let out = crate::paths::unique_file(&session.dir, &title, "mp4");
         // The frame of the first source; others are fitted into it.
         let first = &parts[0].0;
@@ -436,9 +501,6 @@ fn render_supercut(core: Arc<Core>, parts: Vec<(Recording, Vec<crate::supercut::
             watermark: settings.general.watermark,
             output: out.clone(),
         };
-        // The parts and the joined file are both on disk for a while.
-        let shares: u64 = parts.iter().flat_map(|(r, ws)| ws.iter().map(move |w| share(r, w.end - w.start))).sum();
-        space::need(&session.dir, 2 * shares)?;
         ffmpeg::render_parts(&spec, &ctx.cancel, |p| ctx.progress(p))?;
         let mut events = Vec::new();
         let mut offset = 0.0;
@@ -466,13 +528,16 @@ pub async fn get_sprite(core: Core_<'_>, id: String) -> Res<Option<String>> {
             return Ok(None);
         }
         let rel = format!(".cache/sprites/{}.jpg", r.id);
-        let path = core.library.root().join(&rel);
+        let folder = core.library.folder_of(&r.dir);
+        let path = folder.join(&rel);
         if !path.exists() {
             std::fs::create_dir_all(path.parent().unwrap())?;
             let count = (r.duration / 4.0).clamp(8.0, 120.0) as u32;
             ffmpeg::sprite(&r.path(), r.duration, count, &path)?;
         }
-        Ok(Some(rel))
+        // The same mark as in `Library::view`, for the media server.
+        let extra = core.library.folders().iter().skip(1).position(|f| *f == folder);
+        Ok(Some(extra.map_or_else(|| rel.clone(), |i| format!("@{}/{rel}", i + 1))))
     })
     .await
 }
@@ -568,8 +633,8 @@ pub fn export_project(core: Core_, id: String, codec: String) -> Res<String> {
     let app = core.app.clone();
     let title = project.name.clone();
     let job = core.clone().jobs.spawn(&app, "export", &crate::i18n::title(&title), move |ctx| {
-        space::need(&core.library.root(), expected)?;
-        let session = core.library.editor_session("Exports")?;
+        let folder = core.folder_for(expected)?;
+        let session = core.library.editor_session("Exports", &folder)?;
         let out = crate::paths::unique_file(&session.dir, &title, "mp4");
         let settings = core.settings();
         let spec = ffmpeg::RenderSpec {
@@ -729,16 +794,20 @@ mod storage_tests {
     }
 }
 
+fn wait_for_recording() -> String {
+    tr!("Wait until the current recording finishes.",
+        zh: "请等当前录制结束。", tw: "請等目前的錄製結束。",
+        es: "Espera a que termine la grabación actual.", fr: "Attendez la fin de l'enregistrement en cours.",
+        ja: "現在の録画が終わるまでお待ちください。", ko: "현재 녹화가 끝날 때까지 기다리세요.", ru: "Дождитесь окончания текущей записи.")
+}
+
 /// Point the library at a new folder. With `move_media` the existing media moves there in a job
 /// whose id is returned; otherwise the library switches at once and the old folder is left as it is.
 #[tauri::command]
 pub fn change_media_folder(core: Core_, path: String, move_media: bool) -> Res<Option<String>> {
     let status = core.status.read().clone();
     if matches!(status.state.as_str(), "recording" | "saving") || status.screen_recording {
-        return Err(tr!("Wait until the current recording finishes.",
-            zh: "请等当前录制结束。", tw: "請等目前的錄製結束。",
-            es: "Espera a que termine la grabación actual.", fr: "Attendez la fin de l'enregistrement en cours.",
-            ja: "現在の録画が終わるまでお待ちください。", ko: "현재 녹화가 끝날 때까지 기다리세요.", ru: "Дождитесь окончания текущей записи."));
+        return Err(wait_for_recording());
     }
     let core = core.inner().clone();
     if core.jobs.list().iter().any(|job| job.kind == "move") {
@@ -750,6 +819,9 @@ pub fn change_media_folder(core: Core_, path: String, move_media: bool) -> Res<O
     let new_root = PathBuf::from(&path);
     let old_root = core.library.root();
     let same = |a: &std::path::Path, b: &std::path::Path| a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b);
+    if !same(&old_root, &new_root) && core.library.folders().iter().skip(1).any(|f| crate::folders::overlaps(f, &new_root)) {
+        return Err(folder_in_use());
+    }
     if !move_media || !old_root.exists() || same(&old_root, &new_root) {
         set_media_folder(&core, &new_root).map_err(e)?;
         return Ok(None);
@@ -798,6 +870,70 @@ fn set_media_folder(core: &Arc<Core>, root: &std::path::Path) -> anyhow::Result<
     Ok(())
 }
 
+fn folder_in_use() -> String {
+    tr!("This folder is already in use.",
+        zh: "这个文件夹已在使用中。", tw: "這個資料夾已在使用中。",
+        es: "Esta carpeta ya está en uso.", fr: "Ce dossier est déjà utilisé.",
+        ja: "このフォルダーはすでに使われています。", ko: "이미 사용 중인 폴더입니다.", ru: "Эта папка уже используется.")
+}
+
+/// Why `path` cannot become another recording folder.
+fn folder_refused(folders: &[PathBuf], path: &std::path::Path) -> Option<String> {
+    if folders.iter().any(|f| crate::folders::overlaps(f, path)) {
+        return Some(folder_in_use());
+    }
+    (!crate::folders::writable(path)).then(|| tr!("The app cannot save files in this folder.",
+        zh: "应用无法在这个文件夹中保存文件。", tw: "應用程式無法在這個資料夾中儲存檔案。",
+        es: "La aplicación no puede guardar archivos en esta carpeta.", fr: "L'application ne peut pas enregistrer de fichiers dans ce dossier.",
+        ja: "このフォルダーにはファイルを保存できません。", ko: "이 폴더에는 파일을 저장할 수 없습니다.", ru: "Приложение не может сохранять файлы в этой папке."))
+}
+
+/// Save a change to the recording folders, tell every window and read the library again.
+fn set_folders(core: &Core, change: impl FnOnce(&mut crate::settings::Storage)) -> Res<()> {
+    let mut s = core.settings();
+    change(&mut s.storage);
+    s.save().map_err(e)?;
+    let _ = core.app.emit("settings", &s);
+    *core.settings.write() = s.clone();
+    core.library.set_extra(crate::folders::all(&s.storage).split_off(1));
+    core.library_changed();
+    core.send(Cmd::SettingsChanged);
+    Ok(())
+}
+
+/// Add a folder to record into. Returns how many recordings it already held.
+#[tauri::command]
+pub fn add_folder(core: Core_, path: String) -> Res<usize> {
+    let folder = PathBuf::from(&path);
+    if let Some(why) = folder_refused(&core.library.folders(), &folder) {
+        return Err(why);
+    }
+    set_folders(&core, |s| s.extra_folders.push(path.clone()))?;
+    core.library.recover_partials_in(std::slice::from_ref(&folder));
+    core.library_changed();
+    Ok(core.library.snapshot().recordings.iter().filter(|r| r.deleted_at.is_none() && r.dir.starts_with(&folder)).count())
+}
+
+/// Stop using a folder. Nothing on the disk changes.
+#[tauri::command]
+pub fn remove_folder(core: Core_, path: String) -> Res<()> {
+    let status = core.status.read().clone();
+    if matches!(status.state.as_str(), "recording" | "saving") || status.screen_recording {
+        return Err(wait_for_recording());
+    }
+    set_folders(&core, |s| {
+        s.extra_folders.retain(|f| *f != path);
+        if s.record_first == path {
+            s.record_first.clear();
+        }
+    })
+}
+
+#[tauri::command]
+pub fn record_first(core: Core_, path: String) -> Res<()> {
+    set_folders(&core, |s| s.record_first = if path == s.media_folder { String::new() } else { path })
+}
+
 #[tauri::command]
 pub fn create_backup(core: Core_, dest: String) -> Res<String> {
     let core = core.inner().clone();
@@ -817,6 +953,29 @@ pub fn create_backup(core: Core_, dest: String) -> Res<String> {
             target = dest.join(format!("{name} ({n})"));
         }
         copy_tree(&root, &target, false, |done, total| copy_progress(ctx, done, total), || Ok(()))?;
+        let mut missing = Vec::new();
+        for folder in core.library.folders().into_iter().skip(1) {
+            if !folder.is_dir() {
+                let path = folder.display();
+                missing.push(tr!("{path} was not connected and is not in the backup.",
+                    zh: "{path} 未连接，不在备份中。", tw: "{path} 未連接，不在備份中。",
+                    es: "{path} no estaba conectada y no está en la copia de seguridad.", fr: "{path} n'était pas connecté et n'est pas dans la sauvegarde.",
+                    ja: "{path} は接続されていなかったため、バックアップに含まれていません。", ko: "{path}은(는) 연결되어 있지 않아 백업에 포함되지 않았습니다.", ru: "Папка {path} не была подключена и не попала в копию."));
+                continue;
+            }
+            let name = folder.file_name().map_or_else(|| "Folder".into(), |n| n.to_string_lossy().into_owned());
+            let mut to = target.join(&name);
+            for n in 2.. {
+                if !to.try_exists()? {
+                    break;
+                }
+                to = target.join(format!("{name} ({n})"));
+            }
+            copy_tree(&folder, &to, false, |done, total| copy_progress(ctx, done, total), || Ok(()))?;
+        }
+        if !missing.is_empty() {
+            ctx.update(1.0, &missing.join(" "));
+        }
         Ok(None)
     }))
 }
@@ -969,5 +1128,46 @@ pub fn pause_job(core: Core_, id: String, paused: bool) -> Res<()> {
             zh: "此任务无法暂停。", tw: "此工作無法暫停。",
             es: "Esta tarea no se puede pausar.", fr: "Cette tâche ne peut pas être mise en pause.",
             ja: "この処理は一時停止できません。", ko: "이 작업은 일시 중지할 수 없습니다.", ru: "Эту задачу нельзя приостановить.")),
+    }
+}
+
+#[cfg(test)]
+mod folder_tests {
+    use super::folder_refused;
+    use std::fs;
+
+    #[test]
+    fn a_nested_repeated_or_read_only_folder_is_refused() {
+        let root = std::env::temp_dir().join(format!("mgr-add-{}", uuid::Uuid::new_v4().simple()));
+        let (main, other, locked) = (root.join("main"), root.join("other"), root.join("locked"));
+        for d in [main.join("inner"), other.clone(), locked.clone()] {
+            fs::create_dir_all(d).unwrap();
+        }
+        let registered = [main.clone()];
+        for nested in [main.clone(), main.join("inner"), root.clone()] {
+            assert_eq!(folder_refused(&registered, &nested).as_deref(), Some("This folder is already in use."), "{}", nested.display());
+        }
+        #[cfg(windows)]
+        assert!(folder_refused(&registered, &std::path::PathBuf::from(main.to_string_lossy().to_uppercase())).is_some());
+        assert_eq!(folder_refused(&registered, &other), None);
+        assert_eq!(fs::read_dir(&other).unwrap().count(), 0, "the write check leaves nothing");
+        // Everyone is denied creating files there.
+        let lock = |on: bool| {
+            #[cfg(windows)]
+            assert!(std::process::Command::new("icacls").arg(&locked).args(if on { ["/deny", "*S-1-1-0:(WD)"] } else { ["/remove:d", "*S-1-1-0"] }).output().unwrap().status.success());
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                fs::set_permissions(&locked, fs::Permissions::from_mode(if on { 0o500 } else { 0o700 })).unwrap();
+            }
+        };
+        lock(true);
+        let why = folder_refused(&registered, &locked);
+        // A write that fails leads to the other folder.
+        let left = crate::folders::usable(vec![locked.clone(), other.clone()], main.clone());
+        lock(false);
+        assert_eq!(why.as_deref(), Some("The app cannot save files in this folder."));
+        assert_eq!(left, [other]);
+        fs::remove_dir_all(root).unwrap();
     }
 }

@@ -8,13 +8,14 @@
   import Select from '../components/Select.svelte';
   import Slider from '../components/Slider.svelte';
   import Toggle from '../components/Toggle.svelte';
+  import { tick } from 'svelte';
   import { api } from '../lib/api';
-  import { app, checkUpdate, errorText, go, installUpdate, osName, releaseUrl, setLanguage, toast, updateBlocked, updateSettings } from '../lib/state.svelte';
+  import { addFolder, app, checkUpdate, errorText, go, installUpdate, osName, refreshDisk, releaseUrl, setLanguage, toast, updateBlocked, updateSettings } from '../lib/state.svelte';
   import { openUrl } from '@tauri-apps/plugin-opener';
   import { meta, SETTING_KINDS } from '../lib/events';
   import { bytes, gameName, LEAGUE, TFT } from '../lib/format.svelte';
   import { intlLocale, LANGUAGES, t } from '../lib/i18n.svelte';
-  import type { Devices, Permissions, Settings } from '../lib/types';
+  import type { Devices, Permissions, RecordingFolder, Settings } from '../lib/types';
 
   let { page }: { page: string } = $props();
   // Pages that were folded into others, so that a jump to one still lands.
@@ -155,6 +156,21 @@
     try {
       await api.createBackup(p);
       toast(t.settings.storage.backupStarted, 'info');
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+  let removeAsk = $state<ConfirmDialog>();
+  let removing = $state<RecordingFolder | null>(null);
+  async function askRemove(f: RecordingFolder) {
+    removing = f;
+    await tick();
+    removeAsk?.open();
+  }
+  async function folderAction(p: Promise<void>) {
+    try {
+      await p;
+      await refreshDisk();
     } catch (e) {
       toast(errorText(e), 'error');
     }
@@ -386,7 +402,7 @@
       <p class="lead">{St.lead}</p>
       <div class="usage">
         <div><span class="u-num num">{bytes(app.disk?.library ?? 0)}</span><span class="u-lbl">{St.usedByRecordings}</span></div>
-        <div><span class="u-num num">{bytes(app.disk?.free ?? 0)}</span><span class="u-lbl">{St.freeOnDrive}</span></div>
+        <div><span class="u-num num">{bytes(app.disk?.freeAll ?? 0)}</span><span class="u-lbl">{St.freeOnDrive}</span></div>
         <div><span class="u-num num">{deletedCount}</span><span class="u-lbl">{St.inDeleted(bytes(deletedBytes))}</span></div>
       </div>
       {@const Sp = t.space}
@@ -429,14 +445,28 @@
           {#if !s.storage.ageLimitEnabled && s.storage.mode !== 'auto' && s.storage.whenLow !== 'deleteOldest'}<p class="note">{St.nothingAuto}</p>{/if}
         </div>
       </section>
+      {@const F = t.folders}
       <section class="group" aria-labelledby="g-media">
-        <h2 id="g-media">{St.mediaFolder}</h2>
+        <h2 id="g-media">{F.group}</h2>
         <div class="frame">
-          <div class="path-row">
-            <input class="field path" readonly value={s.storage.mediaFolder} aria-label={St.mediaFolder} />
-            <button class="btn sm" onclick={() => api.openMediaFolder()}>{t.common.open}</button>
-            <button class="btn sm" onclick={changeFolder}>{St.change}</button>
-          </div>
+          {#each app.disk?.folders ?? [] as f, i (f.path)}
+            <div class="folder">
+              <div class="path-row">
+                <input class="field path" readonly value={f.path} aria-label={F.group} />
+                <button class="btn sm" disabled={!f.connected} onclick={() => api.openMediaFolder(f.path).catch((e) => toast(errorText(e), 'error'))}>{t.common.open}</button>
+                {#if f.main}
+                  <button class="btn sm" onclick={changeFolder}>{St.change}</button>
+                {:else}
+                  <button class="btn sm" onclick={() => askRemove(f)}>{F.remove}</button>
+                {/if}
+                {#if i > 0}<button class="btn sm" onclick={() => folderAction(api.recordFirst(f.path))}>{F.recordFirst}</button>{/if}
+              </div>
+              <p class="folder-info">
+                {#if i === 0}<span class="first">{F.first}</span>{/if}
+                <span>{f.connected ? F.info(bytes(f.free), f.matchesLeft, f.recordings, bytes(f.bytes)) : F.notConnected}</span>
+              </p>
+            </div>
+          {/each}
           {#if moveAsk}
             <div class="callout">
               <span>{St.moveAsk(moveAsk)}</span>
@@ -444,11 +474,16 @@
             </div>
           {/if}
           <div class="row">
+            <span><small>{F.addHelp}</small></span>
+            <button class="btn sm" onclick={addFolder}>{F.add}</button>
+          </div>
+          <div class="row">
             <span>{St.backupNote}</span>
             <button class="btn primary sm" onclick={backup}>{St.createBackup}</button>
           </div>
         </div>
       </section>
+      <ConfirmDialog bind:this={removeAsk} title={F.askTitle} body={F.askBody(removing?.recordings ?? 0)} cancel={t.common.cancel} confirm={F.askConfirm} onconfirm={() => folderAction(api.removeFolder(removing!.path))} />
     {:else if shown === 'appearance'}
       <Appearance />
     {:else if shown === 'tft' && app.platform === 'windows'}
@@ -820,6 +855,19 @@
   .path {
     flex: 1;
     color: var(--text-2);
+  }
+  .folder-info {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(4px * var(--sp)) calc(8px * var(--sp));
+    margin: calc(-4px * var(--sp)) 0 calc(6px * var(--sp));
+    padding: 0 calc(16px * var(--sp));
+    color: var(--text-3);
+    font-size: var(--fs-label);
+  }
+  .first {
+    color: var(--text-2);
+    font-weight: 600;
   }
   .evgrid {
     display: grid;

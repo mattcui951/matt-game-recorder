@@ -182,6 +182,10 @@ pub struct Storage {
     /// Days a deleted recording stays in Recently deleted before it is removed for good.
     pub keep_deleted_days: u32,
     pub media_folder: String,
+    /// More folders to record into, on other disks.
+    pub extra_folders: Vec<String>,
+    /// The folder used before the others; empty for the main one.
+    pub record_first: String,
     /// Warn when there is room for this many matches or fewer.
     pub low_space_matches: u32,
     /// What happens then: warn | deleteOldest | smaller | highlights.
@@ -199,6 +203,8 @@ impl Default for Storage {
             low_space_matches: 5,
             when_low: "warn".into(),
             media_folder: default_media_folder().to_string_lossy().into_owned(),
+            extra_folders: Vec::new(),
+            record_first: String::new(),
         }
     }
 }
@@ -566,6 +572,7 @@ mod tests {
         assert_eq!((a.text_size, a.text_color.as_str(), a.density.as_str(), a.detail.as_str()), (100, "", "standard", "standard"));
         assert_eq!((s.storage.low_space_matches, s.storage.when_low.as_str()), (5, "warn"));
         assert!(s.notifications.enabled && s.notifications.low_space);
+        assert!(s.storage.extra_folders.is_empty() && s.storage.record_first.is_empty());
     }
 
     /// Each broken value gives what the table says, and every other setting stays as it was.
