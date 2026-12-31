@@ -89,6 +89,7 @@ export const ja: Messages = {
     choose: '選ぶ',
     smallerTitle: '小さいファイルで録画',
     smallerText: (smaller, now) => `30 FPS、低めのビットレート。1 試合は約 ${now} ではなく約 ${smaller} になります。`,
+    smallerOnly: '30 FPS、低めのビットレート。',
     switch: '切り替え',
     highlightsTitle: 'ハイライトのみ録画',
     highlightsText: 'League of Legends のみ。試合全体ではなく、見どころを保存します。',
@@ -129,8 +130,6 @@ export const ja: Messages = {
     low: '残りわずか',
     critical: '危険',
     goodText: '録画に十分な空きがあります。',
-    lowText: '空きが少なくなっています。ストレージ設定の自動管理を検討してください。',
-    criticalText: 'ほぼ満杯です。録画に失敗する可能性があります。空きを増やすか、メディアフォルダーを変更してください。',
     storageSettings: 'ストレージ設定',
     gameEvents: 'ゲームイベント',
     gameEventsAria: 'ゲームイベントの状態',
@@ -464,7 +463,11 @@ export const ja: Messages = {
     inPeriod: (period) => `· ${period}`,
     showAllDates: 'すべての日付を表示',
     freeOnDrive: (free) => `ドライブの空き ${free}`,
-    keeping: (parts) => (parts.length ? `保持: ${parts.join('、')}` : 'すべて保持'),
+    keeping: (parts, untilLow) => {
+      const all = untilLow && parts.length ? [...parts, '空きが少なくなるまで'] : parts;
+      if (all.length) return `保持: ${all.join('、')}`;
+      return untilLow ? '空きが少なくなるまで試合を保持' : 'すべて保持';
+    },
     keepMonths: (n) => `過去 ${n} か月`,
     keepGb: (n) => `最大 ${n} GB`,
     storageLink: 'ストレージと保持',

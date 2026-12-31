@@ -180,6 +180,20 @@ pub fn smaller(fps: u32, bitrate_kbps: u32) -> (u32, u32) {
     (fps.min(30), bitrate.min(bitrate_kbps))
 }
 
+/// Bitrate and size of a match with smaller files, `present` being the estimate today. Without
+/// 3 matches recorded that way, today's estimate is scaled by the bitrates.
+pub fn smaller_estimate(sessions: &[Session], recordings: &[Recording], want: &Want, present: u64) -> (u32, u64) {
+    let mut to = want.clone();
+    (to.fps, to.bitrate_kbps) = smaller(want.fps, want.bitrate_kbps);
+    let past = history(sessions, recordings, &to);
+    let size = if past.len() >= 3 {
+        estimate(&past, &to)
+    } else {
+        (present as f64 * (to.bitrate_kbps + 160) as f64 / (want.bitrate_kbps + 160) as f64) as u64
+    };
+    (to.bitrate_kbps, size)
+}
+
 /// Where one folder stands.
 #[derive(Clone, Debug)]
 pub struct Figures {
@@ -217,18 +231,26 @@ pub fn adjusted(mut settings: Settings, level: Level) -> Settings {
     settings
 }
 
-/// Whether nothing else holds the file in a way that would stop its removal.
+/// Whether removing the file would work and would free its space: nothing else holds it, and it
+/// has no second hard link.
 fn deletable(path: &Path) -> bool {
+    let gone = |e: std::io::Error| e.kind() == std::io::ErrorKind::NotFound;
     #[cfg(windows)]
     {
-        use std::os::windows::fs::OpenOptionsExt;
+        use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+        use windows::Win32::Foundation::HANDLE;
+        use windows::Win32::Storage::FileSystem::{GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION};
         const DELETE: u32 = 0x0001_0000;
-        std::fs::OpenOptions::new().access_mode(DELETE).open(path).map_or_else(|e| e.kind() == std::io::ErrorKind::NotFound, |_| true)
+        std::fs::OpenOptions::new().access_mode(DELETE).open(path).map_or_else(gone, |file| {
+            let mut info = BY_HANDLE_FILE_INFORMATION::default();
+            // SAFETY: the handle is open for as long as `file` lives.
+            unsafe { GetFileInformationByHandle(HANDLE(file.as_raw_handle()), &mut info) }.is_ok() && info.nNumberOfLinks <= 1
+        })
     }
     #[cfg(not(windows))]
     {
-        let _ = path;
-        true
+        use std::os::unix::fs::MetadataExt;
+        std::fs::metadata(path).map_or_else(gone, |m| m.nlink() <= 1)
     }
 }
 
@@ -264,23 +286,29 @@ pub fn plan(all: &Snapshot, folder: &Path, now: &Figures, free: u64, protected: 
     (free.saturating_add(all_of_it) >= base + now.estimate).then_some((candidates, target))
 }
 
-/// Carry out `plan`. Returns how many matches lost footage.
-pub fn make_room(library: &Library, folder: &Path, now: &Figures, free: u64, protected: &[String], running: Option<&str>) -> usize {
+/// Carry out `plan`, measuring the free space again after each deletion. Returns how many matches
+/// lost footage.
+pub fn make_room(library: &Library, folder: &Path, now: &Figures, free: u64, measure: impl Fn() -> Option<u64>, protected: &[String], running: Option<&str>) -> usize {
     let Some((candidates, target)) = plan(&library.snapshot(), folder, now, free, protected, running) else {
         log::warn!("not deleting anything: deleting every old match would still not make room for one");
         return 0;
     };
-    let mut freed = free;
+    let mut have = free;
     let mut matches: HashSet<String> = HashSet::new();
     for r in candidates {
-        if freed >= target {
+        if have >= target {
             break;
         }
         match library.purge(&r.id) {
             Ok(()) => {
                 log::info!("deleted to make room: {} ({}, {} bytes)", r.path().display(), r.kind, r.size);
-                freed += r.size;
                 matches.insert(r.session_id);
+                let after = measure().unwrap_or(have);
+                if after.saturating_sub(have) < r.size / 2 {
+                    log::warn!("stopped deleting: free space went from {have} to {after} bytes after a file of {} bytes", r.size);
+                    break;
+                }
+                have = after;
             }
             Err(err) => log::warn!("could not delete {} to make room: {err:#}", r.path().display()),
         }
@@ -316,18 +344,18 @@ pub fn warning(n: u64, drive: &str, when_low: &str) -> (String, String) {
         es: "Queda poco espacio en disco", fr: "Espace disque bientôt insuffisant",
         ja: "ディスクの空き容量が少なくなっています", ko: "디스크 공간이 부족해지고 있습니다", ru: "Заканчивается место на диске");
     let room = match n {
-        0 => tr!("There is no room for another match on {drive}.",
+        0 => tr!("{drive} has no room for another match.",
             zh: "{drive} 已无法再录制一场对局。", tw: "{drive} 已無法再錄製一場對局。",
-            es: "No queda espacio para otra partida en {drive}.", fr: "Plus de place pour une autre partie sur {drive}.",
-            ja: "{drive} にはもう試合を録画する空きがありません。", ko: "{drive}에 게임을 더 녹화할 공간이 없습니다.", ru: "На {drive} нет места для ещё одного матча."),
-        1 => tr!("Room for about 1 more match on {drive}.",
+            es: "{drive} no tiene espacio para otra partida.", fr: "{drive} n'a plus de place pour une autre partie.",
+            ja: "{drive} にはもう試合を録画する空きがありません。", ko: "{drive}에 게임을 더 녹화할 공간이 없습니다.", ru: "На диске {drive} нет места для ещё одного матча."),
+        1 => tr!("{drive} has room for about 1 more match.",
             zh: "{drive} 大约还能录制 1 场对局。", tw: "{drive} 大約還能錄製 1 場對局。",
-            es: "Queda espacio para aproximadamente 1 partida más en {drive}.", fr: "Place pour environ 1 partie de plus sur {drive}.",
-            ja: "{drive} にはあと約 1 試合を録画できます。", ko: "{drive}에 약 1게임을 더 녹화할 수 있습니다.", ru: "На {drive} хватит места примерно ещё на 1 матч."),
-        _ => tr!("Room for about {n} more matches on {drive}.",
+            es: "{drive} tiene espacio para aproximadamente 1 partida más.", fr: "{drive} a de la place pour environ 1 partie de plus.",
+            ja: "{drive} にはあと約 1 試合を録画できます。", ko: "{drive}에 약 1게임을 더 녹화할 수 있습니다.", ru: "Диск {drive} вместит ещё примерно 1 матч."),
+        _ => tr!("{drive} has room for about {n} more matches.",
             zh: "{drive} 大约还能录制 {n} 场对局。", tw: "{drive} 大約還能錄製 {n} 場對局。",
-            es: "Queda espacio para unas {n} partidas más en {drive}.", fr: "Place pour environ {n} parties de plus sur {drive}.",
-            ja: "{drive} にはあと約 {n} 試合を録画できます。", ko: "{drive}에 약 {n}게임을 더 녹화할 수 있습니다.", ru: "Матчей, на которые ещё хватит места на {drive}: около {n}."),
+            es: "{drive} tiene espacio para unas {n} partidas más.", fr: "{drive} a de la place pour environ {n} parties de plus.",
+            ja: "{drive} にはあと約 {n} 試合を録画できます。", ko: "{drive}에 약 {n}게임을 더 녹화할 수 있습니다.", ru: "Диск {drive} вместит ещё матчей: около {n}."),
     };
     let next = match when_low {
         "deleteOldest" => tr!("The oldest matches will be deleted to make room.",
@@ -440,6 +468,15 @@ mod tests {
             figures(&all.sessions, &all.recordings, want, Some(free), 5)
         }
 
+        /// Free space measured like a drive's: `free`, plus whatever has left this folder since.
+        fn rising(&self, free: u64) -> impl Fn() -> Option<u64> {
+            fn size(dir: &Path) -> u64 {
+                std::fs::read_dir(dir).unwrap().flatten().map(|e| if e.path().is_dir() { size(&e.path()) } else { e.metadata().unwrap().len() }).sum()
+            }
+            let (root, before) = (self.0.clone(), size(&self.0));
+            move || Some(free + before.saturating_sub(size(&root)))
+        }
+
         fn has(&self, r: &Recording) -> bool {
             self.1.recording(&r.id).is_some()
         }
@@ -538,12 +575,12 @@ mod tests {
         // One GiB short of two matches: only the longest-deleted item goes.
         let now = lib.figures(&m, 0);
         let free = FLOOR + 3 * now.estimate - MIB;
-        assert_eq!(make_room(&lib.1, &lib.0, &now, free, &protected, Some(&running.session_id)), 1);
+        assert_eq!(make_room(&lib.1, &lib.0, &now, free, lib.rising(free), &protected, Some(&running.session_id)), 1);
         assert!(!lib.has(&trashed_new), "deleted a day ago, before the one deleted just now");
         assert!(lib.has(&trashed_old) && lib.has(&old));
 
         // Room for one only after everything allowed goes.
-        assert_eq!(make_room(&lib.1, &lib.0, &now, FLOOR + 2 * now.estimate - 3 * MIB, &protected, Some(&running.session_id)), 3);
+        assert_eq!(make_room(&lib.1, &lib.0, &now, FLOOR + 2 * now.estimate - 3 * MIB, lib.rising(FLOOR + 2 * now.estimate - 3 * MIB), &protected, Some(&running.session_id)), 3);
         assert!(!lib.has(&trashed_old) && !lib.has(&old) && !lib.has(&less_old));
         for r in [&favorite, &used, &running].into_iter().chain(&own).chain(&newest) {
             assert!(lib.has(r), "{} must stay", r.kind);
@@ -559,7 +596,7 @@ mod tests {
             lib.add(age, "match", &["match"]);
         }
         let now = lib.figures(&want("match"), 0);
-        assert_eq!(make_room(&lib.1, &lib.0, &now, 0, &[], None), 0, "two GiB cannot make room for one match");
+        assert_eq!(make_room(&lib.1, &lib.0, &now, 0, lib.rising(0), &[], None), 0, "two GiB cannot make room for one match");
         assert!(lib.has(&first) && lib.has(&second));
 
         #[cfg(windows)]
@@ -568,14 +605,43 @@ mod tests {
             std::fs::OpenOptions::new().read(true).share_mode(1).open(first.path()).unwrap()
         };
         let free = FLOOR + 3 * now.estimate - MIB;
-        assert_eq!(make_room(&lib.1, &lib.0, &now, free, &[], None), 1);
+        assert_eq!(make_room(&lib.1, &lib.0, &now, free, lib.rising(free), &[], None), 1);
         #[cfg(windows)]
         {
             assert!(lib.has(&first) && first.path().exists() && first.sidecar().exists(), "the locked one stays whole");
             assert!(!lib.has(&second));
             drop(held);
         }
-        assert_eq!(make_room(&lib.1, &std::env::temp_dir().join("elsewhere"), &now, free, &[], None), 0, "another folder's room");
+        assert_eq!(make_room(&lib.1, &std::env::temp_dir().join("elsewhere"), &now, free, lib.rising(free), &[], None), 0, "another folder's room");
+    }
+
+    #[test]
+    fn deletion_stops_when_it_frees_nothing_and_leaves_hard_links() {
+        let lib = Temp::new();
+        let linked = lib.add(100, "match", &["match"]).remove(0);
+        std::fs::hard_link(linked.path(), lib.0.join("backup.mp4")).unwrap();
+        let old: Vec<Recording> = [90, 80].into_iter().map(|age| lib.add(age, "match", &["match"]).remove(0)).collect();
+        for age in 1..=3 {
+            lib.add(age, "match", &["match"]);
+        }
+        let now = lib.figures(&want("match"), 0);
+        let free = FLOOR + 2 * now.estimate;
+        // The drive's free space does not move: one deletion, then no more.
+        assert_eq!(make_room(&lib.1, &lib.0, &now, free, || Some(free), &[], None), 1);
+        assert!(!lib.has(&old[0]) && lib.has(&old[1]));
+        assert_eq!(make_room(&lib.1, &lib.0, &now, free, lib.rising(free), &[], None), 1);
+        assert!(!lib.has(&old[1]));
+        assert!(lib.has(&linked) && linked.path().exists(), "a second hard link keeps it");
+    }
+
+    #[test]
+    fn smaller_files_are_scaled_by_bitrate_without_history() {
+        let lib = Temp::new();
+        let m = want("match");
+        let all = lib.1.snapshot();
+        assert_eq!(smaller_estimate(&all.sessions, &all.recordings, &m, 8160), (5000, 5160));
+        let smallest = Want { fps: 30, bitrate_kbps: 1500, ..m };
+        assert_eq!(smaller_estimate(&all.sessions, &all.recordings, &smallest, 1000), (1500, 1000), "not smaller");
     }
 
     #[test]

@@ -248,7 +248,7 @@
     const parts = [];
     if (st.ageLimitEnabled) parts.push(t.library.keepMonths(st.ageLimitMonths));
     if (st.mode === 'auto') parts.push(t.library.keepGb(st.limitGb));
-    return t.library.keeping(parts);
+    return t.library.keeping(parts, st.whenLow === 'deleteOldest');
   });
 
   async function run(p: Promise<unknown>, ok?: string) {

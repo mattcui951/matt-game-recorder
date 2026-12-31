@@ -141,13 +141,17 @@ struct State {
 pub const WRITE_FAILED: &str = "write failed";
 
 /// Rewrite the fragmented `part` as `fin` for quick seeking. The rewrite is a second copy, so it
-/// is skipped when the drive has no room for it (`free`) beside the floor.
-fn finalize(part: &Path, fin: &Path, free: Option<u64>) -> Result<()> {
+/// is skipped (`false`) when the drive has no room for it (`free`) beside the floor. A failed
+/// rewrite leaves no partial file behind.
+pub(crate) fn finalize(part: &Path, fin: &Path, free: Option<u64>) -> Result<bool> {
     let size = std::fs::metadata(part)?.len();
     if crate::space::below(free, size.saturating_add(crate::space::FLOOR)) {
-        bail!("no room for a second copy of the recording");
+        return Ok(false);
     }
-    ffmpeg::remux_faststart(part, fin)
+    ffmpeg::remux_faststart(part, fin).inspect_err(|_| {
+        let _ = std::fs::remove_file(fin);
+    })?;
+    Ok(true)
 }
 
 pub struct Recorder {
@@ -440,13 +444,16 @@ impl Recorder {
         if let (Some(part), Some(fin)) = (self.part_path.take(), self.final_path.take()) {
             if file_ok {
                 match finalize(&part, &fin, crate::space::free(part.parent().unwrap_or(&part))) {
-                    Ok(()) => {
+                    Ok(true) => {
                         let _ = std::fs::remove_file(&part);
                         file = Some(fin);
                     }
-                    Err(e) => {
+                    other => {
                         // Keep the fragmented file; it is still playable.
-                        log::error!("finalize failed, keeping fragmented file: {e:#}");
+                        match other {
+                            Err(e) => log::error!("finalize failed, keeping fragmented file: {e:#}"),
+                            _ => log::warn!("no room for a second copy, keeping the fragmented file"),
+                        }
                         std::fs::rename(&part, &fin)?;
                         file = Some(fin);
                     }
@@ -797,8 +804,14 @@ mod tests {
             .unwrap();
         assert!(made.success());
         let size = std::fs::metadata(&part).unwrap().len();
-        assert!(finalize(&part, &fin, Some(size + crate::space::FLOOR - 1)).is_err());
+        assert!(!finalize(&part, &fin, Some(size + crate::space::FLOOR - 1)).unwrap());
         assert!(!fin.exists(), "nothing was written");
+        // A failed rewrite takes its partial output with it.
+        let broken = dir.join("broken.part.mp4");
+        std::fs::write(&broken, b"not a video").unwrap();
+        std::fs::write(&fin, b"half written").unwrap();
+        assert!(finalize(&broken, &fin, None).is_err());
+        assert!(!fin.exists() && broken.exists());
         // What `stop` then does.
         std::fs::rename(&part, &fin).unwrap();
         let probe = ffmpeg::probe(&fin).unwrap();

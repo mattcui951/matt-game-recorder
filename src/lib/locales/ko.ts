@@ -89,6 +89,7 @@ export const ko: Messages = {
     choose: '선택',
     smallerTitle: '더 작은 파일로 녹화',
     smallerText: (smaller, now) => `30 FPS, 더 낮은 비트레이트. 한 게임이 약 ${now} 대신 약 ${smaller}를 차지합니다.`,
+    smallerOnly: '30 FPS, 더 낮은 비트레이트.',
     switch: '전환',
     highlightsTitle: '하이라이트만 녹화',
     highlightsText: '리그 오브 레전드 전용. 전체 게임이 아니라 최고의 순간을 저장합니다.',
@@ -129,8 +130,6 @@ export const ko: Messages = {
     low: '부족해지는 중',
     critical: '위험',
     goodText: '녹화할 공간이 충분합니다.',
-    lowText: '공간이 부족해지고 있습니다. 저장소 설정에서 자동 관리를 사용해 보세요.',
-    criticalText: '거의 가득 찼습니다. 녹화가 실패할 수 있으니 공간을 확보하거나 미디어 폴더를 바꾸세요.',
     storageSettings: '저장소 설정',
     gameEvents: '게임 이벤트',
     gameEventsAria: '게임 이벤트 상태',
@@ -464,7 +463,11 @@ export const ko: Messages = {
     inPeriod: (period) => `· ${period}`,
     showAllDates: '모든 날짜 표시',
     freeOnDrive: (free) => `드라이브 여유 공간 ${free}`,
-    keeping: (parts) => (parts.length ? `보관: ${parts.join(', ')}` : '모두 보관'),
+    keeping: (parts, untilLow) => {
+      const all = untilLow && parts.length ? [...parts, '공간이 부족해질 때까지'] : parts;
+      if (all.length) return `보관: ${all.join(', ')}`;
+      return untilLow ? '공간이 부족해질 때까지 게임 보관' : '모두 보관';
+    },
     keepMonths: (n) => `최근 ${n}개월`,
     keepGb: (n) => `최대 ${n} GB`,
     storageLink: '저장소 및 보관',

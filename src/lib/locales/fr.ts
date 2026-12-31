@@ -81,7 +81,7 @@ export const fr: Messages = {
   space: {
     makeRoom: 'Faire de la place',
     room: (n) => (n === 1 ? 'Place pour environ 1 partie de plus' : `Place pour environ ${n} parties de plus`),
-    roomOn: (n, drive) => (n === 0 ? `Plus de place pour une autre partie sur ${drive}.` : n === 1 ? `Place pour environ 1 partie de plus sur ${drive}.` : `Place pour environ ${n} parties de plus sur ${drive}.`),
+    roomOn: (n, drive) => (n === 0 ? `${drive} n’a plus de place pour une autre partie.` : n === 1 ? `${drive} a de la place pour environ 1 partie de plus.` : `${drive} a de la place pour environ ${n} parties de plus.`),
     dialogTitle: (drive) => `Faire de la place sur ${drive}`,
     freeLine: (size, room) => `Libre : ${size}.${room && ` ${room}.`}`,
     emptyTitle: 'Vider Supprimés récemment',
@@ -92,6 +92,7 @@ export const fr: Messages = {
     choose: 'Choisir',
     smallerTitle: 'Enregistrer des fichiers plus petits',
     smallerText: (smaller, now) => `30 FPS à un débit plus faible. Une partie prend environ ${smaller} au lieu de ${now}.`,
+    smallerOnly: '30 FPS à un débit plus faible.',
     switch: 'Changer',
     highlightsTitle: 'N’enregistrer que les temps forts',
     highlightsText: 'League of Legends uniquement. Garde les meilleurs moments, pas la partie complète.',
@@ -132,8 +133,6 @@ export const fr: Messages = {
     low: 'Espace faible',
     critical: 'Critique',
     goodText: 'Largement assez de place pour les enregistrements.',
-    lowText: 'L\'espace se fait rare. Pensez à la gestion automatique dans les paramètres de stockage.',
-    criticalText: 'Presque plein. L\'enregistrement peut échouer ; libérez de l\'espace ou changez de dossier multimédia.',
     storageSettings: 'Paramètres de stockage',
     gameEvents: 'Événements de jeu',
     gameEventsAria: 'État des événements de jeu',
@@ -467,7 +466,11 @@ export const fr: Messages = {
     inPeriod: (period, day) => `${day ? 'le' : 'en'} ${period}`,
     showAllDates: 'Afficher toutes les dates',
     freeOnDrive: (free) => `${free} libres sur le disque`,
-    keeping: (parts) => (parts.length ? `Conservation : ${parts.join(', ')}` : 'Tout est conservé'),
+    keeping: (parts, untilLow) => {
+      const all = untilLow && parts.length ? [...parts, 'jusqu’à ce que la place manque'] : parts;
+      if (all.length) return `Conservation : ${all.join(', ')}`;
+      return untilLow ? 'Conservation des parties jusqu’à ce que la place manque' : 'Tout est conservé';
+    },
     keepMonths: (n) => `${s(n, 'dernier mois', 'derniers mois')}`,
     keepGb: (n) => `jusqu'à ${n} Go`,
     storageLink: 'Stockage et conservation',

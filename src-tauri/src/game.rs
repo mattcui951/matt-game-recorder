@@ -104,6 +104,8 @@ struct DetectionState {
     drive_stopped: Option<u32>,
     /// The game run already told that it is not being recorded.
     told_not_recording: Option<u32>,
+    /// The game run that already had its one pass of automatic deletion before recording.
+    made_room: Option<u32>,
     ticks: u64,
     #[cfg(windows)]
     tft: crate::tft::Detector,
@@ -270,7 +272,7 @@ fn tick(core: &Arc<Core>, live: &LiveClient, active: &mut Option<MatchSession>, 
                         return;
                     }
                 }
-                match start_match(core, &settings, target) {
+                match start_match(core, &settings, target, &mut detection.made_room) {
                     Ok(Some(m)) => {
                         detection.drive_stopped = None;
                         detection.retry_start = None;
@@ -508,7 +510,12 @@ fn audio_config(settings: &Settings, game_pid: Option<u32>) -> AudioConfig {
     }
 }
 
-fn start_match(core: &Arc<Core>, settings: &Settings, target: GameTarget) -> anyhow::Result<Option<MatchSession>> {
+/// True the first time it is asked about a game process.
+fn first_pass(done: &mut Option<u32>, pid: u32) -> bool {
+    done.replace(pid) != Some(pid)
+}
+
+fn start_match(core: &Arc<Core>, settings: &Settings, target: GameTarget, made_room: &mut Option<u32>) -> anyhow::Result<Option<MatchSession>> {
     let gs = settings.games.lol.clone();
     let league = target.game == Game::League;
     let session_mode = league && gs.capture_mode == "session";
@@ -528,7 +535,9 @@ fn start_match(core: &Arc<Core>, settings: &Settings, target: GameTarget) -> any
 
     let mode = if league { gs.capture_mode.clone() } else { "match".into() };
     let game = target.game.name();
-    core.make_room(None);
+    if first_pass(made_room, target.pid) {
+        core.make_room(None);
+    }
     if !space::may_start(space::free(&core.library.root()), None) {
         return Err(space::DriveFull.into());
     }
@@ -1127,5 +1136,16 @@ mod tests {
 
         let league_disabled = GameSettings { enabled: false, ..gs };
         assert_eq!(select_target(&league_disabled, league_pid, launcher, true, tft_pid).unwrap().game, Game::Tft);
+    }
+}
+
+#[cfg(test)]
+mod first_pass_tests {
+    #[test]
+    fn one_deletion_pass_per_game_process() {
+        let mut done = None;
+        assert!(super::first_pass(&mut done, 1));
+        assert!(!super::first_pass(&mut done, 1), "not again on a retry");
+        assert!(super::first_pass(&mut done, 2));
     }
 }

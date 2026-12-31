@@ -80,7 +80,7 @@ export const es: Messages = {
   space: {
     makeRoom: 'Hacer sitio',
     room: (n) => (n === 1 ? 'Espacio para aproximadamente 1 partida más' : `Espacio para unas ${n} partidas más`),
-    roomOn: (n, drive) => (n === 0 ? `No queda espacio para otra partida en ${drive}.` : n === 1 ? `Queda espacio para aproximadamente 1 partida más en ${drive}.` : `Queda espacio para unas ${n} partidas más en ${drive}.`),
+    roomOn: (n, drive) => (n === 0 ? `${drive} no tiene espacio para otra partida.` : n === 1 ? `${drive} tiene espacio para aproximadamente 1 partida más.` : `${drive} tiene espacio para unas ${n} partidas más.`),
     dialogTitle: (drive) => `Hacer sitio en ${drive}`,
     freeLine: (size, room) => `Libre: ${size}.${room && ` ${room}.`}`,
     emptyTitle: 'Vaciar Eliminados recientemente',
@@ -91,6 +91,7 @@ export const es: Messages = {
     choose: 'Elegir',
     smallerTitle: 'Grabar archivos más pequeños',
     smallerText: (smaller, now) => `30 FPS con menos tasa de bits. Una partida ocupa unos ${smaller} en lugar de ${now}.`,
+    smallerOnly: '30 FPS con menos tasa de bits.',
     switch: 'Cambiar',
     highlightsTitle: 'Grabar solo los destacados',
     highlightsText: 'Solo League of Legends. Guarda los mejores momentos, no la partida completa.',
@@ -131,8 +132,6 @@ export const es: Messages = {
     low: 'Queda poco',
     critical: 'Crítico',
     goodText: 'Hay espacio de sobra para grabaciones.',
-    lowText: 'Queda poco espacio. Considera la gestión automática en los ajustes de Almacenamiento.',
-    criticalText: 'Casi lleno. La grabación puede fallar; libera espacio o cambia la carpeta multimedia.',
     storageSettings: 'Ajustes de almacenamiento',
     gameEvents: 'Eventos de partida',
     gameEventsAria: 'Estado de los eventos de partida',
@@ -466,7 +465,11 @@ export const es: Messages = {
     inPeriod: (period, day) => `${day ? 'el' : 'en'} ${period}`,
     showAllDates: 'Mostrar todas las fechas',
     freeOnDrive: (free) => `${free} libres en la unidad`,
-    keeping: (parts) => (parts.length ? `Se conservan ${parts.join(', ')}` : 'Se conserva todo'),
+    keeping: (parts, untilLow) => {
+      const all = untilLow && parts.length ? [...parts, 'hasta que falte espacio'] : parts;
+      if (all.length) return `Se conservan ${all.join(', ')}`;
+      return untilLow ? 'Se conservan las partidas hasta que falte espacio' : 'Se conserva todo';
+    },
     keepMonths: (n) => `los últimos ${s(n, 'mes', 'meses')}`,
     keepGb: (n) => `hasta ${n} GB`,
     storageLink: 'Almacenamiento y conservación',

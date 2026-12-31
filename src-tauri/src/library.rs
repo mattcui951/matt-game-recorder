@@ -869,6 +869,10 @@ impl Library {
     /// Finalize recordings left as `.part.mp4` by a crash or power loss. The fragmented file is
     /// playable up to the last complete fragment; it becomes a normal recording (without events).
     pub fn recover_partials(&self) -> usize {
+        self.recover_partials_with(crate::space::free)
+    }
+
+    fn recover_partials_with(&self, free: impl Fn(&Path) -> Option<u64>) -> usize {
         let root = self.root();
         let mut found = Vec::new();
         let mut stack = vec![(root.clone(), 0)];
@@ -900,18 +904,32 @@ impl Library {
             session.dir = dir.clone();
             let stem = part.file_name().unwrap().to_string_lossy().trim_end_matches(".part.mp4").to_string();
             let fin = paths::unique_file(&dir, &stem, "mp4");
-            if crate::ffmpeg::remux_faststart(&part, &fin).is_err() {
+            // The same rule as at the end of a recording: without room for a second copy the
+            // fragmented file is kept as it is.
+            let rewritten = match crate::capture::finalize(&part, &fin, free(&dir)) {
+                Ok(done) => done,
+                Err(err) => {
+                    log::warn!("could not recover {}: {err:#}", part.display());
+                    continue;
+                }
+            };
+            if !rewritten && std::fs::rename(&part, &fin).is_err() {
                 log::warn!("could not recover {}", part.display());
                 continue;
             }
             let kind = if session.capture_mode == "session" { "session" } else if session.capture_mode == "screen" { "screen" } else { "match" };
             if self.add_file(&session, kind, &stem, &fin, vec![], vec![], None).is_ok() {
-                let _ = std::fs::remove_file(&part);
+                if rewritten {
+                    let _ = std::fs::remove_file(&part);
+                }
                 self.write().sessions.insert(session.id.clone(), session);
                 log::info!("recovered {}", fin.display());
                 n += 1;
-            } else {
+            } else if rewritten {
                 let _ = std::fs::remove_file(&fin);
+            } else {
+                // The only copy: put it back for the next start.
+                let _ = std::fs::rename(&fin, &part);
             }
         }
         // Sessions that never produced anything (crash before the first frame).
@@ -979,6 +997,18 @@ mod tests {
         assert!(!lib.discard_empty_session(&game));
         assert_eq!(std::fs::read(saved).unwrap(), b"active");
         assert!(game.dir.join(SESSION_FILE).exists());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn recovery_without_room_keeps_the_fragmented_file() {
+        let root = std::env::temp_dir().join(format!("mgr-noroom-{}", uuid::Uuid::new_v4().simple()));
+        let lib = Library::new(root.clone());
+        let s = lib.create_session(crate::game::LOL_GAME, "Match 01", "match").unwrap();
+        std::fs::write(s.dir.join("Match 01.part.mp4"), b"fragments").unwrap();
+        assert_eq!(lib.recover_partials_with(|_| Some(0)), 1);
+        assert!(!s.dir.join("Match 01.part.mp4").exists());
+        assert_eq!(std::fs::read(s.dir.join("Match 01.mp4")).unwrap(), b"fragments", "not rewritten");
         std::fs::remove_dir_all(root).unwrap();
     }
 

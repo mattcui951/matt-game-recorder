@@ -19,7 +19,7 @@
   // The library can only be part of what is used (it may live on another drive's quota).
   const libPct = $derived(disk ? Math.min(pct(disk.library), usedPct) : 0);
   const diskColor = $derived(disk?.level === 'critical' ? 'var(--death)' : disk?.level === 'low' ? 'var(--warn)' : 'var(--win)');
-  const diskText = $derived(disk?.level === 'critical' ? t.titleBar.criticalText : disk?.level === 'low' ? t.titleBar.lowText : t.titleBar.goodText);
+  const diskText = $derived(disk?.level === 'critical' || disk?.level === 'low' ? '' : t.titleBar.goodText);
   const diskState = $derived(disk?.level === 'critical' ? t.titleBar.critical : disk?.level === 'low' ? t.titleBar.low : t.titleBar.good);
   const roomLeft = $derived(disk?.matchesLeft ?? null);
 

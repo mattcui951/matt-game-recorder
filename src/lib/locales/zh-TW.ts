@@ -90,6 +90,7 @@ export const zhTW: Messages = {
     choose: '選擇',
     smallerTitle: '錄製較小的檔案',
     smallerText: (smaller, now) => `30 FPS、較低位元率。一場對局大約占用 ${smaller}，而不是 ${now}。`,
+    smallerOnly: '30 FPS、較低位元率。',
     switch: '切換',
     highlightsTitle: '只錄製精華片段',
     highlightsText: '僅限英雄聯盟。只儲存精華時刻，不儲存整場對局。',
@@ -100,7 +101,7 @@ export const zhTW: Messages = {
     highlightsOn: '現在只錄製精華',
     autoOn: '現在會自動刪除最早的對局',
     group: '空間不足時',
-    warnAt: '剩餘空間不足以錄製多少場時提醒',
+    warnAt: '剩餘空間只夠錄製多少場時提醒',
     matches: (n) => `${n} 場對局`,
     then: '處理方式',
     warn: '僅提醒我',
@@ -130,8 +131,6 @@ export const zhTW: Messages = {
     low: '空間不多',
     critical: '空間告急',
     goodText: '有足夠的空間存放錄影。',
-    lowText: '空間快不夠了。可以在「儲存」設定裡開啟自動管理。',
-    criticalText: '磁碟快滿了，錄製可能失敗。請清理空間或更換媒體資料夾。',
     storageSettings: '儲存設定',
     gameEvents: '遊戲事件',
     gameEventsAria: '遊戲事件狀態',
@@ -465,7 +464,11 @@ export const zhTW: Messages = {
     inPeriod: (period) => `· ${period}`,
     showAllDates: '顯示所有日期',
     freeOnDrive: (free) => `磁碟可用 ${free}`,
-    keeping: (parts) => (parts.length ? `保留${parts.join('，')}` : '全部保留'),
+    keeping: (parts, untilLow) => {
+      const all = untilLow && parts.length ? [...parts, '空間不足時刪除最早的對局'] : parts;
+      if (all.length) return `保留${all.join('，')}`;
+      return untilLow ? '空間不足時刪除最早的對局' : '全部保留';
+    },
     keepMonths: (n) => `最近 ${n} 個月`,
     keepGb: (n) => `最多 ${n} GB`,
     storageLink: '儲存與保留',

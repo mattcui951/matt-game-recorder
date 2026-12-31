@@ -278,11 +278,10 @@ pub fn disk_info(core: Core_) -> DiskInfo {
     let free = space.map(|(free, _)| free);
     let settings = core.settings();
     let all = core.library.snapshot();
-    let mut want = space::Want::of(&settings);
-    let threshold = settings.storage.low_space_matches;
-    let now = space::figures(&all.sessions, &all.recordings, &want, free, threshold);
-    (want.fps, want.bitrate_kbps) = space::smaller(want.fps, want.bitrate_kbps);
-    let smaller = Smaller { bitrate_kbps: want.bitrate_kbps, estimate: space::figures(&all.sessions, &all.recordings, &want, free, threshold).estimate };
+    let want = space::Want::of(&settings);
+    let now = space::figures(&all.sessions, &all.recordings, &want, free, settings.storage.low_space_matches);
+    let (bitrate_kbps, estimate) = space::smaller_estimate(&all.sessions, &all.recordings, &want, now.estimate);
+    let smaller = Smaller { bitrate_kbps, estimate };
     let (free, total) = space.unwrap_or((0, 0));
     DiskInfo {
         free,

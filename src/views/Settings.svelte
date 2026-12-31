@@ -426,7 +426,7 @@
             <span>{St.emptyAfter}<small>{St.emptyAfterHint}</small></span>
             <div class="ctl-sm"><Select label={St.emptyAria} value={s.storage.keepDeletedDays} onchange={(v) => set((x) => (x.storage.keepDeletedDays = v))} options={[0, 1, 3, 7, 14, 30, 60].map((v) => ({ value: v, label: v === 0 ? St.rightAway : St.days(v) }))} /></div>
           </div>
-          {#if !s.storage.ageLimitEnabled && s.storage.mode !== 'auto'}<p class="note">{St.nothingAuto}</p>{/if}
+          {#if !s.storage.ageLimitEnabled && s.storage.mode !== 'auto' && s.storage.whenLow !== 'deleteOldest'}<p class="note">{St.nothingAuto}</p>{/if}
         </div>
       </section>
       <section class="group" aria-labelledby="g-media">

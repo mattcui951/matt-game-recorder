@@ -66,7 +66,7 @@
         {@render row(Sp.oldTitle, Sp.oldText, Sp.choose, choose)}
       {/if}
       {#if s.video.fps > 30}
-        {@render row(Sp.smallerTitle, Sp.smallerText(bytes(disk.smaller.estimate), bytes(disk.estimate)), Sp.switch, () =>
+        {@render row(Sp.smallerTitle, disk.smaller.estimate < disk.estimate ? Sp.smallerText(bytes(disk.smaller.estimate), bytes(disk.estimate)) : Sp.smallerOnly, Sp.switch, () =>
           change(quality, setQuality, { fps: 30, bitrateKbps: disk.smaller.bitrateKbps }, Sp.smallerOn))}
       {/if}
       {#if s.games.lol.captureMode === 'match' || s.games.lol.captureMode === 'session'}

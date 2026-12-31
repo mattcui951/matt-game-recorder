@@ -65,7 +65,7 @@ export const en = {
   space: {
     makeRoom: 'Make room',
     room: (n: number) => (n === 1 ? 'Room for about 1 more match' : `Room for about ${n} more matches`),
-    roomOn: (n: number, drive: string) => (n === 0 ? `There is no room for another match on ${drive}.` : n === 1 ? `Room for about 1 more match on ${drive}.` : `Room for about ${n} more matches on ${drive}.`),
+    roomOn: (n: number, drive: string) => (n === 0 ? `${drive} has no room for another match.` : n === 1 ? `${drive} has room for about 1 more match.` : `${drive} has room for about ${n} more matches.`),
     dialogTitle: (drive: string) => `Make room on ${drive}`,
     freeLine: (size: string, room: string) => `Free: ${size}.${room && ` ${room}.`}`,
     emptyTitle: 'Empty Recently deleted',
@@ -76,6 +76,7 @@ export const en = {
     choose: 'Choose',
     smallerTitle: 'Record smaller files',
     smallerText: (smaller: string, now: string) => `30 FPS at a lower bitrate. A match takes about ${smaller} instead of ${now}.`,
+    smallerOnly: '30 FPS at a lower bitrate.',
     switch: 'Switch',
     highlightsTitle: 'Record highlights only',
     highlightsText: 'League of Legends only. Saves the best moments, not the full match.',
@@ -116,8 +117,6 @@ export const en = {
     low: 'Running low',
     critical: 'Critical',
     goodText: 'Plenty of room for recordings.',
-    lowText: 'Getting low. Consider auto-manage in Storage settings.',
-    criticalText: 'Almost full. Recording may fail; free up space or change the media folder.',
     storageSettings: 'Storage settings',
     gameEvents: 'Game events',
     gameEventsAria: 'Game events status',
@@ -435,7 +434,11 @@ export const en = {
     inPeriod: (period: string, day: boolean) => `${day ? 'on' : 'in'} ${period}`,
     showAllDates: 'Show all dates',
     freeOnDrive: (free: string) => `${free} free on the drive`,
-    keeping: (parts: string[]) => (parts.length ? `Keeping ${parts.join(', ')}` : 'Keeping everything'),
+    keeping: (parts: string[], untilLow: boolean) => {
+      const all = untilLow && parts.length ? [...parts, 'until space runs low'] : parts;
+      if (all.length) return `Keeping ${all.join(', ')}`;
+      return untilLow ? 'Keeping matches until space runs low' : 'Keeping everything';
+    },
     keepMonths: (n: number) => `last ${s(n, 'month', 'months')}`,
     keepGb: (n: number) => `up to ${n} GB`,
     storageLink: 'Storage and retention',

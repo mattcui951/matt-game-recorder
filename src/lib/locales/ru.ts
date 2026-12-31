@@ -86,7 +86,7 @@ export const ru: Messages = {
   space: {
     makeRoom: 'Освободить место',
     room: (n) => `Хватит места ещё примерно на матчи: ${n}`,
-    roomOn: (n, drive) => (n === 0 ? `На ${drive} нет места для ещё одного матча.` : n === 1 ? `На ${drive} хватит места примерно ещё на 1 матч.` : `Матчей, на которые ещё хватит места на ${drive}: около ${n}.`),
+    roomOn: (n, drive) => (n === 0 ? `На диске ${drive} нет места для ещё одного матча.` : n === 1 ? `Диск ${drive} вместит ещё примерно 1 матч.` : `Диск ${drive} вместит ещё матчей: около ${n}.`),
     dialogTitle: (drive) => `Освободить место на ${drive}`,
     freeLine: (size, room) => `Свободно: ${size}.${room && ` ${room}.`}`,
     emptyTitle: 'Очистить «Недавно удалённые»',
@@ -97,6 +97,7 @@ export const ru: Messages = {
     choose: 'Выбрать',
     smallerTitle: 'Записывать файлы меньше',
     smallerText: (smaller, now) => `30 FPS и меньший битрейт. Матч занимает около ${smaller} вместо ${now}.`,
+    smallerOnly: '30 FPS и меньший битрейт.',
     switch: 'Переключить',
     highlightsTitle: 'Записывать только лучшие моменты',
     highlightsText: 'Только League of Legends. Сохраняет лучшие моменты, а не весь матч.',
@@ -137,8 +138,6 @@ export const ru: Messages = {
     low: 'Места мало',
     critical: 'Критично',
     goodText: 'Места для записей достаточно.',
-    lowText: 'Места становится мало. Включите автоочистку в настройках хранилища.',
-    criticalText: 'Диск почти заполнен. Запись может не удаться: освободите место или смените папку с медиафайлами.',
     storageSettings: 'Настройки хранилища',
     gameEvents: 'Игровые события',
     gameEventsAria: 'Состояние игровых событий',
@@ -472,7 +471,11 @@ export const ru: Messages = {
     inPeriod: (period) => `· ${period}`,
     showAllDates: 'Показать все даты',
     freeOnDrive: (free) => `свободно на диске: ${free}`,
-    keeping: (parts) => (parts.length ? `Хранится: ${parts.join(', ')}` : 'Хранится всё'),
+    keeping: (parts, untilLow) => {
+      const all = untilLow && parts.length ? [...parts, 'пока хватает места'] : parts;
+      if (all.length) return `Хранится: ${all.join(', ')}`;
+      return untilLow ? 'Матчи хранятся, пока хватает места' : 'Хранится всё';
+    },
     keepMonths: (n) => `последние ${p(n, 'месяц', 'месяца', 'месяцев')}`,
     keepGb: (n) => `до ${n} ГБ`,
     storageLink: 'Хранилище и срок хранения',

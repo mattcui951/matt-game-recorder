@@ -473,7 +473,11 @@ impl Core {
         }
         let now = space::look(&self.library, &root, &s);
         let Some(free) = now.free else { return };
-        let n = space::make_room(&self.library, &root, &now, free, &crate::editor::protected_ids(&root), running);
+        let Some(protected) = crate::editor::known_protected_ids(&root) else {
+            log::warn!("not deleting anything: the editor projects cannot be read");
+            return;
+        };
+        let n = space::make_room(&self.library, &root, &now, free, || space::free(&root), &protected, running);
         if n > 0 {
             self.library_changed();
             if s.notifications.low_space {
@@ -492,7 +496,9 @@ impl Core {
         }
         let mut when_low = s.storage.when_low.as_str();
         // When deleting cannot help, say what to do instead.
-        if when_low == "deleteOldest" && space::plan(&self.library.snapshot(), &root, &now, now.free.unwrap_or(u64::MAX), &crate::editor::protected_ids(&root), None).is_none() {
+        let free = now.free.unwrap_or(u64::MAX);
+        let helps = |protected: Vec<String>| space::plan(&self.library.snapshot(), &root, &now, free, &protected, None).is_some();
+        if when_low == "deleteOldest" && !crate::editor::known_protected_ids(&root).is_some_and(helps) {
             when_low = "warn";
         }
         let (title, body) = space::warning(now.left.unwrap_or(0), &crate::platform::drive_name(&root), when_low);
@@ -504,13 +510,16 @@ impl Core {
     pub fn housekeeping(&self) {
         let s = self.settings();
         let st = &s.storage;
-        let protected = crate::editor::protected_ids(&self.library.root());
         let mut removed = 0;
-        if st.age_limit_enabled && st.age_limit_months > 0 {
-            removed += self.library.enforce_age(st.age_limit_months.saturating_mul(30), &protected);
-        }
-        if st.mode == "auto" {
-            removed += self.library.enforce_limit(st.limit_gb as u64 * 1024 * 1024 * 1024, &protected);
+        if let Some(protected) = crate::editor::known_protected_ids(&self.library.root()) {
+            if st.age_limit_enabled && st.age_limit_months > 0 {
+                removed += self.library.enforce_age(st.age_limit_months.saturating_mul(30), &protected);
+            }
+            if st.mode == "auto" {
+                removed += self.library.enforce_limit(st.limit_gb as u64 * 1024 * 1024 * 1024, &protected);
+            }
+        } else if st.age_limit_enabled || st.mode == "auto" {
+            log::warn!("age and size limits skipped: the editor projects cannot be read");
         }
         let purged = self.library.purge_expired(st.keep_deleted_days);
         if removed + purged > 0 {

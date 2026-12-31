@@ -747,6 +747,24 @@ test('"Make room" changes a setting with a way back, and deleting is asked about
   await page.context().close();
 });
 
+test('the retention line and the storage note say when matches are deleted', async () => {
+  const page = await preview.open({ lang: 'en' });
+  for (const [patch, line, note] of [
+    [{ whenLow: 'warn', mode: 'manual', ageLimitEnabled: false }, 'Keeping everything', 1],
+    [{ whenLow: 'deleteOldest' }, 'Keeping matches until space runs low', 0],
+    [{ mode: 'auto', limitGb: 500 }, 'Keeping up to 500 GB, until space runs low', 0],
+    [{ whenLow: 'warn' }, 'Keeping up to 500 GB', 0],
+  ]) {
+    await page.evaluate(async (patch) => (await import('/src/lib/state.svelte.ts')).updateSettings((s) => Object.assign(s.storage, patch)), patch);
+    await go(page, { name: 'library', tab: 'sessions' });
+    assert.equal(await page.locator('button.link', { hasText: line + ' · ' }).count(), 1, line);
+    await go(page, { name: 'settings', page: 'storage' });
+    assert.equal(await page.getByText('Nothing is removed automatically right now.').count(), note, line);
+  }
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test('every old settings page lands on the page that took it over', async () => {
   const page = await preview.open({ lang: 'en' });
   const shown = async (id) => {
