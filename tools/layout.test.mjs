@@ -720,6 +720,14 @@ test('"Make room" changes a setting with a way back, and deleting is asked about
   await page.locator('dialog[open]').getByRole('button', { name: 'Cancel' }).click();
   assert.equal(await then.inputValue(), 'warn');
   assert.deepEqual(await storage(), before);
+  // Confirmed, the list shows it; changed from elsewhere, the list follows.
+  await then.selectOption('deleteOldest');
+  await page.locator('dialog[open]').getByRole('button', { name: 'Delete automatically' }).click();
+  await settle(page);
+  assert.equal(await then.inputValue(), 'deleteOldest');
+  await page.evaluate(async () => (await import('/src/lib/state.svelte.ts')).updateSettings((s) => (s.storage.whenLow = 'warn')));
+  await settle(page);
+  assert.equal(await then.inputValue(), 'warn');
   await page.locator('.banner .btn.primary').click();
   const dialog = page.locator('dialog[open]').first();
   await dialog.locator('li', { hasText: 'Record smaller files' }).getByRole('button').click();

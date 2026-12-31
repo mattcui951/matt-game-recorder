@@ -264,7 +264,7 @@ fn tick(core: &Arc<Core>, live: &LiveClient, active: &mut Option<MatchSession>, 
                 let events_status = if target.game == Game::League && game_pid.is_some() { "partial" } else { "idle" };
                 if detection.drive_stopped == Some(target.pid) {
                     let now = space::look(&core.library, &core.library.root(), &settings);
-                    if space::below(now.free, space::FLOOR + now.full_match) {
+                    if !space::may_start(now.free, Some(now.full_match)) {
                         detection.retry_start = Some((target.pid, Instant::now()));
                         set_drive_full(core, target.game.name());
                         return;
@@ -323,8 +323,9 @@ fn tick(core: &Arc<Core>, live: &LiveClient, active: &mut Option<MatchSession>, 
             let failure = m.rec.failure();
             // The drive is looked at every 5 seconds, and at once when a write fails.
             let write_failed = failure.as_deref().is_some_and(|e| e.starts_with(capture::WRITE_FAILED));
-            let full = (m.ticks.is_multiple_of(5) || write_failed) && space::below(space::free(&m.session.dir), space::FLOOR);
-            if full || write_failed {
+            let free = (m.ticks.is_multiple_of(5) || write_failed).then(|| space::free(&m.session.dir)).flatten();
+            let (full, wait_for_room) = space::stops(free, write_failed);
+            if wait_for_room {
                 detection.drive_stopped = Some(m.target.pid);
             }
             if full {
@@ -528,7 +529,7 @@ fn start_match(core: &Arc<Core>, settings: &Settings, target: GameTarget) -> any
     let mode = if league { gs.capture_mode.clone() } else { "match".into() };
     let game = target.game.name();
     core.make_room(None);
-    if space::below(space::free(&core.library.root()), space::START_MIN) {
+    if !space::may_start(space::free(&core.library.root()), None) {
         return Err(space::DriveFull.into());
     }
     let n = core.library.next_match_number(game);
@@ -1013,7 +1014,7 @@ fn toggle_screen(core: &Arc<Core>, screen: &mut Option<ScreenSession>, running: 
     let root = core.library.root();
     let free = space::free(&root);
     let mut settings = core.settings();
-    if space::below(free, space::START_MIN) {
+    if !space::may_start(free, None) {
         core.notify(&space::not_recording_title(), &space::not_recording_text(&platform::drive_name(&root)));
         return;
     }

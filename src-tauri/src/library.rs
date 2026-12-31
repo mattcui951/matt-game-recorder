@@ -776,6 +776,7 @@ impl Library {
             let _ = std::fs::remove_dir(&r.dir);
         }
         self.write().recordings.remove(id);
+        crate::platform::count_deleted(r.size);
         self.prune_empty_session(&r.session_id, r.original_dir.as_deref());
         Ok(())
     }

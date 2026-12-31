@@ -564,6 +564,8 @@ mod tests {
         assert_kept(&serde_json::from_str(V127).unwrap(), &json(&s), "");
         let a = &s.appearance;
         assert_eq!((a.text_size, a.text_color.as_str(), a.density.as_str(), a.detail.as_str()), (100, "", "standard", "standard"));
+        assert_eq!((s.storage.low_space_matches, s.storage.when_low.as_str()), (5, "warn"));
+        assert!(s.notifications.enabled && s.notifications.low_space);
     }
 
     /// Each broken value gives what the table says, and every other setting stays as it was.

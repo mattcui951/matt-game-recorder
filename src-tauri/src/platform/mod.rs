@@ -49,13 +49,21 @@ pub fn same_volume(a: &std::path::Path, b: &std::path::Path) -> bool {
     matches!((volume_of(a), volume_of(b)), (Some(x), Some(y)) if x == y)
 }
 
+/// Debug builds: what the app has removed for good since it started.
+static DELETED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub fn count_deleted(bytes: u64) {
+    DELETED.fetch_add(bytes, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// Debug builds: `MGR_FAKE_FREE_GB` stands in for the free space, so a full drive can be tried
-/// without filling one.
+/// without filling one. It rises by what the app deletes, as a real drive's would.
 fn fake_free() -> Option<u64> {
     if !cfg!(debug_assertions) {
         return None;
     }
-    std::env::var("MGR_FAKE_FREE_GB").ok()?.parse::<u64>().ok().map(|gb| gb << 30)
+    let fake = std::env::var("MGR_FAKE_FREE_GB").ok()?.parse::<u64>().ok()? << 30;
+    Some(fake + DELETED.load(std::sync::atomic::Ordering::Relaxed))
 }
 
 /// What the drive holding `path` is called in messages: "D:" on Windows, the volume's name on macOS.

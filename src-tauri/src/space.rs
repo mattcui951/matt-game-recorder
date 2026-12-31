@@ -11,7 +11,7 @@ use std::path::Path;
 const GIB: u64 = 1 << 30;
 pub const FLOOR: u64 = 2 * GIB;
 /// A recording starts only with this much free.
-pub const START_MIN: u64 = FLOOR + GIB;
+const START_MIN: u64 = FLOOR + GIB;
 /// The bitrates Settings offers.
 const BITRATES: [u32; 11] = [1500, 2500, 3500, 5000, 6000, 8000, 10000, 12000, 16000, 20000, 30000];
 const MATCH_SECS: f64 = 1800.0;
@@ -37,6 +37,19 @@ pub fn free(folder: &Path) -> Option<u64> {
 /// Unknown free space stops nothing.
 pub fn below(free: Option<u64>, limit: u64) -> bool {
     free.is_some_and(|f| f < limit)
+}
+
+/// Whether a recording may start. `after_stop` is the size of a whole match, for the game whose
+/// recording the drive cut short: it needs that much to go again, so it cannot restart for ever.
+pub fn may_start(free: Option<u64>, after_stop: Option<u64>) -> bool {
+    !below(free, after_stop.map_or(START_MIN, |one_match| (FLOOR + one_match).max(START_MIN)))
+}
+
+/// A running recording: whether the drive is full (stop, and say so), and whether this game must
+/// wait for room before it records again. A failed write does the second on its own.
+pub fn stops(free: Option<u64>, write_failed: bool) -> (bool, bool) {
+    let full = below(free, FLOOR);
+    (full, full || write_failed)
 }
 
 /// What the next match will be recorded with.
@@ -467,6 +480,17 @@ mod tests {
         assert_eq!(matches_left(None, GIB, &m), None);
         assert_eq!([level(Some(6), 5), level(Some(5), 5), level(Some(2), 5), level(Some(1), 5), level(None, 5)], [Level::Ok, Level::Low, Level::Low, Level::Critical, Level::Ok]);
         assert!(below(Some(FLOOR - 1), FLOOR) && !below(Some(FLOOR), FLOOR) && !below(None, FLOOR));
+    }
+
+    #[test]
+    fn a_full_drive_refuses_stops_and_does_not_restart_in_a_loop() {
+        assert!(!may_start(Some(FLOOR + GIB - 1), None) && may_start(Some(FLOOR + GIB), None) && may_start(None, None));
+        assert_eq!(stops(Some(FLOOR), false), (false, false));
+        assert_eq!(stops(Some(FLOOR - 1), false), (true, true));
+        assert_eq!(stops(Some(100 * GIB), true), (false, true), "a failed write");
+        // Stopped with a little over the floor left: not again until a whole match fits.
+        assert!(!may_start(Some(FLOOR + 4 * GIB - 1), Some(4 * GIB)) && may_start(Some(FLOOR + 4 * GIB), Some(4 * GIB)));
+        assert!(!may_start(Some(FLOOR + GIB - 1), Some(1)), "never below the usual minimum");
     }
 
     #[test]

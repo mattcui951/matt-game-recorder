@@ -8,10 +8,18 @@
     label,
     disabled = false,
   }: { value: T; options: { value: T; label: string; disabled?: boolean }[]; onchange: (v: T) => void; label: string; disabled?: boolean } = $props();
+
+  // Once a list has been used, the `selected` attributes no longer move it.
+  let select: HTMLSelectElement;
+  $effect(() => {
+    options;
+    select.value = String(value);
+  });
 </script>
 
 <div class="select" class:disabled>
   <select
+    bind:this={select}
     aria-label={label}
     {disabled}
     onchange={(e) => {
