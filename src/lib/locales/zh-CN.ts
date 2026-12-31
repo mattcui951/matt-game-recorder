@@ -535,6 +535,14 @@ export const zhCN: Messages = {
       screen: '屏幕录制',
       storage: '存储',
       appearance: '外观',
+      licenses: '许可证',
+    },
+    licenses: {
+      lead: '本应用及其包含的软件和字体的许可证。',
+      free: '本应用是免费的开源软件，采用 MIT 许可证。',
+      source: '源代码',
+      texts: '许可证全文',
+      others: '字体和其他开源组件',
     },
     generalPage: {
       title: '通用',

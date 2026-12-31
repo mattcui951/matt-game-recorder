@@ -506,7 +506,15 @@ export const en = {
       screen: 'Screen recorder',
       storage: 'Storage',
       appearance: 'Appearance',
+      licenses: 'Licenses',
     } as Record<string, string>,
+    licenses: {
+      lead: 'The license of this app and of the software and fonts it includes.',
+      free: 'Free, open-source software under the MIT License.',
+      source: 'Source code',
+      texts: 'License texts',
+      others: 'Fonts and other open-source parts',
+    },
     generalPage: {
       title: 'General',
       lead: 'Language, startup, updates and notifications.',

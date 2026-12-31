@@ -48,7 +48,7 @@ with its colourfulness capped. Secondary and muted follow it, and it keeps apart
 - Fonts are roles too: `--font-ui` (Segoe UI Variable, with the interface language's CJK face
   first behind it), `--font-title` and `--font-num` (the same unless "Titles and numbers" is set),
   `--font-display` (Rajdhani, scores of 20px and larger only). Numbers use `.num`, tabular figures.
-- Bundled: Rajdhani, Chakra Petch, Inter, Atkinson Hyperlegible Next (`THIRD-PARTY-FONTS.md`).
+- Bundled: Rajdhani, Chakra Petch, Inter, Atkinson Hyperlegible Next (licence texts in `licenses/THIRD-PARTY.txt`).
 - No extra letter spacing in Chinese, Japanese or Korean. No glow, no scanlines, no pixel fonts.
 
 ## Shape and depth

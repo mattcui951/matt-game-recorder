@@ -3,6 +3,7 @@
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import HotkeyInput from '../components/HotkeyInput.svelte';
   import Appearance from './Appearance.svelte';
+  import Licenses from './Licenses.svelte';
   import Icon from '../components/Icon.svelte';
   import Segmented from '../components/Segmented.svelte';
   import Select from '../components/Select.svelte';
@@ -72,6 +73,7 @@
     { id: 'capture', icon: 'record' },
     { id: 'screen', icon: 'monitor' },
     { id: 'storage', icon: 'disk' },
+    { id: 'licenses', icon: 'file' },
   ];
 
   const u = $derived(app.update);
@@ -490,6 +492,8 @@
       <ConfirmDialog bind:this={removeAsk} title={F.askTitle} body={F.askBody(removing?.recordings ?? 0)} cancel={t.common.cancel} confirm={F.askConfirm} onconfirm={() => folderAction(api.removeFolder(removing!.path))} />
     {:else if shown === 'appearance'}
       <Appearance />
+    {:else if shown === 'licenses'}
+      <Licenses />
     {:else if shown === 'tft' && app.platform === 'windows'}
       {@const G = t.settings.tft}
       <h1>{gameName(TFT)}</h1>
