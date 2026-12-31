@@ -89,6 +89,10 @@ displays, disks, fonts, Finder/Explorer), `input/`, `capture/audio/`, plus `capt
 `AR_aarch64_apple_darwin` set to stand-in tools that write empty outputs (one build script
 compiles C; checking never links).
 
+When a dependency changes (npm or cargo), run `npm run licenses` and commit
+`licenses/THIRD-PARTY.txt`; the release and macOS CI check it. FFmpeg's notes in
+`licenses/FFmpeg.txt` are written by hand: update them with a new FFmpeg build.
+
 ## Test without playing
 
 ```bash

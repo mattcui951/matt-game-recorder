@@ -32,6 +32,7 @@ placement are unavailable.
 - [Importing](#importing)
 - [Contributing](#contributing)
 - [Third-party software](#third-party-software)
+- [License](#license)
 
 ## Features
 
@@ -173,3 +174,14 @@ program. The Windows build is version n8.1.3-27-g8dca1586f4 by
 at BtbN/FFmpeg-Builds. The macOS build is FFmpeg 9.0.2, static builds by
 [Martin Riedl](https://ffmpeg.martin-riedl.de) for arm64 and x86_64, joined into one universal
 binary.
+The licence texts of FFmpeg, the fonts and every other part the app includes are in
+[`licenses/`](licenses/), and in the app under Settings > Licenses.
+
+## License
+
+The app's own code is under the [MIT License](LICENSE). The software and fonts it includes keep
+their own licences ([`licenses/`](licenses/)). Names, pictures and other material of Riot Games
+belong to Riot Games and are not covered by the MIT License.
+
+Matt Game Recorder was created under Riot Games' "Legal Jibber Jabber" policy using assets owned by
+Riot Games. Riot Games does not endorse or sponsor this project.
