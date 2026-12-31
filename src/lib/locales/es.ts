@@ -536,6 +536,14 @@ export const es: Messages = {
       screen: 'Grabadora de pantalla',
       storage: 'Almacenamiento',
       appearance: 'Apariencia',
+      licenses: 'Licencias',
+    },
+    licenses: {
+      lead: 'La licencia de esta aplicación y las del software y las fuentes que incluye.',
+      free: 'Software gratuito de código abierto con licencia MIT.',
+      source: 'Código fuente',
+      texts: 'Textos de las licencias',
+      others: 'Fuentes y otros componentes de código abierto',
     },
     generalPage: {
       title: 'General',

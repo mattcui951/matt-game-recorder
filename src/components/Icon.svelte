@@ -47,6 +47,7 @@
     edit: '<path d="M4.5 19.5l3.8-.9L19 7.9 16.1 5 5.4 15.7z"/>',
     disk: '<rect x="3" y="6.5" width="18" height="11" rx="2"/><path d="M7 14h.01M11 14h6"/>',
     image: '<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><circle cx="9" cy="10" r="1.8"/><path d="M20.5 16l-5-5-8.5 8.5"/>',
+    file: '<path d="M6 3.5h8L18.5 8v12a.5.5 0 0 1-.5.5H6a.5.5 0 0 1-.5-.5V4a.5.5 0 0 1 .5-.5z"/><path d="M14 3.5V8h4.5M9 12.5h6M9 16h6"/>',
     open: '<path d="M14 4h6v6M20 4l-8.5 8.5M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
     // Game events
     swords: '<path d="M4 4l11 11M12.5 17.5l5-5M15 15l4.5 4.5M20 4L9 15M6.5 12.5l5 5M9 15l-4.5 4.5"/>',

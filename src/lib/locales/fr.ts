@@ -537,6 +537,14 @@ export const fr: Messages = {
       screen: 'Enregistreur d\'écran',
       storage: 'Stockage',
       appearance: 'Apparence',
+      licenses: 'Licences',
+    },
+    licenses: {
+      lead: 'La licence de cette application et celles des logiciels et polices inclus.',
+      free: 'Logiciel libre et gratuit sous licence MIT.',
+      source: 'Code source',
+      texts: 'Textes des licences',
+      others: 'Polices et autres composants open source',
     },
     generalPage: {
       title: 'Général',

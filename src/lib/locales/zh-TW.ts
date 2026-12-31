@@ -535,6 +535,14 @@ export const zhTW: Messages = {
       screen: '螢幕錄製',
       storage: '儲存',
       appearance: '外觀',
+      licenses: '授權條款',
+    },
+    licenses: {
+      lead: '本應用程式及其包含的軟體和字型的授權條款。',
+      free: '本應用程式是免費的開放原始碼軟體，採用 MIT 授權條款。',
+      source: '原始碼',
+      texts: '授權條款全文',
+      others: '字型和其他開放原始碼元件',
     },
     generalPage: {
       title: '通用',

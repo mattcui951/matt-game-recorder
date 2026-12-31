@@ -75,7 +75,7 @@ export const probe = () => {
       if (r.right > q.right + 1 || r.left < q.left - 1 || r.bottom > q.bottom + 2 || r.top < q.top - 2) bad.push('spills ' + name(button));
     }
     const clip = cut ? cut.getBoundingClientRect() : r;
-    runs.push({ l: Math.max(r.left, clip.left), r: Math.min(r.right, clip.right), t: r.top, b: r.bottom, e: el, area: scroller(el, 'y'), lines: [...range.getClientRects()] });
+    runs.push({ l: Math.max(r.left, clip.left), r: Math.min(r.right, clip.right), t: r.top, b: r.bottom, e: el, area: /auto|scroll/.test(css(el).overflowY) ? el : scroller(el, 'y'), lines: [...range.getClientRects()] });
   }
   // Positioned text (badges, pinned bars) lies over other text on purpose.
   const lifted = (e) => {

@@ -534,6 +534,14 @@ export const ja: Messages = {
       screen: '画面録画',
       storage: 'ストレージ',
       appearance: '外観',
+      licenses: 'ライセンス',
+    },
+    licenses: {
+      lead: 'このアプリと、同梱のソフトウェアやフォントのライセンスです。',
+      free: 'MIT ライセンスで公開している無料のオープンソースソフトウェアです。',
+      source: 'ソースコード',
+      texts: 'ライセンス全文',
+      others: 'フォントとその他のオープンソース部品',
     },
     generalPage: {
       title: '一般',

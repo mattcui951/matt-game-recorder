@@ -768,6 +768,40 @@ test('the retention line and the storage note say when matches are deleted', asy
   await page.context().close();
 });
 
+test('the license page shows its texts, each in a box of its own that the keyboard scrolls', { timeout: 600_000 }, async () => {
+  const found = faults();
+  const jobs = [];
+  // The usual window, and the smallest one at 200% zoom.
+  for (const window of sizes(['1100x680', '550x340'])) {
+    for (const lang of ['en', 'zh-CN', 'ru']) {
+      jobs.push(async () => {
+        const [w, h] = size(window);
+        const page = await preview.open({ w, h, lang });
+        const where = `${window} ${lang}`;
+        await go(page, { name: 'settings', page: 'licenses' });
+        assert.equal(await page.locator('details[open]').count(), 0, where);
+        assert.match(await page.locator('.riot[lang=en]').textContent(), /^Matt Game Recorder was created under Riot Games' "Legal Jibber Jabber" policy/);
+        for (const [i, expected] of [/^MIT License[^]*Matt Cui Consulting Inc\./, /^FFmpeg[^]*GNU GENERAL PUBLIC LICENSE/, /@fontsource\/rajdhani/].entries()) {
+          // Enter on the entry opens it, as a click does.
+          await page.locator('summary').nth(i).press('Enter');
+          const pre = page.locator('pre').nth(i);
+          await pre.filter({ hasText: expected }).waitFor();
+          await page.keyboard.press('Tab');
+          assert.ok(await pre.evaluate((e) => e === document.activeElement), `${where}: Tab does not reach text ${i}`);
+          const box = await pre.evaluate((e) => ({ h: e.getBoundingClientRect().height, scrolls: e.scrollHeight > e.clientHeight, sideways: e.scrollWidth > e.clientWidth, select: getComputedStyle(e).userSelect }));
+          assert.ok(box.h <= h / 2 + 1 && box.scrolls && !box.sideways && box.select === 'text', `${where}, text ${i}: ${JSON.stringify(box)}`);
+        }
+        await settle(page);
+        for (const fault of await page.evaluate(probe)) found.add(`licenses open: ${fault}`, where);
+        assert.deepEqual(page.errors, [], where);
+        await page.context().close();
+      });
+    }
+  }
+  await pool(jobs);
+  assert.deepEqual(found.report(), []);
+});
+
 test('every old settings page lands on the page that took it over', async () => {
   const page = await preview.open({ lang: 'en' });
   const shown = async (id) => {
@@ -824,7 +858,7 @@ test('the Tab key reaches every settings control in the order of the page', { ti
       await settle(page, 50);
       const want = await page.evaluate(() => {
         // Of a set of radio buttons the Tab key stops at the chosen one.
-        const all = [...document.querySelectorAll('.settings-page :is(button, input, select, summary)')].filter((e) => !e.disabled && e.tabIndex >= 0 && e.checkVisibility() && (e.type !== 'radio' || e.checked));
+        const all = [...document.querySelectorAll('.settings-page :is(button, input, select, summary, pre[tabindex])')].filter((e) => !e.disabled && e.tabIndex >= 0 && e.checkVisibility() && (e.type !== 'radio' || e.checked));
         all.forEach((e, i) => (e.dataset.tab = i));
         document.querySelector('.ver .link').focus();
         return all.length;

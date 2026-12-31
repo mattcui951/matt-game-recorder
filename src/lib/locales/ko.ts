@@ -534,6 +534,14 @@ export const ko: Messages = {
       screen: '화면 녹화',
       storage: '저장소',
       appearance: '모양',
+      licenses: '라이선스',
+    },
+    licenses: {
+      lead: '이 앱과 앱에 포함된 소프트웨어 및 글꼴의 라이선스입니다.',
+      free: 'MIT 라이선스로 공개된 무료 오픈 소스 소프트웨어입니다.',
+      source: '소스 코드',
+      texts: '라이선스 전문',
+      others: '글꼴 및 기타 오픈 소스 구성 요소',
     },
     generalPage: {
       title: '일반',
