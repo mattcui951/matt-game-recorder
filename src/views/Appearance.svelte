@@ -219,257 +219,272 @@
   <h1>{t.appearance.title}</h1>
   <p class="lead">{t.appearance.lead}</p>
 
-  <section class="sec">
+  <section class="group" aria-labelledby="g-text">
     <div class="sec-head">
-      <h2>{t.appearance.textSec}</h2>
+      <h2 id="g-text">{t.appearance.textSec}</h2>
       <span class="look">
+        {#if !isDefaultLook}<button class="btn sm" onclick={resetLook}><Icon name="undo" size={14} />{t.appearance.reset}</button>{/if}
         <button class="btn sm" title={t.appearance.oldHint} disabled={hasLook(a, OLD_LOOK)} onclick={() => setAppearance((x) => Object.assign(x, OLD_LOOK))}>{t.appearance.old}</button>
-        <button class="btn sm" disabled={isDefaultLook} onclick={resetLook}><Icon name="undo" size={14} />{t.appearance.reset}</button>
       </span>
     </div>
-    <div class="sample" aria-hidden="true">
-      <span class="s-pic"></span>
-      <span class="s-text"><b>{t.appearance.sampleTitle}</b><span>{t.appearance.sampleSub}</span><small>{t.appearance.sampleHint}</small></span>
-      <span class="s-win">{t.common.victory}</span>
-      <span class="s-kda"><i class="k">12</i>/<i class="d">3</i>/<i class="as">9</i></span>
-      <span class="btn primary sm">{t.appearance.primary}</span>
-    </div>
-    <div class="row">
-      <span>{t.appearance.fontUi}<small>{t.appearance.fontUiHint}</small></span>
-      <FontPicker label={t.appearance.fontUi} value={a.fontUi} fallback={DEFAULT_FONT_UI} onchange={(v) => setAppearance((x) => (x.fontUi = v))} />
-    </div>
-    <div class="row">
-      <span>{t.appearance.fontScore}<small>{t.appearance.fontScoreHint}</small></span>
-      <FontPicker label={t.appearance.fontScore} value={a.fontScore} fallback={a.fontUi || DEFAULT_FONT_UI} onchange={(v) => setAppearance((x) => (x.fontScore = v))} />
-    </div>
-    <div class="row">
-      <span>{t.appearance.size}<small>{t.appearance.sizeHint}</small></span>
-      <div class="ctl step">
-        <button class="icon-btn" aria-label={t.appearance.textSmaller} disabled={size <= 80} onclick={() => setSize(size - 5)}><Icon name="minus" size={16} /></button>
-        <Slider label={t.appearance.size} value={size} min={80} max={150} step={5} suffix="%" onchange={setSize} onRelease />
-        <button class="icon-btn" aria-label={t.appearance.textLarger} disabled={size >= 150} onclick={() => setSize(size + 5)}><Icon name="plus" size={16} /></button>
+    <div class="frame">
+      <div class="sample" aria-hidden="true">
+        <span class="s-pic"></span>
+        <span class="s-text"><b>{t.appearance.sampleTitle}</b><span>{t.appearance.sampleSub}</span><small>{t.appearance.sampleHint}</small></span>
+        <span class="s-win">{t.common.victory}</span>
+        <span class="s-kda"><i class="k">12</i>/<i class="d">3</i>/<i class="as">9</i></span>
+        <span class="btn primary sm">{t.appearance.primary}</span>
       </div>
-    </div>
-    <div class="row">
-      <span>{t.appearance.color}<small>{custom && choice.toLowerCase() !== colors.text ? t.appearance.adjusted(colors.text) : t.appearance.colorHint}</small></span>
-      <div class="picks" role="radiogroup" aria-label={t.appearance.color}>
-        {#each picks as pick (pick.id)}
-          <label class="pick" class:on={choice === pick.id}>
-            <input type="radio" name="text-color" checked={choice === pick.id} onchange={() => setAppearance((x) => (x.textColor = pick.id))} />
-            <span class="aa" aria-hidden="true" style="color:{pick.color}">Aa</span>{pick.label}
-          </label>
-        {/each}
-        <!-- A click (not an arrow key passing by) also opens the color window. -->
-        <label class="pick" class:on={custom} onclickcapture={(e) => e.detail && openPicker()}>
-          <input type="radio" name="text-color" checked={custom} onchange={pickCustom} onkeydown={(e) => e.key === 'Enter' && openPicker()} />
-          <span class="aa" aria-hidden="true" style="color:{custom ? colors.text : own}">Aa</span>{t.appearance.custom}
-        </label>
-        <input bind:this={picker} class="picker" type="color" tabindex="-1" aria-hidden="true" value={custom ? choice : own} oninput={(e) => setAppearance((x) => (x.textColor = e.currentTarget.value))} />
+      <div class="row">
+        <span>{t.appearance.fontUi}<small>{t.appearance.fontUiHint}</small></span>
+        <FontPicker label={t.appearance.fontUi} value={a.fontUi} fallback={DEFAULT_FONT_UI} onchange={(v) => setAppearance((x) => (x.fontUi = v))} />
       </div>
-    </div>
-  </section>
-
-  <section class="sec">
-    <h2>{t.appearance.layoutSec}</h2>
-    <div class="row">
-      <span>{t.appearance.density}<small>{t.appearance.densityHint}</small></span>
-      <div class="ctl">
-        <Segmented
-          label={t.appearance.density}
-          value={densityOf(a)}
-          onchange={(v) => setAppearance((x) => (x.density = v))}
-          options={[
-            { value: 'compact', label: t.appearance.compact },
-            { value: 'standard', label: t.appearance.standard },
-            { value: 'spacious', label: t.appearance.spacious },
-          ]}
-        />
+      <div class="row">
+        <span>{t.appearance.fontScore}<small>{t.appearance.fontScoreHint}</small></span>
+        <FontPicker label={t.appearance.fontScore} value={a.fontScore} fallback={a.fontUi || DEFAULT_FONT_UI} onchange={(v) => setAppearance((x) => (x.fontScore = v))} />
       </div>
-    </div>
-    <div class="row">
-      <span>{t.appearance.detail}<small>{t.appearance.detailHint}</small></span>
-      <div class="ctl">
-        <Segmented
-          label={t.appearance.detail}
-          value={detailOf(a)}
-          onchange={(v) => setAppearance((x) => (x.detail = v))}
-          options={[
-            { value: 'simple', label: t.appearance.simple },
-            { value: 'standard', label: t.appearance.standard },
-            { value: 'full', label: t.appearance.full },
-          ]}
-        />
-      </div>
-    </div>
-    <div class="row">
-      <span>{t.appearance.corners}</span>
-      <div class="ctl">
-        <Segmented
-          label={t.appearance.corners}
-          value={a.corners}
-          onchange={(v) => setAppearance((x) => (x.corners = v))}
-          options={[
-            { value: 'sharp', label: t.appearance.sharp },
-            { value: 'default', label: t.appearance.default },
-            { value: 'round', label: t.appearance.rounded },
-          ]}
-        />
-      </div>
-    </div>
-    <div class="row">
-      <span>{t.appearance.zoom}<small>{t.appearance.zoomHint}</small></span>
-      <div class="ctl step">
-        <button class="icon-btn" aria-label={t.session.zoomOut} disabled={nextZoom(zoom, 'out', 100) === zoom} onclick={() => setZoom(nextZoom(zoom, 'out', 100))}><Icon name="minus" size={16} /></button>
-        <Slider label={t.appearance.zoom} value={zoom} min={50} max={200} step={10} suffix="%" onchange={setZoom} onRelease />
-        <button class="icon-btn" aria-label={t.session.zoomIn} disabled={nextZoom(zoom, 'in', 100) === zoom} onclick={() => setZoom(nextZoom(zoom, 'in', 100))}><Icon name="plus" size={16} /></button>
-      </div>
-    </div>
-  </section>
-
-  <section class="sec">
-    <h2>{t.appearance.theme}</h2>
-    <div class="row">
-      <span>{t.appearance.follow(osName())}<small>{t.appearance.followHint(systemDark(), osName())}</small></span>
-      <Toggle label={t.appearance.follow(osName())} checked={a.followSystem} onchange={(v) => setAppearance((x) => (x.followSystem = v))} />
-    </div>
-    {#if a.followSystem}
-      <div class="row sub"><span>{t.appearance.lightTheme}</span><div class="ctl"><Select label={t.appearance.lightTheme} value={a.lightTheme} options={lightOptions} onchange={(v) => setAppearance((x) => (x.lightTheme = v))} /></div></div>
-      <div class="row sub"><span>{t.appearance.darkTheme}</span><div class="ctl"><Select label={t.appearance.darkTheme} value={a.darkTheme} options={darkOptions} onchange={(v) => setAppearance((x) => (x.darkTheme = v))} /></div></div>
-    {/if}
-
-    {#each groups as g (g.id)}
-      {#if g.list.length}
-        <h3>{g.title}</h3>
-        <div class="themes">
-          {#each g.list as th (th.id)}
-            {@const c = themeColors(a, th.id)}
-            <button
-              class="tc"
-              class:on={th.id === active}
-              class:chosen={isChosen(th)}
-              aria-pressed={th.id === active}
-              onclick={() => choose(th)}
-              style="--p-bg:{c.bg};--p-sunk:{c.bgSunk};--p-panel:{c.panel};--p-panel2:{c.panel2};--p-seam:{c.seam};--p-text:{c.text};--p-text3:{c.text3};--p-you:{c.you};--p-death:{c.death};--p-obj:{c.objective};--p-win:{c.win};--p-assist:{c.assist}"
-            >
-              <span class="tc-prev" aria-hidden="true">
-                <span class="tc-top"><i></i><i></i><i></i></span>
-                <span class="tc-card">
-                  <span class="tc-l1"></span>
-                  <span class="tc-l2"></span>
-                  <span class="tc-dots"><i style="background:var(--p-you)"></i><i style="background:var(--p-death)"></i><i style="background:var(--p-obj)"></i><i style="background:var(--p-win)"></i><i style="background:var(--p-assist)"></i></span>
-                </span>
-                <span class="tc-btn"></span>
-              </span>
-              <span class="tc-name">
-                <span>{themeName(th)}</span>
-                {#if a.followSystem && th.id === a.darkTheme}<span class="badge">{t.appearance.badgeDark}</span>{:else if a.followSystem && th.id === a.lightTheme}<span class="badge">{t.appearance.badgeLight}</span>{:else if th.id === active}<Icon name="check" size={14} />{/if}
-              </span>
-              {#if a.overrides[th.id]}<span class="tweaked">{t.appearance.tweaked}</span>{/if}
-            </button>
-          {/each}
+      <div class="row">
+        <span>{t.appearance.size}<small>{t.appearance.sizeHint}</small></span>
+        <div class="ctl step">
+          <button class="icon-btn" aria-label={t.appearance.textSmaller} disabled={size <= 80} onclick={() => setSize(size - 5)}><Icon name="minus" size={16} /></button>
+          <Slider label={t.appearance.size} value={size} min={80} max={150} step={5} suffix="%" onchange={setSize} onRelease />
+          <button class="icon-btn" aria-label={t.appearance.textLarger} disabled={size >= 150} onclick={() => setSize(size + 5)}><Icon name="plus" size={16} /></button>
         </div>
-      {/if}
-    {/each}
-    <div class="actions">
-      <button class="btn sm" onclick={importTheme}><Icon name="open" size={14} />{t.appearance.importTheme}</button>
+      </div>
+      <div class="row">
+        <span>{t.appearance.color}<small>{custom && choice.toLowerCase() !== colors.text ? t.appearance.adjusted(colors.text) : t.appearance.colorHint}</small></span>
+        <div class="picks" role="radiogroup" aria-label={t.appearance.color}>
+          {#each picks as pick (pick.id)}
+            <label class="pick" class:on={choice === pick.id}>
+              <input type="radio" name="text-color" checked={choice === pick.id} onchange={() => setAppearance((x) => (x.textColor = pick.id))} />
+              <span class="aa" aria-hidden="true" style="color:{pick.color}">Aa</span>{pick.label}
+            </label>
+          {/each}
+          <!-- A click (not an arrow key passing by) also opens the color window. -->
+          <label class="pick" class:on={custom} onclickcapture={(e) => e.detail && openPicker()}>
+            <input type="radio" name="text-color" checked={custom} onchange={pickCustom} onkeydown={(e) => e.key === 'Enter' && openPicker()} />
+            <span class="aa" aria-hidden="true" style="color:{custom ? colors.text : own}">Aa</span>{t.appearance.custom}
+          </label>
+          <input bind:this={picker} class="picker" type="color" tabindex="-1" aria-hidden="true" value={custom ? choice : own} oninput={(e) => setAppearance((x) => (x.textColor = e.currentTarget.value))} />
+        </div>
+      </div>
     </div>
   </section>
 
-  <section class="sec">
+  <section class="group" aria-labelledby="g-layout">
+    <h2 id="g-layout">{t.appearance.layoutSec}</h2>
+    <div class="frame">
+      <div class="row">
+        <span>{t.appearance.density}<small>{t.appearance.densityHint}</small></span>
+        <div class="ctl">
+          <Segmented
+            label={t.appearance.density}
+            value={densityOf(a)}
+            onchange={(v) => setAppearance((x) => (x.density = v))}
+            options={[
+              { value: 'compact', label: t.appearance.compact },
+              { value: 'standard', label: t.appearance.standard },
+              { value: 'spacious', label: t.appearance.spacious },
+            ]}
+          />
+        </div>
+      </div>
+      <div class="row">
+        <span>{t.appearance.detail}<small>{t.appearance.detailHint}</small></span>
+        <div class="ctl">
+          <Segmented
+            label={t.appearance.detail}
+            value={detailOf(a)}
+            onchange={(v) => setAppearance((x) => (x.detail = v))}
+            options={[
+              { value: 'simple', label: t.appearance.simple },
+              { value: 'standard', label: t.appearance.standard },
+              { value: 'full', label: t.appearance.full },
+            ]}
+          />
+        </div>
+      </div>
+      <div class="row">
+        <span>{t.appearance.corners}</span>
+        <div class="ctl">
+          <Segmented
+            label={t.appearance.corners}
+            value={a.corners}
+            onchange={(v) => setAppearance((x) => (x.corners = v))}
+            options={[
+              { value: 'sharp', label: t.appearance.sharp },
+              { value: 'default', label: t.appearance.default },
+              { value: 'round', label: t.appearance.rounded },
+            ]}
+          />
+        </div>
+      </div>
+      <div class="row">
+        <span>{t.appearance.zoom}<small>{t.appearance.zoomHint}</small></span>
+        <div class="ctl step">
+          <button class="icon-btn" aria-label={t.session.zoomOut} disabled={nextZoom(zoom, 'out', 100) === zoom} onclick={() => setZoom(nextZoom(zoom, 'out', 100))}><Icon name="minus" size={16} /></button>
+          <Slider label={t.appearance.zoom} value={zoom} min={50} max={200} step={10} suffix="%" onchange={setZoom} onRelease />
+          <button class="icon-btn" aria-label={t.session.zoomIn} disabled={nextZoom(zoom, 'in', 100) === zoom} onclick={() => setZoom(nextZoom(zoom, 'in', 100))}><Icon name="plus" size={16} /></button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="group" aria-labelledby="g-theme">
+    <h2 id="g-theme">{t.appearance.theme}</h2>
+    <div class="frame">
+      <div class="row">
+        <span>{t.appearance.follow(osName())}<small>{t.appearance.followHint(systemDark(), osName())}</small></span>
+        <Toggle label={t.appearance.follow(osName())} checked={a.followSystem} onchange={(v) => setAppearance((x) => (x.followSystem = v))} />
+      </div>
+      {#if a.followSystem}
+        <div class="row sub"><span>{t.appearance.lightTheme}</span><div class="ctl"><Select label={t.appearance.lightTheme} value={a.lightTheme} options={lightOptions} onchange={(v) => setAppearance((x) => (x.lightTheme = v))} /></div></div>
+        <div class="row sub"><span>{t.appearance.darkTheme}</span><div class="ctl"><Select label={t.appearance.darkTheme} value={a.darkTheme} options={darkOptions} onchange={(v) => setAppearance((x) => (x.darkTheme = v))} /></div></div>
+      {/if}
+
+      {#each groups as g (g.id)}
+        {#if g.list.length}
+          <div>
+            <h3>{g.title}</h3>
+            <div class="themes">
+              {#each g.list as th (th.id)}
+                {@const c = themeColors(a, th.id)}
+                <button
+                  class="tc"
+                  class:on={th.id === active}
+                  class:chosen={isChosen(th)}
+                  aria-pressed={th.id === active}
+                  onclick={() => choose(th)}
+                  style="--p-bg:{c.bg};--p-sunk:{c.bgSunk};--p-panel:{c.panel};--p-panel2:{c.panel2};--p-seam:{c.seam};--p-text:{c.text};--p-text3:{c.text3};--p-you:{c.you};--p-death:{c.death};--p-obj:{c.objective};--p-win:{c.win};--p-assist:{c.assist}"
+                >
+                  <span class="tc-prev" aria-hidden="true">
+                    <span class="tc-top"><i></i><i></i><i></i></span>
+                    <span class="tc-card">
+                      <span class="tc-l1"></span>
+                      <span class="tc-l2"></span>
+                      <span class="tc-dots"><i style="background:var(--p-you)"></i><i style="background:var(--p-death)"></i><i style="background:var(--p-obj)"></i><i style="background:var(--p-win)"></i><i style="background:var(--p-assist)"></i></span>
+                    </span>
+                    <span class="tc-btn"></span>
+                  </span>
+                  <span class="tc-name">
+                    <span>{themeName(th)}</span>
+                    {#if a.followSystem && th.id === a.darkTheme}<span class="badge">{t.appearance.badgeDark}</span>{:else if a.followSystem && th.id === a.lightTheme}<span class="badge">{t.appearance.badgeLight}</span>{:else if th.id === active}<Icon name="check" size={14} />{/if}
+                  </span>
+                  {#if a.overrides[th.id]}<span class="tweaked">{t.appearance.tweaked}</span>{/if}
+                </button>
+              {/each}
+            </div>
+          </div>
+        {/if}
+      {/each}
+      <div class="actions">
+        <button class="btn sm" onclick={importTheme}><Icon name="open" size={14} />{t.appearance.importTheme}</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="group" aria-labelledby="g-colors">
     <div class="sec-head">
-      <h2>{t.appearance.colorsOf(themeName(theme))}</h2>
+      <h2 id="g-colors">{t.appearance.colorsOf(themeName(theme))}</h2>
       {#if tweakCount}<button class="btn ghost sm" onclick={resetAll}><Icon name="undo" size={14} />{t.appearance.resetChanges(tweakCount)}</button>{/if}
     </div>
     <p class="sub-lead">
       {theme.custom ? t.appearance.ownTheme : t.appearance.keptFor(themeName(theme))}
     </p>
 
-    <div class="preview" aria-label={t.appearance.preview}>
-      <div class="pv-row">
-        {#each SAMPLE as s (s.k)}
-          <span class="chip" style="--c:var(--{s.k})"><Icon name={s.icon} size={13} />{t.appearance.sample[s.k]}</span>
-        {/each}
-      </div>
-      <div class="pv-row">
-        <button class="btn primary sm" tabindex="-1">{t.appearance.primary}</button>
-        <button class="btn sm" tabindex="-1">{t.appearance.button}</button>
-        <button class="btn danger sm" tabindex="-1">{t.common.delete}</button>
-        <span class="pv-text"><span>{t.appearance.text}</span><span class="t2">{t.appearance.secondary}</span><span class="t3">{t.appearance.mutedHint}</span></span>
-      </div>
-    </div>
-
-    {#each ['Surfaces', 'Text', 'Accents'] as grp (grp)}
-      <h3>{t.appearance.groups[grp]}</h3>
-      {#if grp === 'Text' && choice}
-        <p class="sub-lead">{t.appearance.textReplaced}</p>
-      {:else}
-        <div class="tokens">
-          {#each TOKENS.filter((tk) => tk.group === grp) as tk (tk.key)}
-            {@const val = stored[tk.key]}
-            <div class="tok">
-              <label class="swatch" style="background:{val}" title={t.appearance.pickColor(tokenLabel(tk.key))}>
-                <input type="color" value={val} aria-label={t.appearance.colorAria(tokenLabel(tk.key))} oninput={(e) => setColor(tk.key, (e.currentTarget as HTMLInputElement).value)} />
-              </label>
-              <span class="tok-name">
-                <span>{tokenLabel(tk.key)}{#if tk.key in tweaks}<span class="changed">{t.appearance.changed}</span>{/if}</span>
-                <small>{colors[tk.key] !== val ? t.appearance.adjusted(colors[tk.key]) : tokenHint(tk.key)}</small>
-              </span>
-              <input
-                class="field hex num"
-                value={val}
-                spellcheck="false"
-                maxlength="7"
-                aria-label={t.appearance.hexAria(tokenLabel(tk.key))}
-                onchange={(e) => {
-                  const el = e.currentTarget as HTMLInputElement;
-                  setColor(tk.key, el.value);
-                  el.value = stored[tk.key];
-                }}
-              />
-              {#if tk.key in tweaks}
-                <button class="icon-btn" title={t.appearance.backTo(themeName(theme))} aria-label={t.appearance.resetToken(tokenLabel(tk.key))} onclick={() => resetColor(tk.key)}><Icon name="undo" size={15} /></button>
-              {:else}
-                <span class="icon-gap"></span>
-              {/if}
-            </div>
+    <div class="frame">
+      <div class="preview" aria-label={t.appearance.preview}>
+        <div class="pv-row">
+          {#each SAMPLE as s (s.k)}
+            <span class="chip" style="--c:var(--{s.k})"><Icon name={s.icon} size={13} />{t.appearance.sample[s.k]}</span>
           {/each}
         </div>
-      {/if}
-    {/each}
-
-    <div class="actions">
-      {#if naming}
-        <input
-          class="field name"
-          bind:value={nameDraft}
-          maxlength="40"
-          aria-label={t.appearance.themeName}
-          onkeydown={(e) => {
-            if (e.key === 'Enter') commitName();
-            if (e.key === 'Escape') naming = null;
-          }}
-        />
-        <button class="btn primary sm" disabled={!nameDraft.trim()} onclick={commitName}>{naming === 'new' ? t.appearance.saveTheme : t.common.rename}</button>
-        <button class="btn ghost sm" onclick={() => (naming = null)}>{t.common.cancel}</button>
-      {:else if confirmDelete}
-        <span class="dim">{t.appearance.deleteAsk(themeName(theme))}</span>
-        <button class="btn danger sm" onclick={deleteTheme}>{t.appearance.deleteTheme}</button>
-        <button class="btn ghost sm" onclick={() => (confirmDelete = false)}>{t.appearance.keepIt}</button>
-      {:else}
-        <button class="btn sm" onclick={() => startNaming('new')}><Icon name="plus" size={14} />{t.appearance.saveAsNew}</button>
-        <button class="btn sm" onclick={exportTheme}><Icon name="export" size={14} />{t.appearance.export}</button>
-        {#if theme.custom}
-          <button class="btn ghost sm" onclick={() => startNaming('rename')}><Icon name="edit" size={14} />{t.common.rename}</button>
-          <button class="btn danger sm" onclick={() => (confirmDelete = true)}><Icon name="trash" size={14} />{t.common.delete}</button>
+        <div class="pv-row">
+          <button class="btn primary sm" tabindex="-1">{t.appearance.primary}</button>
+          <button class="btn sm" tabindex="-1">{t.appearance.button}</button>
+          <button class="btn danger sm" tabindex="-1">{t.common.delete}</button>
+          <span class="pv-text"><span>{t.appearance.text}</span><span class="t2">{t.appearance.secondary}</span><span class="t3">{t.appearance.mutedHint}</span></span>
+        </div>
+      </div>
+      <details class="adv">
+        <summary><Icon name="chevron-right" size={14} />{t.appearance.changeColors}</summary>
+        {#each ['Surfaces', 'Text', 'Accents'] as grp (grp)}
+          <div>
+          <h3>{t.appearance.groups[grp]}</h3>
+          {#if grp === 'Text' && choice}
+            <p class="sub-lead">{t.appearance.textReplaced}</p>
+          {:else}
+            <div class="tokens">
+              {#each TOKENS.filter((tk) => tk.group === grp) as tk (tk.key)}
+                {@const val = stored[tk.key]}
+                <div class="tok">
+                  <label class="swatch" style="background:{val}" title={t.appearance.pickColor(tokenLabel(tk.key))}>
+                    <input type="color" value={val} aria-label={t.appearance.colorAria(tokenLabel(tk.key))} oninput={(e) => setColor(tk.key, (e.currentTarget as HTMLInputElement).value)} />
+                  </label>
+                  <span class="tok-name">
+                    <span>{tokenLabel(tk.key)}{#if tk.key in tweaks}<span class="changed">{t.appearance.changed}</span>{/if}</span>
+                    <small>{colors[tk.key] !== val ? t.appearance.adjusted(colors[tk.key]) : tokenHint(tk.key)}</small>
+                  </span>
+                  <input
+                    class="field hex num"
+                    value={val}
+                    spellcheck="false"
+                    maxlength="7"
+                    aria-label={t.appearance.hexAria(tokenLabel(tk.key))}
+                    onchange={(e) => {
+                      const el = e.currentTarget as HTMLInputElement;
+                      setColor(tk.key, el.value);
+                      el.value = stored[tk.key];
+                    }}
+                  />
+                  {#if tk.key in tweaks}
+                    <button class="icon-btn" title={t.appearance.backTo(themeName(theme))} aria-label={t.appearance.resetToken(tokenLabel(tk.key))} onclick={() => resetColor(tk.key)}><Icon name="undo" size={15} /></button>
+                  {:else}
+                    <span class="icon-gap"></span>
+                  {/if}
+                </div>
+              {/each}
+            </div>
+          {/if}
+          </div>
+        {/each}
+      </details>
+      <div class="actions">
+        {#if naming}
+          <input
+            class="field name"
+            bind:value={nameDraft}
+            maxlength="40"
+            aria-label={t.appearance.themeName}
+            onkeydown={(e) => {
+              if (e.key === 'Enter') commitName();
+              if (e.key === 'Escape') naming = null;
+            }}
+          />
+          <button class="btn primary sm" disabled={!nameDraft.trim()} onclick={commitName}>{naming === 'new' ? t.appearance.saveTheme : t.common.rename}</button>
+          <button class="btn ghost sm" onclick={() => (naming = null)}>{t.common.cancel}</button>
+        {:else if confirmDelete}
+          <span class="dim">{t.appearance.deleteAsk(themeName(theme))}</span>
+          <button class="btn danger sm" onclick={deleteTheme}>{t.appearance.deleteTheme}</button>
+          <button class="btn ghost sm" onclick={() => (confirmDelete = false)}>{t.appearance.keepIt}</button>
+        {:else}
+          <button class="btn sm" onclick={() => startNaming('new')}><Icon name="plus" size={14} />{t.appearance.saveAsNew}</button>
+          <button class="btn sm" onclick={exportTheme}><Icon name="export" size={14} />{t.appearance.export}</button>
+          {#if theme.custom}
+            <button class="btn ghost sm" onclick={() => startNaming('rename')}><Icon name="edit" size={14} />{t.common.rename}</button>
+            <button class="btn danger sm" onclick={() => (confirmDelete = true)}><Icon name="trash" size={14} />{t.common.delete}</button>
+          {/if}
         {/if}
-      {/if}
+      </div>
     </div>
   </section>
 
-  <section class="sec">
-    <div class="row">
-      <span>{t.appearance.restore}<small>{t.appearance.restoreHint}</small></span>
-      <button class="btn sm" onclick={restoreDefaults}><Icon name="restore" size={14} />{t.appearance.restoreButton}</button>
+  <section class="group" aria-labelledby="g-restore">
+    <div class="frame">
+      <div class="row">
+        <span><span id="g-restore">{t.appearance.restore}</span><small>{t.appearance.restoreHint}</small></span>
+        <button class="btn sm" onclick={restoreDefaults}><Icon name="restore" size={14} />{t.appearance.restoreButton}</button>
+      </div>
     </div>
   </section>
 </div>
@@ -479,7 +494,7 @@
     max-width: 52em;
   }
   h3 {
-    margin: calc(18px * var(--sp)) 0 calc(8px * var(--sp));
+    margin: 0 0 calc(8px * var(--sp));
     font-size: var(--fs-label);
     font-weight: 600;
     color: var(--text-2);
@@ -563,11 +578,6 @@
     flex-wrap: wrap;
     align-items: center;
     gap: calc(8px * var(--sp)) calc(18px * var(--sp));
-    margin: calc(10px * var(--sp)) 0 calc(8px * var(--sp));
-    padding: calc(12px * var(--sp)) calc(16px * var(--sp));
-    background: var(--panel);
-    border: 1px solid var(--seam);
-    border-radius: var(--r-lg);
   }
   .s-pic {
     width: calc(44px * var(--hk));
@@ -636,7 +646,7 @@
     gap: calc(8px * var(--sp));
     padding: calc(6px * var(--sp)) calc(6px * var(--sp)) calc(8px * var(--sp));
     border-radius: var(--r-lg);
-    background: var(--panel);
+    background: var(--panel-2);
     box-shadow: inset 0 0 0 1px var(--seam);
     text-align: left;
     color: var(--text);
@@ -760,10 +770,6 @@
   .preview {
     display: grid;
     gap: calc(10px * var(--sp));
-    padding: calc(14px * var(--sp));
-    background: var(--panel);
-    border: 1px solid var(--seam);
-    border-radius: var(--r-lg);
   }
   .pv-row {
     display: flex;
@@ -796,18 +802,17 @@
     color: var(--text-3);
   }
 
+  /* Color rows are rows of the frame: their lines run its whole width. */
   .tokens {
     display: grid;
-    border: 1px solid var(--seam);
-    border-radius: var(--r-lg);
-    background: var(--panel);
+    margin-inline: calc(-1 * max(12px, 16px * var(--sp)));
   }
   .tok {
     display: grid;
     grid-template-columns: calc(30px * var(--wk)) 1fr calc(96px * var(--wk)) calc(30px * var(--wk));
     align-items: center;
     gap: calc(12px * var(--sp));
-    padding: calc(7px * var(--sp)) calc(10px * var(--sp));
+    padding: calc(7px * var(--sp)) max(12px, calc(16px * var(--sp)));
   }
   .tok + .tok {
     border-top: 1px solid var(--seam);
@@ -862,7 +867,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: calc(8px * var(--sp));
-    margin-top: calc(14px * var(--sp));
+    min-height: calc(44px * var(--hk));
   }
   .field.name {
     width: min(calc(240px * var(--wk)), 100%);

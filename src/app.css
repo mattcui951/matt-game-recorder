@@ -339,15 +339,56 @@ p {
 .settings-page .sub-lead {
   color: var(--text-3);
   font-size: var(--fs-label);
-  margin: 2px 0 calc(10px * var(--sp));
 }
-.settings-page .sec {
-  padding: calc(22px * var(--sp)) 0 calc(18px * var(--sp));
+/* A settings group: its title, an optional line, then one frame of rows. */
+.settings-page .group {
+  margin-top: calc(20px * var(--sp));
+}
+.settings-page .group > .sub-lead {
+  margin: 2px 0 0;
+}
+.settings-page .frame {
+  margin-top: calc(8px * var(--sp));
+  background: var(--panel);
+  border: 1px solid var(--seam);
+  border-radius: var(--r-lg);
+}
+/* What stands in a frame, and in a closed section inside it, shares one left edge. */
+.settings-page .frame > :not(details, .callout),
+.settings-page .frame > details > * {
+  padding: calc(5px * var(--sp)) max(12px, calc(16px * var(--sp)));
+  margin: 0;
+}
+.settings-page .frame > * + *,
+.settings-page .frame > details > * + * {
   border-top: 1px solid var(--seam);
 }
-.settings-page .sec:first-of-type {
+/* The closed sections: Advanced options and Change colors. */
+.settings-page summary {
+  display: flex;
+  align-items: center;
+  gap: calc(6px * var(--sp));
+  cursor: pointer;
+  color: var(--text-2);
+  font-weight: 600;
+  list-style: none;
+  min-height: calc(36px * var(--hk));
+}
+.settings-page summary::-webkit-details-marker {
+  display: none;
+}
+.settings-page summary svg {
+  transition: transform 150ms var(--ease-out);
+}
+.settings-page details[open] > summary svg {
+  transform: rotate(90deg);
+}
+/* Rows and notes that belong to the row above. */
+.settings-page .frame > .note,
+.settings-page .frame > .sub,
+.settings-page .frame > .tail,
+.settings-page .frame > details > .timing ~ .timing {
   border-top: 0;
-  padding-top: calc(4px * var(--sp));
 }
 .settings-page .row {
   display: flex;
@@ -373,8 +414,8 @@ p {
   color: var(--text-3);
   font-size: var(--fs-note);
 }
-.settings-page .row.sub {
-  padding-left: max(16px, calc(16px * var(--sp)));
+.settings-page .frame > .row.sub {
+  padding-left: max(24px, calc(32px * var(--sp)));
 }
 
 .empty {

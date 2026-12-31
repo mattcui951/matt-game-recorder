@@ -605,7 +605,7 @@
           {:else}
             <h3>{t.library.noRecordings}</h3>
             <p>{t.library.noRecordingsText}</p>
-            <button class="btn sm" onclick={() => go({ name: 'settings', page: 'games' })}>{t.library.recordingSettings}</button>
+            <button class="btn sm" onclick={() => go({ name: 'settings', page: 'lol' })}>{t.library.recordingSettings}</button>
           {/if}
         </div>
       {/each}
