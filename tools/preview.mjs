@@ -98,7 +98,7 @@ export async function setAppearance(page, patch, ui = {}) {
   }, [STATE, patch, ui]);
 }
 
-export const SETTINGS_PAGES = ['games', 'capture', 'screen', 'storage', 'notifications', 'appearance', 'language', 'updates', 'lol'];
+export const SETTINGS_PAGES = ['general', 'appearance', 'capture', 'screen', 'storage', 'lol', 'tft'];
 
 /** The six panels: how to get there and what opens them. */
 export const PANELS = {

@@ -4,7 +4,8 @@ import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { hidden, probe } from './layout-probe.mjs';
-import { go, SCREENS, setAppearance, settle, show, startPreview } from './preview.mjs';
+import { go, SCREENS, setAppearance, SETTINGS_PAGES, settle, show, startPreview } from './preview.mjs';
+import { settingsControls } from './settings-controls.mjs';
 
 let preview;
 before(async () => (preview = await startPreview()));
@@ -628,13 +629,99 @@ test('"Use the old look" changes four settings and "Reset text and layout" bring
   const old = page.getByRole('button', { name: '使用旧外观' });
   const reset = page.getByRole('button', { name: '重置文字和布局' });
   const before = await state();
+  // Reset is only there when there is something to reset. It stands left of the old look, which ends
+  // the heading's line either way, so coming or going does not move that one.
+  const fromEnd = () => old.evaluate((e) => e.closest('.sec-head').getBoundingClientRect().right - e.getBoundingClientRect().right);
+  assert.ok((await reset.boundingBox()).x < (await old.boundingBox()).x, 'reset is not left of the old look');
+  assert.equal(await fromEnd(), 0);
   await old.click();
   const after = await state();
   assert.deepEqual(Object.fromEntries(Object.entries(after).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(before[k]))), { fontUi: '', fontScore: 'Rajdhani', textSize: 90, density: 'standard' });
   assert.ok(await old.isDisabled(), 'the old look is offered while it is on');
   await reset.click();
   assert.deepEqual(await state(), { ...before, fontUi: '', fontScore: '', textSize: 100, textColor: '', density: 'standard', detail: 'standard', corners: 'default', uiScale: 100, zoom: 100 });
-  assert.ok(await reset.isDisabled(), 'reset is offered when everything is at its default');
+  assert.equal(await reset.count(), 0, 'reset is offered when everything is at its default');
+  assert.equal(await fromEnd(), 0, 'the old look moved');
   assert.deepEqual(page.errors, []);
   await page.context().close();
+});
+
+test('the settings pages hold every control of before, each once, writing the same setting', { timeout: 1_800_000 }, async () => {
+  // Read from the pages as they were before they were regrouped.
+  const before = JSON.parse(fs.readFileSync(new URL('./fixtures/settings-controls.json', import.meta.url), 'utf8'));
+  const after = await settingsControls(preview, SETTINGS_PAGES);
+  for (const [state, got] of Object.entries(after)) {
+    const [platform] = state.split(' ');
+    const want = { ...before[platform], ...before.modes[state] };
+    // The Games page is gone: its two "Game settings" buttons led to pages that the list shows, and
+    // the Teamfight Tactics switch stood there as well as on its own page.
+    for (const name of Object.keys(want)) if (name.startsWith('Game settings · ')) delete want[name];
+    if (platform === 'windows') want['Automatically record Teamfight Tactics -> games.tft.enabled'] = 1;
+    assert.deepEqual(got, want, state);
+  }
+  assert.equal(Object.keys(after).length, 8);
+});
+
+test('every old settings page lands on the page that took it over', async () => {
+  const page = await preview.open({ lang: 'en' });
+  const shown = async (id) => {
+    await go(page, { name: 'settings', page: id });
+    return page.evaluate(() => [document.querySelector('.settings-page h1').textContent, document.querySelector('.snav button.on')?.textContent]);
+  };
+  for (const [old, now] of [['games', 'lol'], ['language', 'general'], ['updates', 'general'], ['notifications', 'general']]) assert.deepEqual(await shown(old), await shown(now), old);
+  // The gear in the side rail.
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  assert.equal(await page.locator('.settings-page h1').textContent(), 'General');
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test('the Tab key reaches every settings control in the order of the page', { timeout: 600_000 }, async () => {
+  for (const platform of ['windows', 'macos']) {
+    const page = await preview.open({ platform });
+    await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important }' });
+    // Everything a parent switch can turn on.
+    await page.evaluate(async () => {
+      const S = await import('/src/lib/state.svelte.ts');
+      const s = S.app.settings;
+      s.general.discordPresence = true;
+      s.video.force169 = true;
+      s.webcam.enabled = true;
+      s.storage.ageLimitEnabled = true;
+      s.games.lol.captureMode = 'highlights';
+    });
+    for (const id of SETTINGS_PAGES.filter((p) => p !== 'tft' || platform === 'windows')) {
+      const where = `${platform} ${id}`;
+      await go(page, { name: 'settings', page: id });
+      await page.evaluate(() => document.querySelectorAll('details').forEach((d) => (d.open = true)));
+      await settle(page, 50);
+      const want = await page.evaluate(() => {
+        // Of a set of radio buttons the Tab key stops at the chosen one.
+        const all = [...document.querySelectorAll('.settings-page :is(button, input, select, summary)')].filter((e) => !e.disabled && e.tabIndex >= 0 && e.checkVisibility() && (e.type !== 'radio' || e.checked));
+        all.forEach((e, i) => (e.dataset.tab = i));
+        document.querySelector('.ver .link').focus();
+        return all.length;
+      });
+      const got = [];
+      for (let i = 0; i <= want; i++) {
+        await page.keyboard.press('Tab');
+        const at = await page.evaluate(() => {
+          const e = document.activeElement;
+          if (!e.closest('.settings-page')) return null;
+          return { tab: Number(e.dataset.tab) };
+        });
+        if (!at) break;
+        got.push(at);
+      }
+      assert.deepEqual(got.map((g) => g.tab), Array.from({ length: want }, (_, i) => i), where);
+      // Each stop is below the one before it, or beside it to the right. Scrolling moves the page
+      // under them, so the places are measured once, afterwards.
+      const places = await page.evaluate(() => [...document.querySelectorAll('[data-tab]')].sort((a, b) => a.dataset.tab - b.dataset.tab).map((e) => e.getBoundingClientRect().toJSON()));
+      places.slice(1).forEach((p, i) => assert.ok(p.top >= places[i].bottom - 1 || p.left >= places[i].right - 1, `${where}: stop ${i + 1} is not after stop ${i}`));
+      // Every frame belongs to a section with a name.
+      assert.equal(await page.locator('.settings-page .frame').count(), await page.locator('.settings-page section[aria-labelledby] > .frame').count(), where);
+    }
+    assert.deepEqual(page.errors, []);
+    await page.context().close();
+  }
 });
