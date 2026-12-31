@@ -94,8 +94,25 @@ player and timeline left and a 20em moments/clips column right. The video box ta
 recording's own aspect ratio (container query on `.stage`) and gives up height first, so in every
 window from 1100x680 the controls, filters and timeline show without scrolling. Below 540px of
 window height pages scroll as one. Layouts fold by container width in `em`, so larger text folds
-them earlier. Settings pages share `.settings-page` styles in `app.css`. Champion splash art can sit
-behind the content at low opacity (Change app layout > Show champion art).
+them earlier. Champion splash art can sit behind the content at low opacity (Change app layout >
+Show champion art).
+
+**Settings** is a list of pages at the left: General, Appearance, Recording, Screen recorder and
+Storage, then under "My games" League of Legends and, on Windows, Teamfight Tactics; the version and
+Quit stay at the bottom. In every language but English the first entry also says "Language". The
+pages share `.settings-page` styles in `app.css` and are no wider than before. A page is its title,
+a lead line, then groups:
+
+- A group (`section.group`, named by its h2) is the title, an optional `.sub-lead`, then one
+  `.frame`: `--panel`, 1px `--seam`, `--r-lg`, no shadow. 20px of `--sp` above a group, 8px between
+  title and frame, no lines between groups.
+- Rows in a frame are divided by 1px `--seam` lines. `.sub` rows and `.tail` rows (the seconds under
+  a hotkey) belong to the row above and have none, and neither has a note.
+- No frame inside a frame. A callout is a row; the question about moving the library is the one box.
+- Cards in a frame (quality, capture mode, themes) sit on `--panel-2`; the chosen one keeps its
+  accent edge.
+- What is rarely changed goes in a closed `details.adv` (Advanced options, Change colors), on the
+  same left edge as the rows.
 
 The main window opens at 1440x900 (smallest 1100x680), both capped to the screen's free area. The
 live dashboard opens at 400x640 grown with the text size.

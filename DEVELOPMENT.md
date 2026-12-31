@@ -102,7 +102,7 @@ for the Highlights fallback.
 On macOS, put the matching `ffplay` executable next to `ffmpeg` in `src-tauri/binaries/`,
 then run `python3 tools/mock_lol.py --length 90`. The stand-in process is named
 `LeagueofLegends`; OpenSSL is found on PATH. Allow the recorder's Screen & System Audio
-Recording permission in Settings > Capture before starting. Automatic retries check access
+Recording permission in Settings > Recording before starting. Automatic retries check access
 silently; the permission button is what opens the system prompt.
 
 Native checks on either platform:

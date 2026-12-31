@@ -28,6 +28,10 @@ Version: 1.2.8
   `review-2/REPORT.md`. Also on the branch: the tags of a library row stay left of the receipt's
   divider, and the library toolbar moves under the tabs when the two do not fit on one line (1.2.8
   overlaps them at page widths 910 to 990 in some languages).
+- Settings regrouped (same branch, same release): seven entries in the list instead of ten, each page
+  a few framed groups; every setting is kept and no setting added. Language is one list on General;
+  Games, Language, Updates and Notifications are folded into General and League of Legends. Checked
+  in the browser preview, not in the app window: `D:/MattGameRecorder-appearance/review-5/REPORT.md`.
 
 ## Unverified
 
@@ -74,7 +78,7 @@ Version: 1.2.8
 
 ## Next
 
-- Enable Teamfight Tactics in Settings > Games in the official Windows app. Verify that
+- Enable Teamfight Tactics in Settings > Teamfight Tactics in the official Windows app. Verify that
   a real standard match saves with game-only audio.
   Check early elimination, spectating and reconnects before broadening mode support.
 - One 556 kB JS chunk (all eight locales); Vite warns over 500 kB. Harmless for a local app;
