@@ -68,8 +68,6 @@ Version: 1.3.1
 
 ## Next
 
-- The WebView2 loader (Microsoft) is linked into the Windows app and its licence text is not in
-  `licenses/THIRD-PARTY.txt`: decide whether to add it.
 - Review and release the low-space work and the recording folders (pull request 2).
 - Night Owl's row lines are nearly invisible (contrast 1.05).
 - At 200% zoom the chosen entry of the Settings section strip should scroll into view.
