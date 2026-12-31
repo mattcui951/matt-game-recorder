@@ -21,6 +21,7 @@
   const diskColor = $derived(disk?.level === 'critical' ? 'var(--death)' : disk?.level === 'low' ? 'var(--warn)' : 'var(--win)');
   const diskText = $derived(disk?.level === 'critical' ? t.titleBar.criticalText : disk?.level === 'low' ? t.titleBar.lowText : t.titleBar.goodText);
   const diskState = $derived(disk?.level === 'critical' ? t.titleBar.critical : disk?.level === 'low' ? t.titleBar.low : t.titleBar.good);
+  const roomLeft = $derived(disk?.matchesLeft ?? null);
 
   const ev = $derived(app.status.eventsStatus);
   const evColor = $derived(ev === 'down' ? 'var(--death)' : ev === 'partial' ? 'var(--warn)' : 'var(--win)');
@@ -58,8 +59,8 @@
         <span class="num">{(importJob.paused ? t.titleBar.importPaused : t.titleBar.importing)(Math.round(importJob.progress * 100))}</span>
       </button>
     {/if}
-    {#if app.status.state === 'error'}
-      <span class="rec-chip err" title={app.status.message ?? ''}><span class="num">{t.titleBar.captureError}</span></span>
+    {#if app.status.state === 'error' || app.status.state === 'full'}
+      <span class="rec-chip err" title={app.status.message ?? ''}><span class="num">{app.status.state === 'full' ? app.status.message : t.titleBar.captureError}</span></span>
     {/if}
   </div>
 
@@ -89,6 +90,10 @@
             <span><i class="free"></i>{t.titleBar.free} <b class="num">{bytes(disk?.free ?? 0)}</b></span>
           </div>
           <p class="note"><strong style="color:{diskColor}">{diskState}</strong> {diskText}</p>
+          {#if roomLeft !== null}<p class="note">{t.space.room(roomLeft)}</p>{/if}
+          {#if disk && disk.level !== 'ok'}
+            <button class="btn sm primary" onclick={() => { diskOpen = false; ui.makeRoom = true; }}>{t.space.makeRoom}</button>
+          {/if}
           <button class="btn sm" onclick={() => { diskOpen = false; go({ name: 'settings', page: 'storage' }); }}>{t.titleBar.storageSettings}</button>
         </div>
       {/snippet}

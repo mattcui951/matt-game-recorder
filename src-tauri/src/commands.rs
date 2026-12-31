@@ -1,5 +1,6 @@
 //! Tauri commands: the UI's whole API.
 
+use crate::space;
 use crate::core::Core;
 use crate::editor::{self, Project, ProjectClip};
 use crate::ffmpeg::{self, Segment};
@@ -254,16 +255,54 @@ pub struct DiskInfo {
     free: u64,
     total: u64,
     library: u64,
-    /// good | low | critical
-    level: String,
+    level: space::Level,
+    /// Matches there is still room for; none when the free space is unknown.
+    matches_left: Option<u64>,
+    /// Expected size of one match now, and with "Record smaller files".
+    estimate: u64,
+    smaller: Smaller,
+    drive: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Smaller {
+    bitrate_kbps: u32,
+    estimate: u64,
 }
 
 #[tauri::command]
 pub fn disk_info(core: Core_) -> DiskInfo {
-    let (free, total) = crate::platform::disk_space(&core.library.root()).unwrap_or((0, 0));
-    const GB: u64 = 1024 * 1024 * 1024;
-    let level = if free < 10 * GB { "critical" } else if free < 50 * GB || (total > 0 && free * 10 < total) { "low" } else { "good" };
-    DiskInfo { free, total, library: core.library.total_size(), level: level.into() }
+    let root = core.library.root();
+    let space = crate::platform::disk_space(&root);
+    let free = space.map(|(free, _)| free);
+    let settings = core.settings();
+    let all = core.library.snapshot();
+    let mut want = space::Want::of(&settings);
+    let threshold = settings.storage.low_space_matches;
+    let now = space::figures(&all.sessions, &all.recordings, &want, free, threshold);
+    (want.fps, want.bitrate_kbps) = space::smaller(want.fps, want.bitrate_kbps);
+    let smaller = Smaller { bitrate_kbps: want.bitrate_kbps, estimate: space::figures(&all.sessions, &all.recordings, &want, free, threshold).estimate };
+    let (free, total) = space.unwrap_or((0, 0));
+    DiskInfo {
+        free,
+        total,
+        library: core.library.total_size(),
+        level: now.level,
+        matches_left: now.left,
+        estimate: now.estimate,
+        smaller,
+        drive: crate::platform::drive_name(&root),
+    }
+}
+
+/// The part of a recording's size that `secs` of it take.
+fn share(r: &Recording, secs: f64) -> u64 {
+    if r.duration > 0.0 {
+        (r.size as f64 * (secs / r.duration).clamp(0.0, 1.0)) as u64
+    } else {
+        r.size
+    }
 }
 
 /// Quick clip, made to be shared: H.264 + AAC. Stream-copied (ready in a second) when the
@@ -277,7 +316,11 @@ pub async fn quick_trim(core: Core_<'_>, id: String, start: f64, end: f64, title
         let title = if title.trim().is_empty() { format!("{} clip", src.title) } else { title.trim().to_string() };
         let out = crate::paths::unique_file(&session.dir, &title, "mp4");
         let bitrate = core.settings().video.bitrate_kbps.max(8000);
-        ffmpeg::cut_shareable(&src.path(), start, end, &out, &render_codec(&core, "h264"), bitrate)?;
+        space::need(&session.dir, share(&src, end - start))?;
+        if let Err(err) = ffmpeg::cut_shareable(&src.path(), start, end, &out, &render_codec(&core, "h264"), bitrate) {
+            let _ = std::fs::remove_file(&out);
+            return Err(err);
+        }
         // Keyframe snapping can start the cut slightly early; probe to place events exactly.
         let dur = ffmpeg::probe(&out).map(|p| p.duration).unwrap_or(end - start);
         let real_start = (end - dur).max(0.0).min(start);
@@ -394,6 +437,9 @@ fn render_supercut(core: Arc<Core>, parts: Vec<(Recording, Vec<crate::supercut::
             watermark: settings.general.watermark,
             output: out.clone(),
         };
+        // The parts and the joined file are both on disk for a while.
+        let shares: u64 = parts.iter().flat_map(|(r, ws)| ws.iter().map(move |w| share(r, w.end - w.start))).sum();
+        space::need(&session.dir, 2 * shares)?;
         ffmpeg::render_parts(&spec, &ctx.cancel, |p| ctx.progress(p))?;
         let mut events = Vec::new();
         let mut offset = 0.0;
@@ -507,6 +553,7 @@ pub fn export_project(core: Core_, id: String, codec: String) -> Res<String> {
             ja: "先にタイムラインにクリップを1つ以上追加してください。", ko: "먼저 타임라인에 클립을 하나 이상 추가하세요.", ru: "Сначала добавьте на шкалу времени хотя бы один клип."));
     }
     let mut segments = Vec::new();
+    let mut expected = 0;
     let mut first_size = None;
     for c in &project.clips {
         let r = core.library.recording(&c.recording_id).ok_or_else(|| tr!("A clip's source video was deleted.",
@@ -514,6 +561,7 @@ pub fn export_project(core: Core_, id: String, codec: String) -> Res<String> {
             es: "Se eliminó el vídeo de origen de un clip.", fr: "La vidéo source d'un clip a été supprimée.",
             ja: "クリップの元のビデオが削除されています。", ko: "클립의 원본 동영상이 삭제되었습니다.", ru: "Исходное видео одного из клипов удалено."))?;
         first_size.get_or_insert((r.width, r.height));
+        expected += share(&r, c.end - c.start);
         segments.push(Segment { file: r.path(), start: c.start, end: c.end, volume: c.volume, crop: c.crop.clone() });
     }
     let (w, h) = editor::frame_size(&project.aspect, first_size);
@@ -521,6 +569,7 @@ pub fn export_project(core: Core_, id: String, codec: String) -> Res<String> {
     let app = core.app.clone();
     let title = project.name.clone();
     let job = core.clone().jobs.spawn(&app, "export", &crate::i18n::title(&title), move |ctx| {
+        space::need(&core.library.root(), expected)?;
         let session = core.library.editor_session("Exports")?;
         let out = crate::paths::unique_file(&session.dir, &title, "mp4");
         let settings = core.settings();
@@ -592,6 +641,10 @@ fn copy_tree(
     let mut entries = vec![(PathBuf::new(), None)];
     media_files(&from, std::path::Path::new(""), &mut entries)?;
     let total = entries.iter().filter_map(|(_, size)| *size).sum::<u64>().max(1);
+    // A move within a volume takes no new space.
+    if !(moving && crate::platform::same_volume(&from, &to)) {
+        space::need(&to, total)?;
+    }
     let mut copy = crate::library::StagedFiles::default();
     let mut done = 0;
     for (path, size) in &entries {

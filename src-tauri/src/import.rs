@@ -679,9 +679,6 @@ pub fn scan_outplayed(core: &Core, folder: Option<&str>) -> OutplayedScan {
     });
     let root = core.library.root();
     let free_bytes = crate::platform::disk_space(&root).map_or(0, |(free, _)| free);
-    // Debug builds: pretend the drive is this full (GB free), to test the low-space flow.
-    #[cfg(debug_assertions)]
-    let free_bytes = std::env::var("MGR_FAKE_FREE_GB").ok().and_then(|v| v.parse::<u64>().ok()).map_or(free_bytes, |gb| gb << 30);
     let Some(folder) = folder else {
         return OutplayedScan { folder: None, files: 0, bytes: 0, with_events: 0, already_imported: 0, deleted_after_import: 0, free_bytes, same_drive: false };
     };
@@ -892,7 +889,7 @@ impl Run<'_> {
             bail!("cancelled");
         }
         if let Some((free, _)) = crate::platform::disk_space(&core.library.root()) {
-            if free < item.size + 2 * 1024 * 1024 * 1024 {
+            if free < item.size + crate::space::FLOOR {
                 let n = self.state.lock().imported;
                 bail!(tr!("Not enough free space on the media drive to continue ({n} imported so far).",
                     zh: "媒体所在磁盘空间不足，无法继续（已导入 {n} 个）。", tw: "媒體所在磁碟空間不足，無法繼續（已匯入 {n} 個）。",

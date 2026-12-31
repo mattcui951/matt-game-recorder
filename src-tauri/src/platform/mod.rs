@@ -49,6 +49,40 @@ pub fn same_volume(a: &std::path::Path, b: &std::path::Path) -> bool {
     matches!((volume_of(a), volume_of(b)), (Some(x), Some(y)) if x == y)
 }
 
+/// Debug builds: `MGR_FAKE_FREE_GB` stands in for the free space, so a full drive can be tried
+/// without filling one.
+fn fake_free() -> Option<u64> {
+    if !cfg!(debug_assertions) {
+        return None;
+    }
+    std::env::var("MGR_FAKE_FREE_GB").ok()?.parse::<u64>().ok().map(|gb| gb << 30)
+}
+
+/// What the drive holding `path` is called in messages: "D:" on Windows, the volume's name on macOS.
+pub fn drive_name(path: &std::path::Path) -> String {
+    #[cfg(windows)]
+    {
+        let volume = volume_of(path).unwrap_or_else(|| path.to_string_lossy().into_owned());
+        volume.trim_start_matches(r"\\?\").trim_end_matches('\\').to_uppercase()
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let path = existing_ancestor(path).and_then(|p| p.canonicalize().ok()).unwrap_or_else(|| path.to_path_buf());
+        if let Ok(rest) = path.strip_prefix("/Volumes") {
+            if let Some(name) = rest.components().next() {
+                return name.as_os_str().to_string_lossy().into_owned();
+            }
+        }
+        // The system volume appears in /Volumes as a link to "/".
+        std::fs::read_dir("/Volumes")
+            .into_iter()
+            .flatten()
+            .flatten()
+            .find(|e| std::fs::read_link(e.path()).is_ok_and(|to| to == std::path::Path::new("/")))
+            .map_or_else(|| "Macintosh HD".into(), |e| e.file_name().to_string_lossy().into_owned())
+    }
+}
+
 /// The nearest existing ancestor of `path` (itself if it exists).
 fn existing_ancestor(path: &std::path::Path) -> Option<std::path::PathBuf> {
     let mut probe = path.to_path_buf();

@@ -1,4 +1,5 @@
 <script lang="ts" generics="T extends string | number">
+  import { tick } from 'svelte';
   import Icon from './Icon.svelte';
   let {
     value,
@@ -14,9 +15,12 @@
     aria-label={label}
     {disabled}
     onchange={(e) => {
-      const raw = (e.currentTarget as HTMLSelectElement).value;
-      const opt = options.find((o) => String(o.value) === raw);
-      if (opt) onchange(opt.value);
+      const el = e.currentTarget as HTMLSelectElement;
+      const opt = options.find((o) => String(o.value) === el.value);
+      if (!opt) return;
+      onchange(opt.value);
+      // The list shows the value in use, also when the choice was only asked about.
+      tick().then(() => (el.value = String(value)));
     }}
   >
     {#each options as o (o.value)}

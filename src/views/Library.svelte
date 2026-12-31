@@ -30,6 +30,14 @@
   let champions = $state<string[]>([]);
   let selecting = $state(false);
   let selected = $state<string[]>([]);
+  // "Make room" > "Choose": the oldest matches first, ready to select.
+  $effect(() => {
+    if (!ui.chooseOld || tab !== 'sessions') return;
+    ui.chooseOld = false;
+    sort = 'oldest';
+    selecting = true;
+    selected = [];
+  });
 
   const imports = $derived(Object.values(app.jobs).filter((j) => j.kind === 'import' && j.state === 'running'));
   const live = $derived(app.library.recordings.filter((r) => !r.deletedAt));

@@ -103,8 +103,8 @@ export type Settings = {
     bookmarkBefore: number;
     bookmarkAfter: number;
   };
-  storage: { mode: 'manual' | 'auto'; limitGb: number; ageLimitEnabled: boolean; ageLimitMonths: number; keepDeletedDays: number; mediaFolder: string };
-  notifications: { sessionStart: boolean; matchStart: boolean; matchEnd: boolean; manualCapture: boolean; gameEventCapture: boolean };
+  storage: { mode: 'manual' | 'auto'; limitGb: number; ageLimitEnabled: boolean; ageLimitMonths: number; keepDeletedDays: number; mediaFolder: string; lowSpaceMatches: number; whenLow: 'warn' | 'deleteOldest' | 'smaller' | 'highlights' };
+  notifications: { sessionStart: boolean; matchStart: boolean; matchEnd: boolean; manualCapture: boolean; gameEventCapture: boolean; enabled: boolean; lowSpace: boolean };
   games: {
     lol: GameSettings;
     tft: { enabled: boolean; openAppOnEnd: boolean };
@@ -171,7 +171,7 @@ export type Recording = {
 export type Snapshot = { sessions: Session[]; recordings: Recording[] };
 
 export type Status = {
-  state: 'idle' | 'waiting' | 'recording' | 'saving' | 'error';
+  state: 'idle' | 'waiting' | 'recording' | 'saving' | 'error' | 'full';
   game?: string | null;
   mode?: string | null;
   sessionId?: string | null;
@@ -215,7 +215,18 @@ export type Job = {
   elapsed: number;
 };
 
-export type DiskInfo = { free: number; total: number; library: number; level: 'good' | 'low' | 'critical' };
+export type DiskInfo = {
+  free: number;
+  total: number;
+  library: number;
+  level: 'ok' | 'low' | 'critical';
+  /** Matches there is still room for; null when the free space is unknown. */
+  matchesLeft: number | null;
+  /** Expected size of one match now, and with "Record smaller files". */
+  estimate: number;
+  smaller: { bitrateKbps: number; estimate: number };
+  drive: string;
+};
 
 export type Devices = {
   audio: { outputs: { id: string; name: string }[]; inputs: { id: string; name: string }[] };

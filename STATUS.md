@@ -18,6 +18,9 @@ Version: 1.3.0
 
 ## Unverified
 
+- Room for matches (branch `mattcui951/disk-space`, not released): unit, browser-preview and test
+  copy checks only; no real match has run on a nearly full drive, and nothing on macOS. Report:
+  `D:/MattGameRecorder-appearance/storage-a/REPORT.md`.
 - Appearance settings: checked in a separate copy of the app on Windows (3440x1440 at 125%, copied
   matches), not on macOS, during a real match or with a screen reader. Still to check by hand: no
   flash at first start, moving between monitors with different scaling, going back to 1.2.8, the
@@ -62,6 +65,7 @@ Version: 1.3.0
 
 ## Next
 
+- Review and release the low-space work; then more recording folders on other disks.
 - Night Owl's row lines are nearly invisible (contrast 1.05).
 - At 200% zoom the chosen entry of the Settings section strip should scroll into view.
 - Enable Teamfight Tactics in Settings > Teamfight Tactics in the official Windows app. Verify that
@@ -84,6 +88,9 @@ Version: 1.3.0
 
 ## Recently done
 
+- (2026-12-31, unreleased) The app no longer fills the disk: room for matches with a warning, a
+  "Make room" dialog, "When space runs low" (warn, delete oldest, smaller files, highlights), a
+  2 GB floor for recording and the jobs that write much, and a disk replay buffer in 64 MB pieces.
 - (1.3.0, 2026-12-31) New look and regrouped Settings: readable colours, a text colour choice, text
   size, spacing, bundled fonts, an Appearance page with "Use the old look", a Zoom row instead of
   "Interface size", and seven Settings entries instead of ten with every setting kept. Also: library

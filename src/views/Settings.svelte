@@ -1,5 +1,6 @@
 <script lang="ts">
   import { open as openDialog } from '@tauri-apps/plugin-dialog';
+  import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import HotkeyInput from '../components/HotkeyInput.svelte';
   import Appearance from './Appearance.svelte';
   import Icon from '../components/Icon.svelte';
@@ -159,7 +160,14 @@
     }
   }
   const SECONDS = $derived([0, 5, 10, 15, 20, 30, 45, 60].map((v) => ({ value: v, label: t.settings.seconds(v) })));
-  const NOTIFY = ['sessionStart', 'matchStart', 'matchEnd', 'manualCapture', 'gameEventCapture'] as const;
+  const NOTIFY = ['sessionStart', 'matchStart', 'matchEnd', 'manualCapture', 'gameEventCapture', 'lowSpace'] as const;
+  const WHEN_LOW = ['warn', 'deleteOldest', 'smaller', 'highlights'] as const;
+  let deleteAsk = $state<ConfirmDialog>();
+  function setWhenLow(v: Settings['storage']['whenLow']) {
+    // Deleting by itself is asked about once, here and in "Make room".
+    if (v === 'deleteOldest') deleteAsk?.open();
+    else set((x) => (x.storage.whenLow = v));
+  }
 </script>
 
 {#snippet bookmarkHotkeys()}
@@ -232,8 +240,9 @@
         <h2 id="g-notifications">{N.title}</h2>
         <p class="sub-lead">{N.lead(osName())}</p>
         <div class="frame">
+          <div class="row"><span>{N.enabled}</span><Toggle label={N.enabled} checked={s.notifications.enabled} onchange={(v) => set((x) => (x.notifications.enabled = v))} /></div>
           {#each NOTIFY as k (k)}
-            <div class="row"><span>{N[k]}</span><Toggle label={N[k]} checked={s.notifications[k]} onchange={(v) => set((x) => (x.notifications[k] = v))} /></div>
+            <div class="row"><span>{N[k]}</span><Toggle label={N[k]} disabled={!s.notifications.enabled} checked={s.notifications[k]} onchange={(v) => set((x) => (x.notifications[k] = v))} /></div>
           {/each}
         </div>
       </section>
@@ -380,6 +389,21 @@
         <div><span class="u-num num">{bytes(app.disk?.free ?? 0)}</span><span class="u-lbl">{St.freeOnDrive}</span></div>
         <div><span class="u-num num">{deletedCount}</span><span class="u-lbl">{St.inDeleted(bytes(deletedBytes))}</span></div>
       </div>
+      {@const Sp = t.space}
+      <section class="group" aria-labelledby="g-low">
+        <h2 id="g-low">{Sp.group}</h2>
+        <div class="frame">
+          <div class="row">
+            <span>{Sp.warnAt}</span>
+            <div class="ctl-sm"><Select label={Sp.warnAt} value={s.storage.lowSpaceMatches} onchange={(v) => set((x) => (x.storage.lowSpaceMatches = v))} options={[3, 5, 10, 20].map((n) => ({ value: n, label: Sp.matches(n) }))} /></div>
+          </div>
+          <div class="row">
+            <span>{Sp.then}<small>{Sp[`${s.storage.whenLow}Help`]}</small></span>
+            <div class="ctl"><Select label={Sp.then} value={s.storage.whenLow} onchange={setWhenLow} options={WHEN_LOW.map((v) => ({ value: v, label: Sp[v] }))} /></div>
+          </div>
+        </div>
+      </section>
+      <ConfirmDialog bind:this={deleteAsk} title={Sp.askTitle} body={Sp.askBody} cancel={t.common.cancel} confirm={Sp.askConfirm} danger onconfirm={() => set((x) => (x.storage.whenLow = 'deleteOldest'))} />
       <section class="group" aria-labelledby="g-keep">
         <h2 id="g-keep">{St.keep}</h2>
         <p class="sub-lead">{St.keepLead}</p>

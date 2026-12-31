@@ -74,8 +74,8 @@ export function settings() {
     audio: { systemEnabled: true, systemDevice: 'default', systemVolume: 100, micEnabled: true, micDevice: 'default', micVolume: 80, gameOnly: true, micMono: false },
     webcam: { enabled: false, device: '', mode: 'always' },
     screenRecorder: { captureCursor: true, showBorder: true, display: 0, hotkeyToggle: 'Ctrl+F4', hotkeyBookmark: 'F8', bookmarkBefore: 20, bookmarkAfter: 0 },
-    storage: { mode: 'auto', limitGb: 500, ageLimitEnabled: false, ageLimitMonths: 6, keepDeletedDays: 3, mediaFolder: 'D:\\Recordings\\Matt Game Recorder' },
-    notifications: { sessionStart: true, matchStart: true, matchEnd: true, manualCapture: true, gameEventCapture: true },
+    storage: { mode: 'auto', limitGb: 500, ageLimitEnabled: false, ageLimitMonths: 6, keepDeletedDays: 3, mediaFolder: 'D:\\Recordings\\Matt Game Recorder', lowSpaceMatches: 5, whenLow: 'warn' },
+    notifications: { sessionStart: true, matchStart: true, matchEnd: true, manualCapture: true, gameEventCapture: true, enabled: true, lowSpace: true },
     games: {
       lol: {
         enabled: true, openAppOnEnd: true, dashboardOnSecondary: true, collectApm: true, captureCursor: true, captureMode: 'match', noEvents: 'match',

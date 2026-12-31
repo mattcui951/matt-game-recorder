@@ -37,6 +37,8 @@ export const app = $state({
   update: { phase: 'idle', version: null, progress: null, error: null, checkedAt: null } as UpdateState,
   /** "Later" on the update banner hides it for that version until the app restarts. */
   updateDismissed: null as string | null,
+  /** The low-space banner stays closed until the state is worse than this. */
+  spaceDismissed: null as 'low' | 'critical' | null,
 });
 
 /** The operating system's name, for labels such as "Match Windows". */
@@ -82,6 +84,10 @@ export const ui = $state({
   libraryYear: null as number | null,
   libraryMonth: null as number | null,
   libraryDay: null as number | null,
+  /** The "Make room" dialog is open. */
+  makeRoom: false,
+  /** "Make room" asked for the oldest matches, ready to select. */
+  chooseOld: false,
 });
 
 $effect.root(() => {
@@ -177,6 +183,7 @@ export async function refreshLibrary() {
 export async function refreshDisk() {
   try {
     app.disk = await api.diskInfo();
+    if (app.disk.level === 'ok') app.spaceDismissed = null;
   } catch {
     /* disk info is best-effort */
   }
@@ -204,7 +211,8 @@ export function updateSettings(mut: (s: Settings) => void) {
   savePending = true;
   saveTimer = setTimeout(() => {
     savePending = false;
-    if (app.settings) api.saveSettings($state.snapshot(app.settings) as Settings).catch((e) => toast(t.common.settingsNotSaved(errorText(e)), 'error'));
+    // The room for matches follows the settings.
+    if (app.settings) api.saveSettings($state.snapshot(app.settings) as Settings).then(refreshDisk, (e) => toast(t.common.settingsNotSaved(errorText(e)), 'error'));
   }, 250);
 }
 

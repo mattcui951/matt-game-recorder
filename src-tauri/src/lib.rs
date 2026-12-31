@@ -21,6 +21,7 @@ mod results;
 pub mod update;
 pub mod settings;
 pub mod platform;
+mod space;
 pub mod supercut;
 #[cfg(windows)]
 mod tft;

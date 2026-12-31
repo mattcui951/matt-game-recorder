@@ -211,6 +211,10 @@ pub fn font_families() -> Vec<String> {
 
 /// (free bytes available to the user, total bytes) for the volume holding `path`.
 pub fn disk_space(path: &std::path::Path) -> Option<(u64, u64)> {
+    measure(path).map(|(free, total)| (super::fake_free().unwrap_or(free), total))
+}
+
+fn measure(path: &std::path::Path) -> Option<(u64, u64)> {
     let probe = existing_ancestor(path)?;
     let wide: Vec<u16> = probe.as_os_str().encode_wide_null();
     let (mut free, mut total) = (0u64, 0u64);

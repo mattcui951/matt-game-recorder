@@ -657,9 +657,86 @@ test('the settings pages hold every control of before, each once, writing the sa
     // the Teamfight Tactics switch stood there as well as on its own page.
     for (const name of Object.keys(want)) if (name.startsWith('Game settings · ')) delete want[name];
     if (platform === 'windows') want['Automatically record Teamfight Tactics -> games.tft.enabled'] = 1;
+    // New since then: the low-space settings and the notification switches. "Then" only asks
+    // about its first other choice, deleting.
+    Object.assign(want, {
+      'Warn me when there is room for -> storage.lowSpaceMatches': 1,
+      'Then -> on screen only': 1,
+      'Show notifications -> notifications.enabled': 1,
+      'Low disk space -> notifications.lowSpace': 1,
+    });
     assert.deepEqual(got, want, state);
   }
   assert.equal(Object.keys(after).length, 8);
+});
+
+test('running low: the banner, the popover, the dialog and the new settings fit', { timeout: 1_800_000 }, async () => {
+  const found = faults();
+  const jobs = [];
+  for (const window of sizes(['550x340', '733x453', '853x533', '1100x680', '1280x800'])) {
+    for (const lang of LANGS) {
+      for (const room of [4, 0]) {
+        jobs.push(async () => {
+          const [w, h] = size(window);
+          const page = await preview.open({ w, h, lang, room });
+          const where = `${window} ${lang} room ${room}`;
+          for (const name of ['library-list', 'settings-storage', 'settings-general', 'panel-disk']) {
+            await show(page, name);
+            assert.equal(await page.locator('.banner [aria-label]').count(), 1, `no banner: ${where}`);
+            for (const fault of await page.evaluate(probe)) found.add(`${name}: ${fault}`, where);
+          }
+          await show(page, 'library-list');
+          await page.locator('.banner .btn.primary').click();
+          await settle(page);
+          for (const fault of await page.evaluate(() => {
+            const dialog = document.querySelector('dialog[open]');
+            const r = dialog.getBoundingClientRect();
+            const bad = [...dialog.querySelectorAll('li, li span, li b, button, p, h2')].filter((e) => e.checkVisibility() && e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0).map((e) => 'text cut in ' + e.textContent.trim().slice(0, 20));
+            if (r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight) bad.push('dialog off screen');
+            if (dialog.querySelectorAll('li').length !== 5) bad.push(`${dialog.querySelectorAll('li').length} rows`);
+            return bad;
+          })) found.add(`dialog: ${fault}`, where);
+          for (const error of page.errors) found.add(`page error: ${error}`, where);
+          await page.context().close();
+        });
+      }
+    }
+  }
+  await pool(jobs);
+  assert.deepEqual(found.report(), []);
+});
+
+test('"Make room" changes a setting with a way back, and deleting is asked about first', async () => {
+  const page = await preview.open({ lang: 'en', room: 1 });
+  const storage = () => page.evaluate(async () => {
+    const s = (await import('/src/lib/state.svelte.ts')).app.settings;
+    return [s.storage.whenLow, s.video.fps, s.video.bitrateKbps];
+  });
+  const before = await storage();
+  // Settings: choosing to delete asks, and cancelling leaves the list as it was.
+  await go(page, { name: 'settings', page: 'storage' });
+  const then = page.getByRole('combobox', { name: 'Then' });
+  await then.selectOption('deleteOldest');
+  await page.locator('dialog[open]').getByRole('button', { name: 'Cancel' }).click();
+  assert.equal(await then.inputValue(), 'warn');
+  assert.deepEqual(await storage(), before);
+  await page.locator('.banner .btn.primary').click();
+  const dialog = page.locator('dialog[open]').first();
+  await dialog.locator('li', { hasText: 'Record smaller files' }).getByRole('button').click();
+  assert.deepEqual(await storage(), ['warn', 30, 5000]);
+  // The row has nothing left to do, and "Undo" can be clicked over the dialog.
+  assert.equal(await dialog.locator('li', { hasText: 'Record smaller files' }).count(), 0);
+  await dialog.getByRole('button', { name: 'Undo' }).click();
+  assert.deepEqual(await storage(), before);
+  await dialog.locator('li', { hasText: 'Delete old matches' }).getByRole('button').click();
+  await settle(page);
+  assert.equal(await page.locator('dialog[open]').count(), 0);
+  assert.equal(await page.locator('.selbar').count(), 1, 'the library is not in selection mode');
+  // Closed, the banner stays away.
+  await page.locator('.banner').getByRole('button', { name: 'Close' }).click();
+  assert.equal(await page.locator('.banner').count(), 0);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
 });
 
 test('every old settings page lands on the page that took it over', async () => {

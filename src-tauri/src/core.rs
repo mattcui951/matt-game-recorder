@@ -5,6 +5,7 @@ use crate::game::Cmd;
 use crate::jobs::Jobs;
 use crate::library::Library;
 use crate::settings::Settings;
+use crate::space;
 use parking_lot::{Mutex, RwLock};
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -214,6 +215,10 @@ impl Core {
     }
 
     pub fn notify(&self, title: &str, body: &str) {
+        // Recursive: some callers already hold the settings for their own switch.
+        if !self.settings.read_recursive().notifications.enabled {
+            return;
+        }
         let _ = self.app.notification().builder().title(title).body(body).show();
     }
 
@@ -457,6 +462,42 @@ impl Core {
     }
 
     // ---------- storage ----------
+
+    /// "Delete the oldest matches": make room before a recording and after a saved match.
+    /// `running` is the session being recorded, which is left alone.
+    pub fn make_room(&self, running: Option<&str>) {
+        let s = self.settings();
+        let root = self.library.root();
+        if s.storage.when_low != "deleteOldest" {
+            return;
+        }
+        let now = space::look(&self.library, &root, &s);
+        let Some(free) = now.free else { return };
+        let n = space::make_room(&self.library, &root, &now, free, &crate::editor::protected_ids(&root), running);
+        if n > 0 {
+            self.library_changed();
+            if s.notifications.low_space {
+                self.notify("Matt Game Recorder", &space::deleted(n));
+            }
+        }
+    }
+
+    /// Warn when the room for matches has got worse since `told`. Not called while recording.
+    pub fn check_space(&self, told: &mut space::Level) {
+        let s = self.settings();
+        let root = self.library.root();
+        let now = space::look(&self.library, &root, &s);
+        if !space::worsened(told, now.level) || !s.notifications.low_space {
+            return;
+        }
+        let mut when_low = s.storage.when_low.as_str();
+        // When deleting cannot help, say what to do instead.
+        if when_low == "deleteOldest" && space::plan(&self.library.snapshot(), &root, &now, now.free.unwrap_or(u64::MAX), &crate::editor::protected_ids(&root), None).is_none() {
+            when_low = "warn";
+        }
+        let (title, body) = space::warning(now.left.unwrap_or(0), &crate::platform::drive_name(&root), when_low);
+        self.notify(&title, &body);
+    }
 
     /// Apply the retention rules: age and size limits move recordings to Recently deleted,
     /// and Recently deleted is emptied of anything older than its retention period.

@@ -182,6 +182,10 @@ pub struct Storage {
     /// Days a deleted recording stays in Recently deleted before it is removed for good.
     pub keep_deleted_days: u32,
     pub media_folder: String,
+    /// Warn when there is room for this many matches or fewer.
+    pub low_space_matches: u32,
+    /// What happens then: warn | deleteOldest | smaller | highlights.
+    pub when_low: String,
 }
 
 impl Default for Storage {
@@ -192,6 +196,8 @@ impl Default for Storage {
             age_limit_enabled: false,
             age_limit_months: 6,
             keep_deleted_days: 3,
+            low_space_matches: 5,
+            when_low: "warn".into(),
             media_folder: default_media_folder().to_string_lossy().into_owned(),
         }
     }
@@ -210,11 +216,14 @@ pub struct Notifications {
     pub match_end: bool,
     pub manual_capture: bool,
     pub game_event_capture: bool,
+    /// Off: no system notification at all, errors included.
+    pub enabled: bool,
+    pub low_space: bool,
 }
 
 impl Default for Notifications {
     fn default() -> Self {
-        Self { session_start: true, match_start: true, match_end: true, manual_capture: true, game_event_capture: true }
+        Self { session_start: true, match_start: true, match_end: true, manual_capture: true, game_event_capture: true, enabled: true, low_space: true }
     }
 }
 
