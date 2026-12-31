@@ -38,6 +38,12 @@ pub fn overlaps(a: &Path, b: &Path) -> bool {
     related(fold(a.to_path_buf()), fold(b.to_path_buf())) || matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if related(fold(a.clone()), fold(b.clone())))
 }
 
+/// Whether `path` is `folder` or lies inside it.
+pub fn inside(path: &Path, folder: &Path) -> bool {
+    let fold = |p: &Path| if cfg!(windows) { PathBuf::from(p.to_string_lossy().to_lowercase()) } else { p.to_path_buf() };
+    fold(path).starts_with(fold(folder)) || matches!((path.canonicalize(), folder.canonicalize()), (Ok(p), Ok(f)) if fold(&p).starts_with(fold(&f)))
+}
+
 /// What the choice of a folder depends on.
 pub struct Candidate {
     /// Matches there is room for; none when unknown, which stops nothing.

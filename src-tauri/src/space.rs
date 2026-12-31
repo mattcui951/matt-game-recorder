@@ -220,7 +220,7 @@ pub struct Figures {
     pub estimate: u64,
     pub left: Option<u64>,
     pub level: Level,
-    reserve: u64,
+    pub(crate) reserve: u64,
     pub full_match: u64,
 }
 
@@ -373,10 +373,10 @@ fn refuse(drive: &str, free: Option<u64>, bytes: u64) -> anyhow::Result<()> {
     let Some(free) = free.filter(|f| *f < bytes.saturating_add(FLOOR)) else { return Ok(()) };
     // What is needed counts the space that must stay free.
     let (x, y) = (gb(bytes.saturating_add(FLOOR)), gb(free));
-    anyhow::bail!(tr!("Not enough space on {drive}: about {x} GB needed, {y} GB free.",
+    anyhow::bail!(tr!("{drive} does not have enough space: about {x} GB needed, {y} GB free.",
         zh: "{drive} 空间不足：大约需要 {x} GB，剩余 {y} GB。", tw: "{drive} 空間不足：大約需要 {x} GB，剩餘 {y} GB。",
-        es: "No hay espacio suficiente en {drive}: se necesitan unos {x} GB y quedan {y} GB libres.", fr: "Pas assez d'espace sur {drive} : environ {x} Go nécessaires, {y} Go libres.",
-        ja: "{drive} の空き容量が足りません: 約 {x} GB 必要ですが、空きは {y} GB です。", ko: "{drive}에 공간이 부족합니다: 약 {x} GB가 필요하지만 {y} GB만 남았습니다.", ru: "На {drive} недостаточно места: нужно около {x} ГБ, свободно {y} ГБ."))
+        es: "{drive} no tiene espacio suficiente: se necesitan unos {x} GB y quedan {y} GB libres.", fr: "{drive} n'a pas assez d'espace : environ {x} Go nécessaires, {y} Go libres.",
+        ja: "{drive} は空き容量が足りません。約 {x} GB 必要ですが、空きは {y} GB です。", ko: "{drive}에 공간이 부족합니다. 약 {x} GB가 필요하지만 {y} GB만 남았습니다.", ru: "На {drive} недостаточно места. Нужно около {x} ГБ, свободно {y} ГБ."))
 }
 
 // ---------- notification texts ----------
@@ -837,6 +837,6 @@ pub(crate) mod tests {
         assert!(refuse("D:", Some(FLOOR + 10), 10).is_ok());
         assert!(refuse("D:", None, u64::MAX).is_ok());
         let err = refuse("D:", Some(FLOOR + 10), 11).unwrap_err().to_string();
-        assert_eq!(err, "Not enough space on D:: about 2.0 GB needed, 2.0 GB free.");
+        assert_eq!(err, "D: does not have enough space: about 2.0 GB needed, 2.0 GB free.");
     }
 }

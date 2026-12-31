@@ -523,17 +523,7 @@ impl Core {
     pub fn housekeeping(&self) {
         let s = self.settings();
         let st = &s.storage;
-        let mut removed = 0;
-        if let Some(protected) = crate::editor::known_protected_ids(&self.library.root()) {
-            if st.age_limit_enabled && st.age_limit_months > 0 {
-                removed += self.library.enforce_age(st.age_limit_months.saturating_mul(30), &protected);
-            }
-            if st.mode == "auto" {
-                removed += self.library.enforce_limit(st.limit_gb as u64 * 1024 * 1024 * 1024, &protected);
-            }
-        } else if st.age_limit_enabled || st.mode == "auto" {
-            log::warn!("age and size limits skipped: the editor projects cannot be read");
-        }
+        let removed = enforce_limits(&self.library, st);
         // Without the main folder nothing is removed by itself.
         let main_there = self.library.root().is_dir();
         let purged = if main_there { self.library.purge_expired(st.keep_deleted_days) } else { 0 };
@@ -706,4 +696,22 @@ mod tests {
         assert!(panicked.is_err() && idle().is_some());
         let _ = std::fs::remove_dir_all(tmp.join("library"));
     }
+}
+
+/// The age and size limits. Returns how many recordings moved to Recently deleted.
+pub(crate) fn enforce_limits(library: &Library, st: &crate::settings::Storage) -> usize {
+    let Some(protected) = crate::editor::known_protected_ids(&library.root()) else {
+        if st.age_limit_enabled || st.mode == "auto" {
+            log::warn!("age and size limits skipped: the editor projects cannot be read");
+        }
+        return 0;
+    };
+    let mut removed = 0;
+    if st.age_limit_enabled && st.age_limit_months > 0 {
+        removed += library.enforce_age(st.age_limit_months.saturating_mul(30), &protected);
+    }
+    if st.mode == "auto" {
+        removed += library.enforce_limit(st.limit_gb as u64 * 1024 * 1024 * 1024, &protected);
+    }
+    removed
 }

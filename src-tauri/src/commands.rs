@@ -625,10 +625,10 @@ pub fn export_project(core: Core_, id: String, codec: String) -> Res<String> {
     let mut expected = 0;
     let mut first_size = None;
     for c in &project.clips {
-        let r = core.library.recording(&c.recording_id).ok_or_else(|| tr!("A clip's source video was deleted.",
-            zh: "某个片段的源视频已被删除。", tw: "某個片段的來源影片已被刪除。",
-            es: "Se eliminó el vídeo de origen de un clip.", fr: "La vidéo source d'un clip a été supprimée.",
-            ja: "クリップの元のビデオが削除されています。", ko: "클립의 원본 동영상이 삭제되었습니다.", ru: "Исходное видео одного из клипов удалено."))?;
+        let r = core.library.recording(&c.recording_id).ok_or_else(|| tr!("A clip's source video cannot be found.",
+            zh: "找不到片段的源视频。", tw: "找不到片段的來源影片。",
+            es: "No se encuentra el vídeo de origen de un clip.", fr: "La vidéo source d'un clip est introuvable.",
+            ja: "クリップの元のビデオが見つかりません。", ko: "클립의 원본 동영상을 찾을 수 없습니다.", ru: "Не удаётся найти исходное видео одного из клипов."))?;
         first_size.get_or_insert((r.width, r.height));
         expected += share(&r, c.end - c.start);
         segments.push(Segment { file: r.path(), start: c.start, end: c.end, volume: c.volume, crop: c.crop.clone() });
@@ -691,6 +691,8 @@ fn copy_tree(
     from: &std::path::Path,
     to: &std::path::Path,
     moving: bool,
+    // Off when the caller has checked the room for several copies at once.
+    check_room: bool,
     mut progress: impl FnMut(u64, u64) -> anyhow::Result<()>,
     commit: impl FnOnce() -> anyhow::Result<()>,
 ) -> anyhow::Result<()> {
@@ -711,7 +713,7 @@ fn copy_tree(
     media_files(&from, std::path::Path::new(""), &mut entries)?;
     let total = entries.iter().filter_map(|(_, size)| *size).sum::<u64>().max(1);
     // A move within a volume takes no new space.
-    if !(moving && crate::platform::same_volume(&from, &to)) {
+    if check_room && !(moving && crate::platform::same_volume(&from, &to)) {
         space::need(&to, total)?;
     }
     let mut copy = crate::library::StagedFiles::default();
@@ -756,8 +758,36 @@ fn copy_progress(ctx: &crate::jobs::JobCtx, done: u64, total: u64) -> anyhow::Re
 
 #[cfg(test)]
 mod storage_tests {
-    use super::copy_tree;
+    use super::{backup_refused, backup_room, copy_tree};
     use std::fs;
+
+    #[test]
+    fn a_backup_stays_outside_the_recording_folders_and_is_measured_as_a_whole() {
+        let root = std::env::temp_dir().join(format!("mgr-backup-{}", uuid::Uuid::new_v4().simple()));
+        let folders = [root.join("main"), root.join("second"), root.join("unplugged")];
+        fs::create_dir_all(folders[0].join("inner")).unwrap();
+        fs::create_dir_all(&folders[1]).unwrap();
+        fs::write(folders[0].join("inner/a.mp4"), [0; 10]).unwrap();
+        fs::write(folders[1].join("b.mp4"), [0; 7]).unwrap();
+        for dest in [folders[0].clone(), folders[0].join("inner"), folders[1].clone(), folders[2].join("x")] {
+            assert_eq!(backup_refused(&folders, &dest).as_deref(), Some("Choose a folder outside your recording folders."), "{}", dest.display());
+        }
+        #[cfg(windows)]
+        assert!(backup_refused(&folders, std::path::Path::new(&folders[0].to_string_lossy().to_uppercase())).is_some());
+        // Holding the recording folders, or merely starting with the same letters, is fine.
+        for dest in [root.clone(), root.join("main backups")] {
+            assert_eq!(backup_refused(&folders, &dest), None, "{}", dest.display());
+        }
+        let mut asked = Vec::new();
+        backup_room(&folders, &root, |_, bytes| {
+            asked.push(bytes);
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(asked, [17], "once, for both connected folders");
+        assert!(backup_room(&folders, &root, |_, _| anyhow::bail!("full")).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn preserves_both_folders_when_storage_copy_fails() {
@@ -771,23 +801,23 @@ mod storage_tests {
         fs::write(target.join("session/match.mp4"), b"other video").unwrap();
 
         let noop = |_, _| Ok(());
-        let move_tree = || copy_tree(&source, &target, true, noop, || Ok(()));
+        let move_tree = || copy_tree(&source, &target, true, true, noop, || Ok(()));
         assert!(move_tree().is_err());
         assert_eq!(fs::read(target.join("session/match.mp4")).unwrap(), b"other video");
         assert!(!target.join("session/clip.mp4").exists());
         fs::remove_file(target.join("session/match.mp4")).unwrap();
 
         let cancelled = |done, _| if done == 0 { Ok(()) } else { anyhow::bail!("cancelled") };
-        assert!(copy_tree(&source, &target, true, cancelled, || Ok(())).is_err());
-        assert!(copy_tree(&source, &target, true, noop, || anyhow::bail!("settings not saved")).is_err());
+        assert!(copy_tree(&source, &target, true, true, cancelled, || Ok(())).is_err());
+        assert!(copy_tree(&source, &target, true, true, noop, || anyhow::bail!("settings not saved")).is_err());
         assert_eq!(fs::read_dir(target.join("session")).unwrap().count(), 0);
         assert_eq!(fs::read_dir(source.join("session")).unwrap().count(), 2);
 
         let nested = source.join("backup");
-        assert!(copy_tree(&source, &nested, false, noop, || Ok(())).is_err());
+        assert!(copy_tree(&source, &nested, false, true, noop, || Ok(())).is_err());
         assert!(!nested.exists());
         let backup = root.join("backup");
-        copy_tree(&source, &backup, false, noop, || Ok(())).unwrap();
+        copy_tree(&source, &backup, false, true, noop, || Ok(())).unwrap();
         assert_eq!(fs::read(backup.join("session/clip.mp4")).unwrap(), b"source clip");
         assert_eq!(fs::read_dir(source.join("session")).unwrap().count(), 2);
 
@@ -843,7 +873,7 @@ pub fn change_media_folder(core: Core_, path: String, move_media: bool) -> Res<O
         es: "Moviendo la carpeta multimedia", fr: "Déplacement du dossier multimédia",
         ja: "メディアフォルダーを移動中", ko: "미디어 폴더 옮기는 중", ru: "Перенос папки с медиафайлами"), move |ctx| {
         let generation = core.library.generation();
-        copy_tree(&old_root, &new_root, true, |done, total| copy_progress(ctx, done, total), || {
+        copy_tree(&old_root, &new_root, true, true, |done, total| copy_progress(ctx, done, total), || {
             let status = core.status.read().clone();
             if matches!(status.state.as_str(), "recording" | "saving") || status.screen_recording
                 || core.library.generation() != generation || core.library.root() != old_root
@@ -939,9 +969,29 @@ pub fn record_first(core: Core_, path: String) -> Res<()> {
     set_folders(&core, |s| s.record_first = if path == s.media_folder { String::new() } else { path })
 }
 
+/// Why a backup cannot go to `dest`: it would end up among the recordings themselves.
+fn backup_refused(folders: &[PathBuf], dest: &std::path::Path) -> Option<String> {
+    folders.iter().any(|f| crate::folders::inside(dest, f)).then(|| tr!("Choose a folder outside your recording folders.",
+        zh: "请选择录像文件夹以外的文件夹。", tw: "請選擇錄影資料夾以外的資料夾。",
+        es: "Elige una carpeta fuera de tus carpetas de grabación.", fr: "Choisissez un dossier en dehors de vos dossiers d'enregistrement.",
+        ja: "録画フォルダーの外にあるフォルダーを選んでください。", ko: "녹화 폴더 밖의 폴더를 선택하세요.", ru: "Выберите папку вне папок с записями."))
+}
+
+/// Ask `need` once for the room all connected folders take together.
+fn backup_room(folders: &[PathBuf], dest: &std::path::Path, need: impl FnOnce(&std::path::Path, u64) -> anyhow::Result<()>) -> anyhow::Result<()> {
+    let mut entries = Vec::new();
+    for folder in folders.iter().filter(|f| f.is_dir()) {
+        media_files(&folder.canonicalize()?, std::path::Path::new(""), &mut entries)?;
+    }
+    need(dest, entries.iter().filter_map(|(_, size)| *size).sum())
+}
+
 #[tauri::command]
 pub fn create_backup(core: Core_, dest: String) -> Res<String> {
     let core = core.inner().clone();
+    if let Some(why) = backup_refused(&core.library.folders(), std::path::Path::new(&dest)) {
+        return Err(why);
+    }
     let app = core.app.clone();
     Ok(core.clone().jobs.spawn(&app.clone(), "backup", &tr!("Backing up media",
         zh: "正在备份媒体", tw: "正在備份媒體",
@@ -949,6 +999,7 @@ pub fn create_backup(core: Core_, dest: String) -> Res<String> {
         ja: "メディアをバックアップ中", ko: "미디어 백업 중", ru: "Резервное копирование"), move |ctx| {
         let root = core.library.root();
         let dest = PathBuf::from(dest);
+        backup_room(&core.library.folders(), &dest, space::need)?;
         let name = format!("Matt Game Recorder backup {}", chrono::Local::now().format("%Y-%m-%d %H-%M"));
         let mut target = dest.join(&name);
         for n in 2.. {
@@ -957,7 +1008,7 @@ pub fn create_backup(core: Core_, dest: String) -> Res<String> {
             }
             target = dest.join(format!("{name} ({n})"));
         }
-        copy_tree(&root, &target, false, |done, total| copy_progress(ctx, done, total), || Ok(()))?;
+        copy_tree(&root, &target, false, false, |done, total| copy_progress(ctx, done, total), || Ok(()))?;
         let mut missing = Vec::new();
         for folder in core.library.folders().into_iter().skip(1) {
             if !folder.is_dir() {
@@ -976,7 +1027,7 @@ pub fn create_backup(core: Core_, dest: String) -> Res<String> {
                 }
                 to = target.join(format!("{name} ({n})"));
             }
-            copy_tree(&folder, &to, false, |done, total| copy_progress(ctx, done, total), || Ok(()))?;
+            copy_tree(&folder, &to, false, false, |done, total| copy_progress(ctx, done, total), || Ok(()))?;
         }
         if !missing.is_empty() {
             ctx.update(1.0, &missing.join(" "));

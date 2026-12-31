@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::enforce_limits;
 use crate::library::{Library, Recording};
 use chrono::Duration;
 
@@ -201,4 +202,51 @@ fn a_missing_main_folder_means_nothing_is_deleted_and_removing_a_folder_deletes_
     assert!(!two.main.exists(), "a main folder that is gone stays gone");
     assert_eq!(crate::editor::list(&two.main).len(), 0);
     assert!(!two.main.exists() && crate::editor::known_protected_ids(&two.main).is_none());
+}
+
+#[test]
+fn without_a_projects_folder_the_limits_and_deleting_still_run() {
+    let fresh = |with: &str| {
+        let two = Two::new();
+        std::fs::remove_dir_all(two.main.join("Projects")).unwrap();
+        // Two old matches and three newer ones.
+        for age in [1000, 990, 3, 2, 1] {
+            two.add(&two.main, age);
+        }
+        if with == "broken project" {
+            std::fs::create_dir_all(two.main.join("Projects")).unwrap();
+            std::fs::write(two.main.join("Projects/broken.json"), b"{").unwrap();
+        }
+        two
+    };
+    let live = |two: &Two| two.library.snapshot().recordings.iter().filter(|r| r.deleted_at.is_none()).count();
+    let age = Storage { age_limit_enabled: true, age_limit_months: 1, mode: "manual".into(), ..Settings::default().storage };
+    let size = Storage { age_limit_enabled: false, mode: "auto".into(), limit_gb: 0, ..Settings::default().storage };
+    // What `Core::make_room` does: nothing unless the projects are known.
+    let delete_oldest = |two: &Two| {
+        let protected = crate::editor::known_protected_ids(&two.main)?;
+        let now = space::Figures { free: None, estimate: MIB, left: None, level: space::Level::Ok, reserve: MIB, full_match: MIB };
+        let free = space::required(None) + 256 * MIB - MIB;
+        let measure = || Some(free + MIB * (5 - two.library.snapshot().recordings.len()) as u64);
+        Some(space::make_room(&two.library, &two.main, &now, free, measure, &protected, None, false))
+    };
+
+    let two = fresh("nothing");
+    assert_eq!(enforce_limits(&two.library, &age), 2, "age limit");
+    assert_eq!(enforce_limits(&two.library, &size), 3, "size limit");
+    let two = fresh("nothing");
+    assert_eq!(delete_oldest(&two), Some(1), "deleteOldest");
+    assert_eq!(live(&two), 4);
+
+    let two = fresh("broken project");
+    assert_eq!((enforce_limits(&two.library, &age), enforce_limits(&two.library, &size), delete_oldest(&two)), (0, 0, None));
+    assert_eq!(live(&two), 5);
+
+    // The second folder has matches the limits could reach, but the main folder is gone.
+    let two = fresh("nothing");
+    two.add(&two.second, 1000);
+    std::fs::remove_dir_all(&two.main).unwrap();
+    two.library.reload();
+    assert_eq!((enforce_limits(&two.library, &age), enforce_limits(&two.library, &size), delete_oldest(&two)), (0, 0, None));
+    assert_eq!(live(&two), 1);
 }

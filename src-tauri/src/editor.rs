@@ -105,7 +105,13 @@ pub fn protected_ids(root: &Path) -> Vec<String> {
 /// they protect is unknown and nothing may be deleted.
 pub fn known_protected_ids(root: &Path) -> Option<Vec<String>> {
     let mut ids = Vec::new();
-    for entry in std::fs::read_dir(root.join("Projects")).ok()? {
+    let entries = match std::fs::read_dir(root.join("Projects")) {
+        Ok(entries) => entries,
+        // Never opened the editor: no projects. Without the main folder nothing is known.
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound && root.is_dir() => return Some(ids),
+        Err(_) => return None,
+    };
+    for entry in entries {
         let path = entry.ok()?.path();
         if path.extension().is_some_and(|x| x == "json") {
             let p: Project = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
@@ -143,12 +149,13 @@ mod unreadable_tests {
     fn projects_that_cannot_be_read_protect_everything() {
         let root = std::env::temp_dir().join(format!("mgr-projects-{}", uuid::Uuid::new_v4().simple()));
         std::fs::create_dir_all(&root).unwrap();
-        assert_eq!(known_protected_ids(&root), None, "no folder");
+        assert_eq!(known_protected_ids(&root), Some(Vec::new()), "no folder means no projects");
         assert!(!root.join("Projects").exists(), "and none is made");
         std::fs::create_dir_all(root.join("Projects")).unwrap();
         assert_eq!(known_protected_ids(&root), Some(Vec::new()));
         std::fs::write(root.join("Projects/broken.json"), b"{").unwrap();
         assert_eq!(known_protected_ids(&root), None);
-        std::fs::remove_dir_all(root).unwrap();
+        std::fs::remove_dir_all(&root).unwrap();
+        assert_eq!(known_protected_ids(&root), None, "no main folder");
     }
 }
