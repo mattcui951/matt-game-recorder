@@ -39,10 +39,15 @@ pub fn below(free: Option<u64>, limit: u64) -> bool {
     free.is_some_and(|f| f < limit)
 }
 
-/// Whether a recording may start. `after_stop` is the size of a whole match, for the game whose
+/// The free space a start needs. `after_stop` is the size of a whole match, for the game whose
 /// recording the drive cut short: it needs that much to go again, so it cannot restart for ever.
+pub fn required(after_stop: Option<u64>) -> u64 {
+    after_stop.map_or(START_MIN, |one_match| (FLOOR + one_match).max(START_MIN))
+}
+
+/// Whether a recording may start.
 pub fn may_start(free: Option<u64>, after_stop: Option<u64>) -> bool {
-    !below(free, after_stop.map_or(START_MIN, |one_match| (FLOOR + one_match).max(START_MIN)))
+    !below(free, required(after_stop))
 }
 
 /// A running recording: whether the drive is full (stop, and say so), and whether this game must
@@ -64,6 +69,20 @@ pub struct Want {
 impl Want {
     pub fn of(s: &Settings) -> Want {
         Want { mode: s.games.lol.capture_mode.clone(), resolution: s.video.resolution, fps: s.video.fps, bitrate_kbps: s.video.bitrate_kbps }
+    }
+
+    /// What to measure for. `mode` is that of the game starting or just played (TFT and screen
+    /// recordings: the full match). With none it is League's, unless that keeps only moments and
+    /// TFT, which records whole matches, was played in the last 30 days.
+    pub fn next(s: &Settings, sessions: &[Session], mode: Option<&str>) -> Want {
+        let mut want = Want::of(s);
+        let month_ago = chrono::Local::now() - chrono::Duration::days(30);
+        match mode {
+            Some(mode) => want.mode = mode.into(),
+            None if want.moments() && s.games.tft.enabled && sessions.iter().any(|x| x.game == crate::game::TFT_GAME && x.started_at > month_ago) => want.mode = "match".into(),
+            None => {}
+        }
+        want
     }
 
     /// Highlights and Manual keep only moments.
@@ -211,10 +230,11 @@ pub fn figures(sessions: &[Session], recordings: &[Recording], want: &Want, free
     Figures { free, estimate, left, level: level(left, threshold), reserve: reserve(estimate, want), full_match: full_match(estimate, want) }
 }
 
-/// Where `folder` stands under the user's own settings.
-pub fn look(library: &Library, folder: &Path, settings: &Settings) -> Figures {
+/// Where `folder` stands under the user's own settings, for `mode` (see `Want::next`).
+pub fn look(library: &Library, folder: &Path, settings: &Settings, mode: Option<&str>) -> Figures {
     let all = library.snapshot();
-    figures(&all.sessions, &all.recordings, &Want::of(settings), free(folder), settings.storage.low_space_matches)
+    let want = Want::next(settings, &all.sessions, mode);
+    figures(&all.sessions, &all.recordings, &want, free(folder), settings.storage.low_space_matches)
 }
 
 /// The settings the next recording runs with: smaller files or highlights only while space is
@@ -254,19 +274,24 @@ fn deletable(path: &Path) -> bool {
     }
 }
 
-/// "Delete the oldest matches": what to remove from `folder`, in order, and how much free space
-/// to reach. Empty while 2 matches fit; `None` if not even 1 would fit after removing all of it.
-pub fn plan(all: &Snapshot, folder: &Path, now: &Figures, free: u64, protected: &[String], running: Option<&str>) -> Option<(Vec<Recording>, u64)> {
+/// Room beyond what a start needs that deleting aims for.
+const SPARE: u64 = 256 << 20;
+
+/// The free space deleting aims for, and the least that makes it worthwhile: room for a match or
+/// two, and in any case enough for the next recording to start.
+fn goals(now: &Figures, after_stop: bool) -> (u64, u64) {
+    let start = required(after_stop.then_some(now.full_match)) + SPARE;
     let base = FLOOR + now.reserve;
-    let target = base + 2 * now.estimate;
-    if free >= target {
-        return Some((Vec::new(), target));
-    }
+    ((base + 2 * now.estimate).max(start), (base + now.estimate).max(start))
+}
+
+/// What automatic deletion may remove from `folder`, in the order it would.
+fn candidates(all: &Snapshot, folder: &Path, protected: &[String], running: Option<&str>) -> Vec<Recording> {
     let footage = |r: &Recording| FOOTAGE.contains(&r.kind.as_str());
     let with_footage: HashSet<&str> = all.recordings.iter().filter(|r| r.deleted_at.is_none() && footage(r)).map(|r| r.session_id.as_str()).collect();
     let newest: HashSet<&str> = all.sessions.iter().map(|s| s.id.as_str()).filter(|id| with_footage.contains(id)).take(3).collect();
     let started: HashMap<&str, _> = all.sessions.iter().map(|s| (s.id.as_str(), s.started_at)).collect();
-    let mut candidates: Vec<Recording> = all
+    let mut found: Vec<Recording> = all
         .recordings
         .iter()
         .filter(|r| {
@@ -281,16 +306,35 @@ pub fn plan(all: &Snapshot, folder: &Path, now: &Figures, free: u64, protected: 
         .cloned()
         .collect();
     // Recently deleted first (oldest deletion first), then the oldest played.
-    candidates.sort_by_key(|r| (r.deleted_at.is_none(), r.deleted_at.unwrap_or_else(|| started.get(r.session_id.as_str()).copied().unwrap_or(r.created_at))));
-    let all_of_it: u64 = candidates.iter().map(|r| r.size).sum();
-    (free.saturating_add(all_of_it) >= base + now.estimate).then_some((candidates, target))
+    found.sort_by_key(|r| (r.deleted_at.is_none(), r.deleted_at.unwrap_or_else(|| started.get(r.session_id.as_str()).copied().unwrap_or(r.created_at))));
+    found
+}
+
+/// "Delete the oldest matches": what to remove from `folder`, in order, and how much free space
+/// to reach. Nothing while it is already there; `None` if removing all of it would not be enough.
+/// `after_stop`: for the game the drive stopped.
+pub fn plan(all: &Snapshot, folder: &Path, now: &Figures, free: u64, protected: &[String], running: Option<&str>, after_stop: bool) -> Option<(Vec<Recording>, u64)> {
+    let (target, worthwhile) = goals(now, after_stop);
+    if free >= target {
+        return Some((Vec::new(), target));
+    }
+    let found = candidates(all, folder, protected, running);
+    let all_of_it: u64 = found.iter().map(|r| r.size).sum();
+    (free.saturating_add(all_of_it) >= worthwhile).then_some((found, target))
+}
+
+/// Whether deleting would remove anything once `folder` runs short, for what may be announced.
+pub fn would_delete(all: &Snapshot, folder: &Path, now: &Figures, protected: &[String]) -> bool {
+    let short = goals(now, false).0.saturating_sub(1);
+    plan(all, folder, now, now.free.map_or(short, |f| f.min(short)), protected, None, false).is_some_and(|(found, _)| !found.is_empty())
 }
 
 /// Carry out `plan`, measuring the free space again after each deletion. Returns how many matches
 /// lost footage.
-pub fn make_room(library: &Library, folder: &Path, now: &Figures, free: u64, measure: impl Fn() -> Option<u64>, protected: &[String], running: Option<&str>) -> usize {
-    let Some((candidates, target)) = plan(&library.snapshot(), folder, now, free, protected, running) else {
-        log::warn!("not deleting anything: deleting every old match would still not make room for one");
+#[allow(clippy::too_many_arguments)] // the measurements and what must stay
+pub fn make_room(library: &Library, folder: &Path, now: &Figures, free: u64, measure: impl Fn() -> Option<u64>, protected: &[String], running: Option<&str>, after_stop: bool) -> usize {
+    let Some((candidates, target)) = plan(&library.snapshot(), folder, now, free, protected, running, after_stop) else {
+        log::warn!("not deleting anything: deleting every old match would still not make room for a recording");
         return 0;
     };
     let mut have = free;
@@ -454,12 +498,14 @@ pub fn stopped() -> (String, String) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use chrono::{Duration, Local};
 
     /// The size of every file in these libraries.
     const MIB: u64 = 1 << 20;
+    /// What deleting aims for when the matches are this small: a start's need and the spare.
+    const TARGET: u64 = START_MIN + SPARE;
 
     fn want(mode: &str) -> Want {
         Want { mode: mode.into(), resolution: 1080, fps: 60, bitrate_kbps: 8000 }
@@ -609,13 +655,13 @@ mod tests {
 
         // One GiB short of two matches: only the longest-deleted item goes.
         let now = lib.figures(&m, 0);
-        let free = FLOOR + 3 * now.estimate - MIB;
-        assert_eq!(make_room(&lib.1, &lib.0, &now, free, lib.rising(free), &protected, Some(&running.session_id)), 1);
+        let free = TARGET - MIB;
+        assert_eq!(make_room(&lib.1, &lib.0, &now, free, lib.rising(free), &protected, Some(&running.session_id), false), 1);
         assert!(!lib.has(&trashed_new), "deleted a day ago, before the one deleted just now");
         assert!(lib.has(&trashed_old) && lib.has(&old));
 
         // Room for one only after everything allowed goes.
-        assert_eq!(make_room(&lib.1, &lib.0, &now, FLOOR + 2 * now.estimate - 3 * MIB, lib.rising(FLOOR + 2 * now.estimate - 3 * MIB), &protected, Some(&running.session_id)), 3);
+        assert_eq!(make_room(&lib.1, &lib.0, &now, TARGET - 3 * MIB, lib.rising(TARGET - 3 * MIB), &protected, Some(&running.session_id), false), 3);
         assert!(!lib.has(&trashed_old) && !lib.has(&old) && !lib.has(&less_old));
         for r in [&favorite, &used, &running].into_iter().chain(&own).chain(&newest) {
             assert!(lib.has(r), "{} must stay", r.kind);
@@ -631,7 +677,7 @@ mod tests {
             lib.add(age, "match", &["match"]);
         }
         let now = lib.figures(&want("match"), 0);
-        assert_eq!(make_room(&lib.1, &lib.0, &now, 0, lib.rising(0), &[], None), 0, "two GiB cannot make room for one match");
+        assert_eq!(make_room(&lib.1, &lib.0, &now, 0, lib.rising(0), &[], None, false), 0, "two GiB cannot make room for one match");
         assert!(lib.has(&first) && lib.has(&second));
 
         #[cfg(windows)]
@@ -639,15 +685,15 @@ mod tests {
             use std::os::windows::fs::OpenOptionsExt;
             std::fs::OpenOptions::new().read(true).share_mode(1).open(first.path()).unwrap()
         };
-        let free = FLOOR + 3 * now.estimate - MIB;
-        assert_eq!(make_room(&lib.1, &lib.0, &now, free, lib.rising(free), &[], None), 1);
+        let free = TARGET - MIB;
+        assert_eq!(make_room(&lib.1, &lib.0, &now, free, lib.rising(free), &[], None, false), 1);
         #[cfg(windows)]
         {
             assert!(lib.has(&first) && first.path().exists() && first.sidecar().exists(), "the locked one stays whole");
             assert!(!lib.has(&second));
             drop(held);
         }
-        assert_eq!(make_room(&lib.1, &std::env::temp_dir().join("elsewhere"), &now, free, lib.rising(free), &[], None), 0, "another folder's room");
+        assert_eq!(make_room(&lib.1, &std::env::temp_dir().join("elsewhere"), &now, free, lib.rising(free), &[], None, false), 0, "another folder's room");
     }
 
     #[test]
@@ -660,11 +706,12 @@ mod tests {
             lib.add(age, "match", &["match"]);
         }
         let now = lib.figures(&want("match"), 0);
-        let free = FLOOR + 2 * now.estimate;
+        let free = TARGET - 2 * MIB;
         // The drive's free space does not move: one deletion, then no more.
-        assert_eq!(make_room(&lib.1, &lib.0, &now, free, || Some(free), &[], None), 1);
+        assert_eq!(make_room(&lib.1, &lib.0, &now, free, || Some(free), &[], None, false), 1);
         assert!(!lib.has(&old[0]) && lib.has(&old[1]));
-        assert_eq!(make_room(&lib.1, &lib.0, &now, free, lib.rising(free), &[], None), 1);
+        let free = TARGET - MIB;
+        assert_eq!(make_room(&lib.1, &lib.0, &now, free, lib.rising(free), &[], None, false), 1);
         assert!(!lib.has(&old[1]));
         assert!(lib.has(&linked) && linked.path().exists(), "a second hard link keeps it");
     }
@@ -677,6 +724,112 @@ mod tests {
         assert_eq!(smaller_estimate(&all.sessions, &all.recordings, &m, 8160), (5000, 5160));
         let smallest = Want { fps: 30, bitrate_kbps: 1500, ..m };
         assert_eq!(smaller_estimate(&all.sessions, &all.recordings, &smallest, 1000), (1500, 1000), "not smaller");
+    }
+
+    /// A library on paper: `n` old matches of `size` bytes in each of `folders`, and 3 newer
+    /// ones in the first.
+    pub(crate) fn on_paper(folders: &[&Path], n: usize, size: u64, mode: &str) -> Snapshot {
+        let now = Local::now();
+        let mut all = Snapshot { sessions: Vec::new(), recordings: Vec::new() };
+        let mut add = |folder: &Path, age: i64| {
+            let id = format!("{}-{age}", folder.file_name().unwrap().to_string_lossy());
+            let dir = folder.join(&id);
+            let at = now - Duration::hours(age);
+            all.sessions.push(serde_json::from_value(serde_json::json!({ "id": id, "game": "League of Legends", "title": "Match", "startedAt": at, "endedAt": at + Duration::minutes(30), "captureMode": mode })).unwrap());
+            let mut r: Recording = serde_json::from_value(serde_json::json!({ "id": id, "sessionId": id, "kind": "match", "title": "Match", "file": "Match.mp4", "createdAt": at, "size": size, "fps": 60.0, "height": 1080 })).unwrap();
+            r.dir = dir;
+            all.recordings.push(r);
+        };
+        (1..=3).for_each(|age| add(folders[0], age));
+        for (i, folder) in folders.iter().enumerate() {
+            (0..n).for_each(|k| add(folder, 10 + (i + 2 * k) as i64));
+        }
+        all.sessions.sort_by_key(|s| std::cmp::Reverse(s.started_at));
+        all
+    }
+
+    #[test]
+    fn whatever_is_deleted_lets_the_recording_start() {
+        let (a, b) = (std::env::temp_dir().join("mgr-paper-a"), std::env::temp_dir().join("mgr-paper-b"));
+        let settings = |mode: &str| {
+            let mut s = Settings::default();
+            (s.video.fps, s.video.resolution) = (60, 1080);
+            s.games.lol.capture_mode = mode.into();
+            s.storage.when_low = "deleteOldest".into();
+            s
+        };
+        let (mut deleted, mut refused) = (0, 0);
+        for gib in [0.20, 0.32, 0.34, 0.49, 0.51, 1.5] {
+            let size = (gib * GIB as f64) as u64;
+            for mode in ["match", "highlights"] {
+                for after_stop in [false, true] {
+                    for folders in [vec![a.as_path()], vec![a.as_path(), b.as_path()]] {
+                        for n in [0, 1, 3, 12] {
+                            let all = on_paper(&folders, n, size, mode);
+                            let paths: Vec<std::path::PathBuf> = folders.iter().map(|f| f.to_path_buf()).collect();
+                            for step in 0..96 {
+                                let free = FLOOR - GIB + step * 64 * MIB;
+                                let i = crate::folders::pick(&all, &settings(mode), &paths, Some(&[]), None, Some(mode), after_stop, |_| Some(free));
+                                let now = figures(&all.sessions, &all.recordings, &Want::next(&settings(mode), &all.sessions, Some(mode)), Some(free), 5);
+                                assert_eq!(now.estimate, size);
+                                let after = after_stop.then_some(now.full_match);
+                                let found = plan(&all, folders[i], &now, free, &[], None, after_stop);
+                                let everything: u64 = candidates(&all, folders[i], &[], None).iter().map(|r| r.size).sum();
+                                let case = format!("{gib} GiB {mode} after stop {after_stop}, {} folders, {n} old, free {free}", folders.len());
+                                match found {
+                                    Some((list, target)) if !list.is_empty() => {
+                                        let mut have = free;
+                                        for r in list {
+                                            if have >= target {
+                                                break;
+                                            }
+                                            have += r.size;
+                                        }
+                                        assert!(may_start(Some(have), after), "{case}");
+                                        deleted += 1;
+                                    }
+                                    // Nothing there to delete, but already enough to start.
+                                    Some(_) => assert!(may_start(Some(free), after), "{case}"),
+                                    None => {
+                                        assert!(free + everything < goals(&now, after_stop).1, "{case}");
+                                        // Nor would the other folder have done.
+                                        for f in &folders {
+                                            assert!(plan(&all, f, &now, free, &[], None, after_stop).is_none(), "{case}");
+                                        }
+                                        refused += 1;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(deleted > 1000 && refused > 1000, "{deleted} {refused}");
+    }
+
+    #[test]
+    fn matches_left_follow_the_games_that_are_played() {
+        let tft = |days: i64| {
+            let mut s: Session = serde_json::from_value(serde_json::json!({ "id": "t", "game": "Teamfight Tactics", "title": "Match", "startedAt": Local::now() - Duration::days(days) })).unwrap();
+            s.capture_mode = "match".into();
+            vec![s]
+        };
+        let mut s = Settings::default();
+        s.games.tft.enabled = true;
+        let mode = |s: &Settings, sessions: &[Session], starting| Want::next(s, sessions, starting).mode;
+        for own in ["highlights", "manual"] {
+            s.games.lol.capture_mode = own.into();
+            assert_eq!(mode(&s, &[], None), own, "League only");
+            assert_eq!(mode(&s, &tft(29), None), "match", "TFT played recently");
+            assert_eq!(mode(&s, &tft(31), None), own, "long ago");
+            assert_eq!(mode(&s, &tft(1), Some(own)), own, "a League match starts");
+            assert_eq!(mode(&s, &[], Some("match")), "match", "a TFT match starts");
+        }
+        s.games.tft.enabled = false;
+        assert_eq!(mode(&s, &tft(1), None), "manual", "TFT off");
+        s.games.lol.capture_mode = "session".into();
+        assert_eq!(mode(&s, &tft(1), None), "session");
     }
 
     #[test]

@@ -78,6 +78,7 @@ export const es: Messages = {
     cannotStart: 'Matt Game Recorder no se pudo iniciar',
   },
   folders: {
+    unknown: 'Espacio libre desconocido',
     group: 'Carpetas de grabación',
     info: (free, matches, recordings, size) => `${free} libres${matches === null ? '' : `, sitio para unas ${matches} partidas`}. ${recordings} grabaciones, ${size}.`,
     notConnected: 'No conectada',

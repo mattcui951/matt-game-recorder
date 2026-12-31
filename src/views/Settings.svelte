@@ -402,7 +402,11 @@
       <p class="lead">{St.lead}</p>
       <div class="usage">
         <div><span class="u-num num">{bytes(app.disk?.library ?? 0)}</span><span class="u-lbl">{St.usedByRecordings}</span></div>
-        <div><span class="u-num num">{bytes(app.disk?.freeAll ?? 0)}</span><span class="u-lbl">{St.freeOnDrive}</span></div>
+        {#if app.disk && app.disk.freeAll === null}
+          <div><span class="u-lbl">{t.folders.unknown}</span></div>
+        {:else}
+          <div><span class="u-num num">{bytes(app.disk?.freeAll ?? 0)}</span><span class="u-lbl">{St.freeOnDrive}</span></div>
+        {/if}
         <div><span class="u-num num">{deletedCount}</span><span class="u-lbl">{St.inDeleted(bytes(deletedBytes))}</span></div>
       </div>
       {@const Sp = t.space}
@@ -463,7 +467,7 @@
               </div>
               <p class="folder-info">
                 {#if i === 0}<span class="first">{F.first}</span>{/if}
-                <span>{f.connected ? F.info(bytes(f.free), f.matchesLeft, f.recordings, bytes(f.bytes)) : F.notConnected}</span>
+                <span>{!f.connected ? F.notConnected : f.free === null ? F.unknown : F.info(bytes(f.free), f.matchesLeft, f.recordings, bytes(f.bytes))}</span>
               </p>
             </div>
           {/each}

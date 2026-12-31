@@ -76,6 +76,7 @@ export const ja: Messages = {
     cannotStart: 'Matt Game Recorder を起動できませんでした',
   },
   folders: {
+    unknown: '空き容量は不明',
     group: '録画フォルダー',
     info: (free, matches, recordings, size) => `空き ${free}${matches === null ? '' : `、あと約 ${matches} 試合を録画できます`}。録画 ${recordings} 件、${size}。`,
     notConnected: '未接続',

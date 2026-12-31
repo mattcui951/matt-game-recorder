@@ -216,10 +216,11 @@ export type Job = {
 };
 
 export type DiskInfo = {
-  free: number;
-  total: number;
+  /** Null when the drive cannot be measured. */
+  free: number | null;
+  total: number | null;
   library: number;
-  level: 'ok' | 'low' | 'critical';
+  level: 'ok' | 'low' | 'critical' | 'unknown';
   /** Matches there is still room for; null when the free space is unknown. */
   matchesLeft: number | null;
   /** Expected size of one match now, and with "Record smaller files". */
@@ -227,7 +228,7 @@ export type DiskInfo = {
   smaller: { bitrateKbps: number; estimate: number };
   drive: string;
   /** Free space over all connected folders, each drive once. */
-  freeAll: number;
+  freeAll: number | null;
   /** Recordings on the drive the next match goes to. */
   libraryHere: number;
   /** The recording folders in order of use. */
@@ -238,7 +239,7 @@ export type RecordingFolder = {
   path: string;
   drive: string;
   connected: boolean;
-  free: number;
+  free: number | null;
   matchesLeft: number | null;
   recordings: number;
   bytes: number;

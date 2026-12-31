@@ -491,7 +491,7 @@
       <div class="summary">
         <span>
           <span class="num">{t.library.count(shown.length, totalSessions)}</span>{#if periodLabel}{' '}{t.library.inPeriod(periodLabel, ui.libraryDay !== null)} · <button class="link" onclick={clearPeriod}>{t.library.showAllDates}</button>{/if} · <span class="num">{bytes(shownBytes)}</span>
-          {#if app.disk} · <span class="num">{t.library.freeOnDrive(bytes(app.disk.freeAll))}</span>{/if}
+          {#if app.disk && app.disk.freeAll !== null} · <span class="num">{t.library.freeOnDrive(bytes(app.disk.freeAll))}</span>{/if}
         </span>
         <button class="link" onclick={() => go({ name: 'settings', page: 'storage' })}>{retention} · {t.library.storageLink}</button>
       </div>
@@ -988,6 +988,7 @@
   }
   .missing {
     margin: calc(8px * var(--sp)) 0 0;
+    padding: 0 calc(24px * var(--sp));
     color: var(--text-3);
     font-size: var(--fs-label);
     overflow-wrap: anywhere;

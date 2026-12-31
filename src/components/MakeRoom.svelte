@@ -11,6 +11,7 @@
   const s = $derived(app.settings!);
   const disk = $derived(app.disk);
   const many = $derived((disk?.folders.length ?? 0) > 1);
+  const free = $derived(disk ? (many ? disk.freeAll : disk.free) : null);
   const deleted = $derived(app.library.recordings.filter((r) => r.deletedAt));
   const hasMatches = $derived(app.library.recordings.some((r) => !r.deletedAt));
 
@@ -58,7 +59,7 @@
   {@const Sp = t.space}
   <dialog bind:this={dialog} aria-labelledby="make-room" onclose={(e) => e.target === dialog && (ui.makeRoom = false)}>
     <h2 id="make-room">{many ? Sp.makeRoom : Sp.dialogTitle(disk.drive)}</h2>
-    <p>{Sp.freeLine(bytes(many ? disk.freeAll : disk.free), disk.matchesLeft === null ? '' : Sp.room(disk.matchesLeft))}</p>
+    <p>{free === null ? t.folders.unknown : Sp.freeLine(bytes(free), disk.matchesLeft === null ? '' : Sp.room(disk.matchesLeft))}</p>
     <ul>
       {@render row(t.folders.anotherTitle, t.folders.anotherText, t.folders.add, addFolder)}
       {#if deleted.length}

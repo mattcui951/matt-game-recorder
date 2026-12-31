@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use tauri::Emitter;
 
 pub const LOL_GAME: &str = "League of Legends";
-const TFT_GAME: &str = "Teamfight Tactics";
+pub const TFT_GAME: &str = "Teamfight Tactics";
 /// The game process (in a match) and the client process (lobby, champion select).
 #[cfg(windows)]
 pub const GAME_EXE: &str = "League of Legends.exe";
@@ -147,7 +147,7 @@ pub fn spawn(core: Arc<Core>) {
                 match rx.recv_timeout(wait) {
                     Ok(Cmd::Shutdown) | Err(RecvTimeoutError::Disconnected) => {
                         if let Some(m) = active.take() {
-                            finish_match(&core, m);
+                            finish_match(&core, m, false);
                         }
                         if let Some(s) = screen.take() {
                             finish_screen(&core, s);
@@ -237,7 +237,14 @@ fn tick(core: &Arc<Core>, live: &LiveClient, active: &mut Option<MatchSession>, 
     let client_pid = platform::find_process(&procs, CLIENT_EXE);
     // While space is low, a new recording may run with smaller files or as highlights.
     if active.is_none() && (game_pid.is_some() || client_pid.is_some()) && matches!(settings.storage.when_low.as_str(), "smaller" | "highlights") {
-        let level = core.overall(&settings).level;
+        // For the game that would start: TFT records whole matches.
+        #[cfg(windows)]
+        let tft = settings.games.tft.enabled && platform::find_process(&procs, crate::tft::GAME_EXE).is_some();
+        #[cfg(not(windows))]
+        let tft = false;
+        let mode = if tft { "match".to_string() } else { settings.games.lol.capture_mode.clone() };
+        let folder = core.recording_folder(None, Some(&mode), false);
+        let level = space::look(&core.library, &folder, &settings, Some(&mode)).level;
         settings = space::adjusted(settings, level);
     }
     let gs = &settings.games.lol;
@@ -285,15 +292,8 @@ fn tick(core: &Arc<Core>, live: &LiveClient, active: &mut Option<MatchSession>, 
                     return;
                 }
                 let events_status = if target.game == Game::League && game_pid.is_some() { "partial" } else { "idle" };
-                if detection.drive_stopped == Some(target.pid) {
-                    let now = space::look(&core.library, &core.recording_folder(None), &settings);
-                    if !space::may_start(now.free, Some(now.full_match)) {
-                        detection.retry_start = Some((target.pid, Instant::now()));
-                        set_drive_full(core, target.game.name());
-                        return;
-                    }
-                }
-                match start_match(core, &settings, target, &mut detection.made_room) {
+                let after_stop = detection.drive_stopped == Some(target.pid);
+                match start_match(core, &settings, target, &mut detection.made_room, after_stop) {
                     Ok(Some(m)) => {
                         detection.drive_stopped = None;
                         detection.retry_start = None;
@@ -308,10 +308,11 @@ fn tick(core: &Arc<Core>, live: &LiveClient, active: &mut Option<MatchSession>, 
                     Err(e) if e.is::<space::DriveFull>() => {
                         // Looked at again in 10 seconds, without another notification.
                         detection.retry_start = Some((target.pid, Instant::now()));
-                        if detection.told_not_recording != Some(target.pid) {
+                        // The game whose recording the drive stopped has been told already.
+                        if !after_stop && detection.told_not_recording != Some(target.pid) {
                             detection.told_not_recording = Some(target.pid);
                             log::warn!("not recording {}: the drive is almost full", target.game.name());
-                            core.notify(&space::not_recording_title(), &space::not_recording_text(&platform::drive_name(&core.recording_folder(None))));
+                            core.notify(&space::not_recording_title(), &space::not_recording_text(&platform::drive_name(&core.recording_folder(None, None, false))));
                         }
                         set_drive_full(core, target.game.name());
                     }
@@ -356,7 +357,8 @@ fn tick(core: &Arc<Core>, live: &LiveClient, active: &mut Option<MatchSession>, 
                 let (title, body) = space::stopped();
                 core.notify(&title, &body);
                 let m = active.take().unwrap();
-                finish_match(core, m);
+                let stopped = detection.drive_stopped == Some(m.target.pid);
+                finish_match(core, m, stopped);
                 return;
             }
             if let Some(err) = failure {
@@ -369,7 +371,8 @@ fn tick(core: &Arc<Core>, live: &LiveClient, active: &mut Option<MatchSession>, 
                     es: "La captura se detuvo de forma inesperada. Lo grabado hasta ahora se ha guardado.", fr: "La capture s'est arrêtée de manière inattendue. Ce qui a été enregistré jusqu'ici est conservé.",
                     ja: "キャプチャが予期せず停止しました。ここまでの録画は保存されています。", ko: "캡처가 예기치 않게 중지되었습니다. 지금까지 녹화한 내용은 저장되었습니다.", ru: "Запись неожиданно прервалась. Всё записанное до этого момента сохранено."));
                 let m = active.take().unwrap();
-                finish_match(core, m);
+                let stopped = detection.drive_stopped == Some(m.target.pid);
+                finish_match(core, m, stopped);
                 return;
             }
             let now = m.rec.now();
@@ -491,7 +494,8 @@ fn tick(core: &Arc<Core>, live: &LiveClient, active: &mut Option<MatchSession>, 
                     detection.finished_league_pid = game_pid;
                 }
                 let m = active.take().unwrap();
-                finish_match(core, m);
+                let stopped = detection.drive_stopped == Some(m.target.pid);
+                finish_match(core, m, stopped);
             }
         }
     }
@@ -539,10 +543,19 @@ fn tell_folder_change(core: &Core, settings: &Settings, folder: &std::path::Path
     }
     let last = core.library.sessions_where(|s, _| s.game != "Video editor").into_iter().max_by_key(|s| s.started_at);
     let Some(last) = last.map(|s| core.library.folder_of(&s.dir)) else { return };
-    if last != folder && last.is_dir() && space::look(&core.library, &last, settings).left.is_some_and(|n| n < 2) {
+    if last != folder && last.is_dir() && space::look(&core.library, &last, settings, None).left.is_some_and(|n| n < 2) {
         let (title, body) = space::moved_on(&platform::drive_name(&last), &platform::drive_name(folder));
         core.notify(&title, &body);
     }
+}
+
+/// The check before a recording starts, logged with what it was judged on.
+fn start_allowed(core: &Core, settings: &Settings, folder: &std::path::Path, mode: &str, after_stop: bool) -> bool {
+    let now = space::look(&core.library, folder, settings, Some(mode));
+    let after = after_stop.then_some(now.full_match);
+    let allowed = space::may_start(now.free, after);
+    log::info!("start check in {}: {:?} bytes free, {} required, {}", folder.display(), now.free, space::required(after), if allowed { "allowed" } else { "refused" });
+    allowed
 }
 
 /// True the first time it is asked about a game process.
@@ -550,7 +563,7 @@ fn first_pass(done: &mut Option<u32>, pid: u32) -> bool {
     done.replace(pid) != Some(pid)
 }
 
-fn start_match(core: &Arc<Core>, settings: &Settings, target: GameTarget, made_room: &mut Option<u32>) -> anyhow::Result<Option<MatchSession>> {
+fn start_match(core: &Arc<Core>, settings: &Settings, target: GameTarget, made_room: &mut Option<u32>, after_stop: bool) -> anyhow::Result<Option<MatchSession>> {
     let gs = settings.games.lol.clone();
     let league = target.game == Game::League;
     let session_mode = league && gs.capture_mode == "session";
@@ -570,9 +583,10 @@ fn start_match(core: &Arc<Core>, settings: &Settings, target: GameTarget, made_r
 
     let mode = if league { gs.capture_mode.clone() } else { "match".into() };
     let game = target.game.name();
-    let made = first_pass(made_room, target.pid).then(|| core.make_room(None)).flatten();
-    let folder = made.unwrap_or_else(|| core.recording_folder(None));
-    if !space::may_start(space::free(&folder), None) {
+    // Room is made first, then the start is judged.
+    let made = first_pass(made_room, target.pid).then(|| core.make_room(None, &mode, after_stop)).flatten();
+    let folder = made.unwrap_or_else(|| core.recording_folder(None, Some(&mode), after_stop));
+    if !start_allowed(core, settings, &folder, &mode, after_stop) {
         return Err(space::DriveFull.into());
     }
     let n = core.library.next_match_number(game);
@@ -869,7 +883,7 @@ fn save_clip(core: &Core, m: &mut MatchSession, clip: highlights::Clip) {
     core.library_changed();
 }
 
-fn finish_match(core: &Arc<Core>, mut m: MatchSession) {
+fn finish_match(core: &Arc<Core>, mut m: MatchSession, after_stop: bool) {
     set_status(core, |s| {
         s.state = "saving".into();
         let shown = crate::i18n::title(&m.session.title);
@@ -966,7 +980,8 @@ fn finish_match(core: &Arc<Core>, mut m: MatchSession) {
         };
     });
     core.housekeeping();
-    core.make_room(None);
+    // For the mode of the game just played.
+    core.make_room(None, &mode, after_stop);
     core.library_changed();
     let open_app_on_end = match target.game {
         Game::League => settings.games.lol.open_app_on_end,
@@ -1054,16 +1069,15 @@ fn toggle_screen(core: &Arc<Core>, screen: &mut Option<ScreenSession>, running: 
         finish_screen(core, s);
         return;
     }
-    let made = core.make_room(running);
-    let root = made.unwrap_or_else(|| core.recording_folder(running));
-    let free = space::free(&root);
+    let made = core.make_room(running, "match", false);
+    let root = made.unwrap_or_else(|| core.recording_folder(running, Some("match"), false));
     let mut settings = core.settings();
-    if !space::may_start(free, None) {
+    if !start_allowed(core, &settings, &root, "match", false) {
         core.notify(&space::not_recording_title(), &space::not_recording_text(&platform::drive_name(&root)));
         return;
     }
     if settings.storage.when_low == "smaller" {
-        let level = space::look(&core.library, &root, &settings).level;
+        let level = space::look(&core.library, &root, &settings, Some("match")).level;
         settings = space::adjusted(settings, level);
     }
     let sr = &settings.screen_recorder;

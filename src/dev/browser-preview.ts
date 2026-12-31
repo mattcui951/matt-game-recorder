@@ -81,10 +81,12 @@ mockIPC(
           smaller: { bitrateKbps: 5000, estimate: 3.8e9 },
           drive: 'D:',
           freeAll: room === null ? 1.62e12 : (room + 1.5) * 5.9e9,
+          // `&unknown` is a drive that cannot be measured.
+          ...(params.has('unknown') ? { free: null, total: null, freeAll: null, level: 'unknown', matchesLeft: null } : {}),
           libraryHere: size,
           // `&folders=2` adds a second folder, `&folders=missing` one that is not connected.
           folders: [
-            { path: media, drive: 'D:', connected: true, free: room === null ? 1.62e12 : (room + 1.5) * 5.9e9, matchesLeft: room ?? 270, recordings: lib.recordings.length, bytes: size, main: true },
+            { path: media, drive: 'D:', connected: true, free: params.has('unknown') ? null : room === null ? 1.62e12 : (room + 1.5) * 5.9e9, matchesLeft: params.has('unknown') ? null : (room ?? 270), recordings: lib.recordings.length, bytes: size, main: true },
             ...(params.has('folders') ? [{ path: 'E:\\Game recordings', drive: 'E:', connected: params.get('folders') !== 'missing', free: 4.2e11, matchesLeft: 70, recordings: 12, bytes: 3.1e10, main: false }] : []),
           ],
         };

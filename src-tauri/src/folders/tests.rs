@@ -1,8 +1,9 @@
 use super::*;
-use crate::library::Recording;
+use crate::library::{Library, Recording};
 use chrono::Duration;
 
 const MIB: u64 = 1 << 20;
+const GIB: u64 = 1 << 30;
 
 /// Two recording folders in a temporary folder, removed when dropped.
 struct Two {
@@ -37,13 +38,6 @@ impl Two {
         std::fs::write(&file, vec![0u8; MIB as usize]).unwrap();
         self.library.add_file(&s, "match", "Match 01", &file, vec![], vec![], None).unwrap()
     }
-
-    fn settings(&self) -> Settings {
-        let mut s = Settings::default();
-        s.storage.media_folder = self.main.to_string_lossy().into_owned();
-        s.storage.extra_folders = vec![self.second.to_string_lossy().into_owned()];
-        s
-    }
 }
 
 /// Every file below `dir` with its bytes.
@@ -74,38 +68,36 @@ fn the_order_of_use_starts_with_the_chosen_folder() {
 #[test]
 fn the_first_folder_with_room_else_the_oldest_match_else_the_most_room() {
     let at = |h| Some(Local::now() - Duration::hours(h));
-    let c = |left, free, oldest| Candidate { left: Some(left), free: Some(free), oldest };
+    let c = |left, free, oldest| Candidate { left: Some(left), free: Some(free), oldest, ready: true };
     assert_eq!(choose(&[c(1, 9, None), c(2, 3, None), c(9, 99, None)]), 1);
     assert_eq!(choose(&[c(1, 9, at(5)), c(0, 3, at(50))]), 1, "the oldest deletable match");
     assert_eq!(choose(&[c(1, 3, None), c(0, 9, None)]), 1, "the most room");
     assert_eq!(choose(&[c(1, 9, None), c(1, 9, None)]), 0, "a tie goes to the earlier one");
-    assert_eq!(choose(&[Candidate { left: None, free: None, oldest: None }, c(9, 9, None)]), 0, "unknown stops nothing");
+    assert_eq!(choose(&[Candidate { left: None, free: None, oldest: None, ready: true }, c(9, 9, None)]), 0, "unknown stops nothing");
+    assert_eq!(choose(&[Candidate { left: Some(2), free: Some(1), oldest: None, ready: false }, c(2, 9, None)]), 1, "two small matches, but no start");
 }
 
 #[test]
 fn with_every_folder_full_only_deleting_looks_for_old_matches() {
-    let two = Two::new();
-    for age in 1..=3 {
-        two.add(&two.main, age);
+    let folders = [std::env::temp_dir().join("mgr-full-a"), std::env::temp_dir().join("mgr-full-b")];
+    // Two old matches of 1 GiB in each; the first folder's are the newer ones.
+    let all = crate::space::tests::on_paper(&[folders[0].as_path(), folders[1].as_path()], 2, GIB, "match");
+    let mut all = all;
+    for s in &mut all.sessions {
+        if s.id.starts_with("mgr-full-b") {
+            s.started_at -= Duration::days(1);
+        }
     }
-    two.add(&two.main, 50);
-    two.add(&two.second, 90);
-    two.add(&two.second, 80);
-    let folders = [two.main.clone(), two.second.clone()];
-    // The main folder has the more room of the two; neither has room for a match.
-    let free = |f: &Path| Some(space::FLOOR + if f == two.main { 2 * MIB } else { MIB * 3 / 2 });
-    // Matches like the next one, so the estimate is measured from them.
-    for r in two.library.snapshot().recordings {
-        two.library.update(&r.id, |r| (r.fps, r.height) = (60.0, 1080)).unwrap();
-    }
+    let free = |f: &Path| Some(space::FLOOR + if f == folders[0] { 2 * GIB - MIB } else { 3 * GIB / 2 });
     let protected: &[String] = &[];
     for when_low in ["warn", "smaller", "highlights", "deleteOldest"] {
-        let mut s = two.settings();
+        let mut s = Settings::default();
         (s.video.fps, s.video.resolution) = (60, 1080);
         s.storage.when_low = when_low.into();
+        s.games.lol.capture_mode = "match".into();
         let may_delete = (when_low == "deleteOldest").then_some(protected);
         // Deleting by itself goes where the oldest match is; otherwise the most room wins.
-        assert_eq!(pick(&two.library, &s, &folders, may_delete, None, free), usize::from(may_delete.is_some()), "{when_low}");
+        assert_eq!(pick(&all, &s, &folders, may_delete, None, None, false, free), usize::from(may_delete.is_some()), "{when_low}");
     }
 }
 

@@ -84,6 +84,7 @@ export const ru: Messages = {
     cannotStart: 'Не удалось запустить Matt Game Recorder',
   },
   folders: {
+    unknown: 'Свободное место неизвестно',
     group: 'Папки записи',
     info: (free, matches, recordings, size) => `Свободно ${free}${matches === null ? '' : `, хватит примерно на столько матчей: ${matches}`}. Записей: ${recordings}, ${size}.`,
     notConnected: 'Не подключена',

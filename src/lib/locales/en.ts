@@ -63,6 +63,7 @@ export const en = {
     cannotStart: 'Matt Game Recorder could not start',
   },
   folders: {
+    unknown: 'Free space unknown',
     group: 'Recording folders',
     info: (free: string, matches: number | null, recordings: number, size: string) => `${free} free${matches === null ? '' : `, room for about ${matches === 1 ? '1 match' : `${matches} matches`}`}. ${recordings === 1 ? '1 recording' : `${recordings} recordings`}, ${size}.`,
     notConnected: 'Not connected',

@@ -261,10 +261,12 @@ pub fn open_media_folder(core: Core_, path: Option<String>) -> Res<()> {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DiskInfo {
-    free: u64,
-    total: u64,
+    /// Null, here and below, when the drive cannot be measured.
+    free: Option<u64>,
+    total: Option<u64>,
     library: u64,
-    level: space::Level,
+    /// ok | low | critical | unknown
+    level: &'static str,
     /// Matches there is still room for; none when the free space is unknown.
     matches_left: Option<u64>,
     /// Expected size of one match now, and with "Record smaller files".
@@ -272,7 +274,7 @@ pub struct DiskInfo {
     smaller: Smaller,
     drive: String,
     /// Free space over all connected folders, each drive once.
-    free_all: u64,
+    free_all: Option<u64>,
     /// Recordings on the drive the next match goes to.
     library_here: u64,
     /// The recording folders in order of use.
@@ -285,7 +287,7 @@ pub struct FolderInfo {
     path: String,
     drive: String,
     connected: bool,
-    free: u64,
+    free: Option<u64>,
     matches_left: Option<u64>,
     recordings: usize,
     bytes: u64,
@@ -305,24 +307,21 @@ pub fn disk_info(core: Core_) -> DiskInfo {
     let overall = core.overall(&settings);
     let space = crate::platform::disk_space(&overall.next);
     let all = core.library.snapshot();
-    let want = space::Want::of(&settings);
+    let want = space::Want::next(&settings, &all.sessions, None);
     let (bitrate_kbps, estimate) = space::smaller_estimate(&all.sessions, &all.recordings, &want, overall.now.estimate);
     let smaller = Smaller { bitrate_kbps, estimate };
-    let (free, total) = space.unwrap_or((0, 0));
     let main = core.library.root();
-    let alone = core.library.folders().len() == 1;
     let folders: Vec<FolderInfo> = crate::folders::in_order(&settings.storage)
         .into_iter()
         .map(|folder| {
-            // One folder is shown as before, even while it is missing.
-            let connected = alone || folder.is_dir();
+            let connected = folder.is_dir();
             let free = connected.then(|| space::free(&folder)).flatten();
             let own: Vec<&Recording> = all.recordings.iter().filter(|r| r.deleted_at.is_none() && r.dir.starts_with(&folder)).collect();
             FolderInfo {
                 path: folder.to_string_lossy().into_owned(),
                 drive: crate::platform::drive_name(&folder),
                 connected,
-                free: free.unwrap_or(0),
+                free,
                 matches_left: space::matches_left(free, overall.now.estimate, &want),
                 recordings: own.len(),
                 bytes: own.iter().map(|r| r.size).sum(),
@@ -330,19 +329,25 @@ pub fn disk_info(core: Core_) -> DiskInfo {
             }
         })
         .collect();
-    let connected: Vec<(PathBuf, u64)> = folders.iter().filter(|f| f.connected).map(|f| (PathBuf::from(&f.path), f.free)).collect();
+    // What cannot be measured is left out of the sum.
+    let measured: Vec<(PathBuf, u64)> = folders.iter().filter_map(|f| f.free.map(|free| (PathBuf::from(&f.path), free))).collect();
     let here = crate::platform::drive_key(&overall.next);
     let library_here = all.recordings.iter().filter(|r| r.deleted_at.is_none() && crate::platform::drive_key(&core.library.folder_of(&r.dir)) == here).map(|r| r.size).sum();
     DiskInfo {
-        free,
-        total,
+        free: space.map(|(free, _)| free),
+        total: space.map(|(_, total)| total),
         library: core.library.total_size(),
-        level: overall.level,
+        level: match (overall.left, overall.level) {
+            (None, _) => "unknown",
+            (_, space::Level::Ok) => "ok",
+            (_, space::Level::Low) => "low",
+            (_, space::Level::Critical) => "critical",
+        },
         matches_left: overall.left,
         estimate: overall.now.estimate,
         smaller,
         drive: crate::platform::drive_name(&overall.next),
-        free_all: crate::folders::once_per_drive(&connected).into_iter().sum(),
+        free_all: (!measured.is_empty()).then(|| crate::folders::once_per_drive(&measured).into_iter().sum()),
         library_here,
         folders,
     }

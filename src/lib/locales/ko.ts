@@ -76,6 +76,7 @@ export const ko: Messages = {
     cannotStart: 'Matt Game Recorder를 시작할 수 없습니다',
   },
   folders: {
+    unknown: '남은 공간 알 수 없음',
     group: '녹화 폴더',
     info: (free, matches, recordings, size) => `여유 공간 ${free}${matches === null ? '' : `, 약 ${matches}게임 녹화 가능`}. 녹화 ${recordings}개, ${size}.`,
     notConnected: '연결되지 않음',

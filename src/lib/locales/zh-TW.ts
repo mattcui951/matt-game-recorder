@@ -77,6 +77,7 @@ export const zhTW: Messages = {
     cannotStart: 'Matt Game Recorder 無法啟動',
   },
   folders: {
+    unknown: '可用空間未知',
     group: '錄影資料夾',
     info: (free, matches, recordings, size) => `剩餘 ${free}${matches === null ? '' : `，大約還能錄製 ${matches} 場對局`}。${recordings} 個錄影，${size}。`,
     notConnected: '未連接',

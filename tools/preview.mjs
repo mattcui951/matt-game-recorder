@@ -29,9 +29,9 @@ export async function startPreview() {
 /**
  * A new window of the app. `appearance`, `ui`, `general` and `lol` are laid over the made-up
  * settings; `full` gives the first match every kind of event; `dashboard` opens the live window;
- * `room` leaves space for only that many more matches.
+ * `room` leaves space for only that many more matches; `query` adds other preview parameters.
  */
-async function openApp(browser, url, { w = 1440, h = 900, dsf = 1, lang = 'zh-CN', appearance = {}, ui = {}, general = {}, lol = {}, full = false, dashboard = false, platform = 'windows', room } = {}) {
+async function openApp(browser, url, { w = 1440, h = 900, dsf = 1, lang = 'zh-CN', appearance = {}, ui = {}, general = {}, lol = {}, full = false, dashboard = false, platform = 'windows', room, query = '' } = {}) {
   const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: dsf, reducedMotion: 'reduce' });
   await context.route(FAKE + '**', (route) => {
     const path = decodeURIComponent(new URL(route.request().url()).pathname.slice(1));
@@ -62,7 +62,7 @@ async function openApp(browser, url, { w = 1440, h = 900, dsf = 1, lang = 'zh-CN
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(e.message));
   await page.clock.setFixedTime(new Date(2026, 11, 30, 23, 0));
-  await page.goto(`${url}?media=${FAKE}&platform=${platform}${room === undefined ? '' : `&room=${room}`}${dashboard ? '#dashboard' : ''}`);
+  await page.goto(`${url}?media=${FAKE}&platform=${platform}${room === undefined ? '' : `&room=${room}`}${query}${dashboard ? '#dashboard' : ''}`);
   await page.waitForSelector('.shell, .dash', { timeout: 30_000 });
   await settle(page);
   return page;

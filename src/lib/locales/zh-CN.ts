@@ -77,6 +77,7 @@ export const zhCN: Messages = {
     cannotStart: 'Matt Game Recorder 无法启动',
   },
   folders: {
+    unknown: '可用空间未知',
     group: '录像文件夹',
     info: (free, matches, recordings, size) => `剩余 ${free}${matches === null ? '' : `，大约还能录制 ${matches} 场对局`}。${recordings} 个录像，${size}。`,
     notConnected: '未连接',

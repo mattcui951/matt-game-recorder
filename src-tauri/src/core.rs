@@ -470,9 +470,10 @@ impl Core {
 
     /// "Delete the oldest matches": make room before a recording and after a saved match, in the
     /// folder whose oldest deletable match is the oldest, when no folder has room for 2.
-    /// `running` is the session being recorded, which is left alone. Returns the folder that was
-    /// deleted from.
-    pub fn make_room(&self, running: Option<&str>) -> Option<std::path::PathBuf> {
+    /// `running` is the session being recorded, which is left alone. `mode` is that of the game
+    /// starting or just played, `after_stop` whether the drive stopped its recording. Returns the
+    /// folder that was deleted from.
+    pub fn make_room(&self, running: Option<&str>, mode: &str, after_stop: bool) -> Option<std::path::PathBuf> {
         let s = self.settings();
         if s.storage.when_low != "deleteOldest" {
             return None;
@@ -482,10 +483,10 @@ impl Core {
             log::warn!("not deleting anything: the editor projects cannot be read");
             return None;
         };
-        let folder = self.recording_folder(running);
-        let now = space::look(&self.library, &folder, &s);
+        let folder = self.recording_folder(running, Some(mode), after_stop);
+        let now = space::look(&self.library, &folder, &s, Some(mode));
         let free = now.free?;
-        let n = space::make_room(&self.library, &folder, &now, free, || space::free(&folder), &protected, running);
+        let n = space::make_room(&self.library, &folder, &now, free, || space::free(&folder), &protected, running, after_stop);
         if n == 0 {
             return None;
         }
@@ -507,10 +508,7 @@ impl Core {
         // When deleting cannot help, say what to do instead.
         let helps = |protected: Vec<String>| {
             let library = self.library.snapshot();
-            self.usable_folders().iter().any(|f| {
-                let now = space::look(&self.library, f, &s);
-                space::plan(&library, f, &now, now.free.unwrap_or(u64::MAX), &protected, None).is_some()
-            })
+            self.usable_folders().iter().any(|f| space::would_delete(&library, f, &space::look(&self.library, f, &s, None), &protected))
         };
         if when_low == "deleteOldest" && !crate::editor::known_protected_ids(&self.library.root()).is_some_and(helps) {
             when_low = "warn";

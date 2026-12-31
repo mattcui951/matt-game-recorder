@@ -79,6 +79,7 @@ export const fr: Messages = {
     cannotStart: 'Matt Game Recorder n\'a pas pu démarrer',
   },
   folders: {
+    unknown: 'Espace libre inconnu',
     group: 'Dossiers d’enregistrement',
     info: (free, matches, recordings, size) => `${free} libres${matches === null ? '' : `, place pour environ ${matches} parties`}. ${recordings} enregistrements, ${size}.`,
     notConnected: 'Non connecté',

@@ -14,8 +14,9 @@
   let layoutOpen = $state(false);
 
   const disk = $derived(app.disk);
-  const pct = (n: number) => (disk && disk.total ? (n / disk.total) * 100 : 0);
-  const usedPct = $derived(disk ? pct(disk.total - disk.free) : 0);
+  const pct = (n: number) => (disk?.total ? (n / disk.total) * 100 : 0);
+  const unknown = $derived(disk !== null && disk.free === null);
+  const usedPct = $derived(disk && disk.free !== null ? pct((disk.total ?? 0) - disk.free) : 0);
   // The library can only be part of what is used (it may live on another drive's quota).
   const libPct = $derived(disk ? Math.min(pct(disk.libraryHere), usedPct) : 0);
   const diskColor = $derived(disk?.level === 'critical' ? 'var(--death)' : disk?.level === 'low' ? 'var(--warn)' : 'var(--win)');
@@ -74,31 +75,39 @@
     </span>
     <Popover bind:open={diskOpen} width={260}>
       {#snippet anchor(toggle)}
-        <button class="pill" onclick={toggle} aria-label={t.titleBar.diskButton(bytes(disk?.free ?? 0), Math.round(usedPct))}>
-          <span class="num p-lbl">{t.titleBar.diskFree(bytes(disk?.free ?? 0))}</span>
-          <span class="meter"><span style="width:{Math.max(4, usedPct)}%;background:{diskColor}"></span></span>
+        <button class="pill" onclick={toggle} aria-label={unknown ? t.folders.unknown : t.titleBar.diskButton(bytes(disk?.free ?? 0), Math.round(usedPct))}>
+          {#if unknown}
+            <span class="p-lbl">{t.folders.unknown}</span>
+          {:else}
+            <span class="num p-lbl">{t.titleBar.diskFree(bytes(disk?.free ?? 0))}</span>
+            <span class="meter"><span style="width:{Math.max(4, usedPct)}%;background:{diskColor}"></span></span>
+          {/if}
         </button>
       {/snippet}
       {#snippet children()}
         <div class="pop-body">
-          <div class="big num">{bytes(disk?.free ?? 0)} <span class="of">{t.titleBar.freeOf(bytes(disk?.total ?? 0))}</span></div>
-          <div class="bar-lg" role="img" aria-label={t.titleBar.usedAria(Math.round(usedPct))}>
-            <span style="width:{libPct}%;background:{diskColor}"></span>
-            <span style="width:{usedPct - libPct}%;background:var(--text-3)"></span>
-          </div>
-          <div class="keys">
-            <span><i style="background:{diskColor}"></i>{t.titleBar.recordings} <b class="num">{bytes(disk?.libraryHere ?? 0)}</b></span>
-            <span><i style="background:var(--text-3)"></i>{t.titleBar.otherFiles} <b class="num">{bytes(Math.max(0, (disk?.total ?? 0) - (disk?.free ?? 0) - (disk?.libraryHere ?? 0)))}</b></span>
-            <span><i class="free"></i>{t.titleBar.free} <b class="num">{bytes(disk?.free ?? 0)}</b></span>
-          </div>
-          {#if drives.length}
+          {#if unknown}
+            <div class="big">{t.folders.unknown}</div>
+          {:else}
+            <div class="big num">{bytes(disk?.free ?? 0)} <span class="of">{t.titleBar.freeOf(bytes(disk?.total ?? 0))}</span></div>
+            <div class="bar-lg" role="img" aria-label={t.titleBar.usedAria(Math.round(usedPct))}>
+              <span style="width:{libPct}%;background:{diskColor}"></span>
+              <span style="width:{usedPct - libPct}%;background:var(--text-3)"></span>
+            </div>
             <div class="keys">
-              {#each drives as [name, free] (name)}<span>{name} {t.titleBar.free} <b class="num">{bytes(free)}</b></span>{/each}
+              <span><i style="background:{diskColor}"></i>{t.titleBar.recordings} <b class="num">{bytes(disk?.libraryHere ?? 0)}</b></span>
+              <span><i style="background:var(--text-3)"></i>{t.titleBar.otherFiles} <b class="num">{bytes(Math.max(0, (disk?.total ?? 0) - (disk?.free ?? 0) - (disk?.libraryHere ?? 0)))}</b></span>
+              <span><i class="free"></i>{t.titleBar.free} <b class="num">{bytes(disk?.free ?? 0)}</b></span>
             </div>
           {/if}
-          <p class="note"><strong style="color:{diskColor}">{diskState}</strong> {diskText}</p>
+          {#if drives.length}
+            <div class="keys">
+              {#each drives as [name, free] (name)}<span>{name} {#if free === null}{t.folders.unknown}{:else}{t.titleBar.free} <b class="num">{bytes(free)}</b>{/if}</span>{/each}
+            </div>
+          {/if}
+          {#if !unknown}<p class="note"><strong style="color:{diskColor}">{diskState}</strong> {diskText}</p>{/if}
           {#if roomLeft !== null}<p class="note">{t.space.room(roomLeft)}</p>{/if}
-          {#if disk && disk.level !== 'ok'}
+          {#if disk && (disk.level === 'low' || disk.level === 'critical')}
             <button class="btn sm primary" onclick={() => { diskOpen = false; ui.makeRoom = true; }}>{t.space.makeRoom}</button>
           {/if}
           <button class="btn sm" onclick={() => { diskOpen = false; go({ name: 'settings', page: 'storage' }); }}>{t.titleBar.storageSettings}</button>

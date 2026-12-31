@@ -5,10 +5,10 @@
 
   // Room for only a few matches: said on every page. Closed, it stays away until that gets worse.
   const disk = $derived(app.disk);
-  const show = $derived(disk !== null && disk.level !== 'ok' && disk.matchesLeft !== null && app.spaceDismissed !== 'critical' && app.spaceDismissed !== disk.level);
+  const show = $derived(disk !== null && disk.level !== 'ok' && disk.level !== 'unknown' && disk.matchesLeft !== null && app.spaceDismissed !== 'critical' && app.spaceDismissed !== disk.level);
 </script>
 
-{#if show && disk && disk.level !== 'ok'}
+{#if show && disk && disk.level !== 'ok' && disk.level !== 'unknown'}
   <div class="banner" role="status">
     <span class="mark"><Icon name="disk" size={16} /></span>
     <b class="text">{disk.folders.length > 1 ? t.folders.room(disk.matchesLeft!) : t.space.roomOn(disk.matchesLeft!, disk.drive)}</b>

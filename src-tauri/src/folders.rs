@@ -2,7 +2,7 @@
 //! there is room for over all of them. With one folder everything is as it was.
 
 use crate::core::Core;
-use crate::library::Library;
+use crate::library::Snapshot;
 use crate::settings::{Settings, Storage};
 use crate::space::{self, Figures};
 use chrono::{DateTime, Local};
@@ -45,35 +45,38 @@ pub struct Candidate {
     pub free: Option<u64>,
     /// When the oldest match automatic deletion could remove was played.
     pub oldest: Option<DateTime<Local>>,
+    /// Whether a recording could start there now.
+    pub ready: bool,
 }
 
-/// The first folder with room for 2 matches; with none, the one holding the oldest deletable
-/// match; with none of that either, the one with the most room.
+/// The first folder with room for 2 matches where a recording can start; with none, the one
+/// holding the oldest deletable match; with none of that either, the one with the most room.
 pub fn choose(c: &[Candidate]) -> usize {
     c.iter()
-        .position(|c| c.left.is_none_or(|n| n >= 2))
+        .position(|c| c.ready && c.left.is_none_or(|n| n >= 2))
         .or_else(|| (0..c.len()).filter(|&i| c[i].oldest.is_some()).min_by_key(|&i| c[i].oldest))
         .or_else(|| (0..c.len()).rev().max_by_key(|&i| c[i].free))
         .unwrap_or(0)
 }
 
 /// `choose` over `folders`, measured with `free`. `protected` is given when old matches may be
-/// deleted.
-pub fn pick(library: &Library, settings: &Settings, folders: &[PathBuf], protected: Option<&[String]>, running: Option<&str>, free: impl Fn(&Path) -> Option<u64>) -> usize {
+/// deleted; `mode` and `after_stop` are those of the recording that is to start.
+#[allow(clippy::too_many_arguments)] // what the figures and the deletion plan depend on
+pub fn pick(all: &Snapshot, settings: &Settings, folders: &[PathBuf], protected: Option<&[String]>, running: Option<&str>, mode: Option<&str>, after_stop: bool, free: impl Fn(&Path) -> Option<u64>) -> usize {
     if folders.len() < 2 {
         return 0;
     }
-    let all = library.snapshot();
-    let want = space::Want::of(settings);
+    let want = space::Want::next(settings, &all.sessions, mode);
     let candidates: Vec<Candidate> = folders
         .iter()
         .map(|folder| {
             let have = free(folder);
             let now = space::figures(&all.sessions, &all.recordings, &want, have, settings.storage.low_space_matches);
+            // A folder where deleting would not be worthwhile has no plan.
             let oldest = protected
-                .and_then(|p| space::plan(&all, folder, &now, have?, p, running))
+                .and_then(|p| space::plan(all, folder, &now, have?, p, running, after_stop))
                 .and_then(|(found, _)| found.iter().filter_map(|r| all.sessions.iter().find(|s| s.id == r.session_id).map(|s| s.started_at).or(Some(r.created_at))).min());
-            Candidate { left: now.left, free: have, oldest }
+            Candidate { left: now.left, free: have, oldest, ready: space::may_start(have, after_stop.then_some(now.full_match)) }
         })
         .collect();
     choose(&candidates)
@@ -121,12 +124,12 @@ impl Core {
         usable(in_order(&self.settings().storage), self.library.root())
     }
 
-    /// The folder a new match, session or screen recording goes to.
-    pub fn recording_folder(&self, running: Option<&str>) -> PathBuf {
+    /// The folder a new match, session or screen recording goes to (`mode`: see `Want::next`).
+    pub fn recording_folder(&self, running: Option<&str>, mode: Option<&str>, after_stop: bool) -> PathBuf {
         let s = self.settings();
         let mut folders = self.usable_folders();
         let protected = (s.storage.when_low == "deleteOldest").then(|| crate::editor::known_protected_ids(&self.library.root())).flatten();
-        let i = pick(&self.library, &s, &folders, protected.as_deref(), running, space::free);
+        let i = pick(&self.library.snapshot(), &s, &folders, protected.as_deref(), running, mode, after_stop, space::free);
         folders.swap_remove(i)
     }
 
@@ -141,13 +144,13 @@ impl Core {
     }
 
     pub fn overall(&self, settings: &Settings) -> Overall {
-        let next = self.recording_folder(None);
-        let now = space::look(&self.library, &next, settings);
+        let next = self.recording_folder(None, None, false);
+        let now = space::look(&self.library, &next, settings, None);
         let all = all(&settings.storage);
         let left = if all.len() < 2 {
             now.left
         } else {
-            let rows: Vec<_> = all.into_iter().filter(|f| f.is_dir()).map(|f| (f.clone(), space::look(&self.library, &f, settings).left)).collect();
+            let rows: Vec<_> = all.into_iter().filter(|f| f.is_dir()).map(|f| (f.clone(), space::look(&self.library, &f, settings, None).left)).collect();
             total_left(&rows)
         };
         Overall { level: space::level(left, settings.storage.low_space_matches), next, now, left }
