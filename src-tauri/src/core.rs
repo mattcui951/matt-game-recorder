@@ -219,6 +219,11 @@ impl Core {
         if !self.settings.read_recursive().notifications.enabled {
             return;
         }
+        // Windows shows a debug build's notification under PowerShell's name, so it is only logged.
+        if cfg!(debug_assertions) {
+            log::info!("notification: {title}: {body}");
+            return;
+        }
         let _ = self.app.notification().builder().title(title).body(body).show();
     }
 
