@@ -676,6 +676,27 @@ test('every old settings page lands on the page that took it over', async () => 
   await page.context().close();
 });
 
+test('in a stacked row the label stands nearer to its own control than to the control above', { timeout: 120_000 }, async () => {
+  const page = await preview.open({ w: 960, h: 600, appearance: { followSystem: true } });
+  for (const id of ['lol', 'appearance']) {
+    await go(page, { name: 'settings', page: id });
+    const rows = await page.evaluate(() => {
+      const controls = [...document.querySelectorAll('.settings-page :is(button, input, select)')].filter((c) => c.checkVisibility());
+      return [...document.querySelectorAll('.settings-page .row')].flatMap((row) => {
+        const label = row.firstElementChild.getBoundingClientRect();
+        const own = Math.min(...controls.filter((c) => row.contains(c)).map((c) => c.getBoundingClientRect().top));
+        if (!(own >= label.bottom - 1) || own === Infinity) return [];
+        const above = Math.max(...controls.map((c) => c.getBoundingClientRect().bottom).filter((bottom) => bottom <= label.top + 1));
+        return [{ row: row.textContent.trim().slice(0, 30), joined: row.matches('.tail, .sub'), own: own - label.bottom, above: label.top - above }];
+      });
+    });
+    assert.ok(rows.some((r) => r.joined), `${id}: no stacked row without a line to look at`);
+    assert.deepEqual(rows.filter((r) => !(r.own < r.above)), [], id);
+  }
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test('the Tab key reaches every settings control in the order of the page', { timeout: 600_000 }, async () => {
   for (const platform of ['windows', 'macos']) {
     const page = await preview.open({ platform });

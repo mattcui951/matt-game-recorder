@@ -359,6 +359,14 @@ p {
   padding: calc(5px * var(--sp)) max(12px, calc(16px * var(--sp)));
   margin: 0;
 }
+/* Blocks of cards and chips keep clear of the frame and its lines. */
+.settings-page .frame > :is(.modes, .evgrid, .cards4, .preview, :has(> .themes)) {
+  padding-block: calc(12px * var(--sp));
+}
+/* A note that ends its frame stands off the edge below it. */
+.settings-page .frame > .note:last-child {
+  padding-bottom: calc(10px * var(--sp));
+}
 .settings-page .frame > * + *,
 .settings-page .frame > details > * + * {
   border-top: 1px solid var(--seam);
@@ -395,7 +403,8 @@ p {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: calc(24px * var(--sp));
+  /* A control that drops under its label stays close to it. */
+  gap: calc(6px * var(--sp)) calc(24px * var(--sp));
   min-height: calc(44px * var(--hk));
   padding: calc(4px * var(--sp)) 0;
 }
@@ -414,8 +423,29 @@ p {
   color: var(--text-3);
   font-size: var(--fs-note);
 }
+/* Rows joined to the one above, with no line between, get more room over their label once the control
+   has dropped under it. The padding's % is the row's own width, so the sum is the label's basis, the
+   gap, the control and both sides against that width.
+   shortcut: --ctl repeats each control's width; change the two together. */
+.settings-page .frame > .row:is(.tail, .sub) {
+  --side: max(12px, calc(16px * var(--sp)));
+  --indent: var(--side);
+  --ctl: calc(320px * var(--wk));
+  padding-top: clamp(calc(5px * var(--sp)), calc((14em + 24px * var(--sp) + var(--ctl) + var(--indent) + var(--side) - 100%) * 999), calc(12px * var(--sp)));
+}
 .settings-page .frame > .row.sub {
-  padding-left: max(24px, calc(32px * var(--sp)));
+  --indent: max(24px, calc(32px * var(--sp)));
+  --ctl: 24em;
+  padding-left: var(--indent);
+}
+.settings-page .frame > .row.sub:has(> .id) {
+  --ctl: calc(240px * var(--wk));
+}
+/* Settings makes its selects full width in a narrow window, so those rows always stack there. */
+@container set (max-width: 40em) {
+  .settings-page .frame > .row.tail {
+    --ctl: 100%;
+  }
 }
 
 .empty {
