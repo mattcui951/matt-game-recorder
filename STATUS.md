@@ -31,7 +31,7 @@ Version: 1.2.8
 - Settings regrouped (same branch, same release): seven entries in the list instead of ten, each page
   a few framed groups; every setting is kept and no setting added. Language is one list on General;
   Games, Language, Updates and Notifications are folded into General and League of Legends. Checked
-  in the browser preview, not in the app window: `D:/MattGameRecorder-appearance/review-5/REPORT.md`.
+  in the browser preview and in a test copy of the app (Windows at 100% scaling): `D:/MattGameRecorder-appearance/review-5/REPORT.md`.
 
 ## Unverified
 
