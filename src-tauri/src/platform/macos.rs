@@ -245,6 +245,10 @@ pub fn font_families() -> Vec<String> {
 
 /// (free bytes available to the user, total bytes) for the volume holding `path`.
 pub fn disk_space(path: &Path) -> Option<(u64, u64)> {
+    measure(path).map(|(free, total)| (super::fake_free(path).unwrap_or(free), total))
+}
+
+fn measure(path: &Path) -> Option<(u64, u64)> {
     let probe = existing_ancestor(path)?;
     let c = std::ffi::CString::new(probe.as_os_str().as_encoded_bytes()).ok()?;
     let mut st: libc::statvfs = unsafe { std::mem::zeroed() };

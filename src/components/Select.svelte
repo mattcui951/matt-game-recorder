@@ -1,4 +1,5 @@
 <script lang="ts" generics="T extends string | number">
+  import { tick } from 'svelte';
   import Icon from './Icon.svelte';
   let {
     value,
@@ -7,16 +8,27 @@
     label,
     disabled = false,
   }: { value: T; options: { value: T; label: string; disabled?: boolean }[]; onchange: (v: T) => void; label: string; disabled?: boolean } = $props();
+
+  // Once a list has been used, the `selected` attributes no longer move it.
+  let select: HTMLSelectElement;
+  $effect(() => {
+    options;
+    select.value = String(value);
+  });
 </script>
 
 <div class="select" class:disabled>
   <select
+    bind:this={select}
     aria-label={label}
     {disabled}
     onchange={(e) => {
-      const raw = (e.currentTarget as HTMLSelectElement).value;
-      const opt = options.find((o) => String(o.value) === raw);
-      if (opt) onchange(opt.value);
+      const el = e.currentTarget as HTMLSelectElement;
+      const opt = options.find((o) => String(o.value) === el.value);
+      if (!opt) return;
+      onchange(opt.value);
+      // The list shows the value in use, also when the choice was only asked about.
+      tick().then(() => (el.value = String(value)));
     }}
   >
     {#each options as o (o.value)}
@@ -37,8 +49,8 @@
   select {
     appearance: none;
     width: 100%;
-    height: 32px;
-    padding: 0 32px 0 10px;
+    height: max(24px, calc(32px * var(--hk)));
+    padding: 0 calc(32px * var(--sp)) 0 calc(10px * var(--sp));
     border-radius: var(--r-md);
     background: var(--bg-sunk);
     border: 1px solid var(--seam);
@@ -55,7 +67,9 @@
   .chev {
     position: absolute;
     right: 10px;
-    top: 9px;
+    top: 50%;
+    translate: 0 -50%;
+    display: grid;
     color: var(--text-3);
     pointer-events: none;
   }

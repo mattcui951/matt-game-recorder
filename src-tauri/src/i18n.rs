@@ -138,7 +138,8 @@ fn name(en: &str) -> Option<String> {
         "Turret" => tr!("Turret", zh: "防御塔", tw: "砲塔", es: "Torreta", fr: "Tourelle", ja: "タワー", ko: "포탑", ru: "Башня"),
         "Inhibitor" => tr!("Inhibitor", zh: "水晶", tw: "抑制水晶", es: "Inhibidor", fr: "Inhibiteur", ja: "インヒビター", ko: "억제기", ru: "Ингибитор"),
         "Victory" => tr!("Victory", zh: "胜利", tw: "勝利", es: "Victoria", fr: "Victoire", ja: "勝利", ko: "승리", ru: "Победа"),
-        "Manual capture" | "Bookmark" => tr!("Manual capture", zh: "手动捕捉", tw: "手動擷取", es: "Captura manual", fr: "Capture manuelle", ja: "手動キャプチャ", ko: "수동 캡처", ru: "Ручная запись"),
+        "Manual capture" => tr!("Manual capture", zh: "手动捕捉", tw: "手動擷取", es: "Captura manual", fr: "Capture manuelle", ja: "手動キャプチャ", ko: "수동 캡처", ru: "Ручная запись"),
+        "Bookmark" => tr!("Bookmark", zh: "书签", tw: "書籤", es: "Marcador", fr: "Signet", ja: "ブックマーク", ko: "책갈피", ru: "Закладка"),
         "Highlight" => tr!("Highlight", zh: "高光", tw: "精華", es: "Momento destacado", fr: "Temps fort", ja: "ハイライト", ko: "하이라이트", ru: "Лучший момент"),
         "Exports" => tr!("Exports", zh: "导出", tw: "匯出", es: "Exportaciones", fr: "Exports", ja: "エクスポート", ko: "내보내기", ru: "Экспорт"),
         "Screenshot" => tr!("Screenshot", zh: "截图", tw: "截圖", es: "Captura", fr: "Capture d'écran", ja: "スクリーンショット", ko: "스크린샷", ru: "Снимок экрана"),
@@ -150,9 +151,6 @@ fn name(en: &str) -> Option<String> {
 /// language. Names are stored in English (match numbering depends on it); names the user typed
 /// are left alone. Mirrors `displayTitle` in the frontend.
 pub fn title(t: &str) -> String {
-    if lang() == Lang::En {
-        return t.to_string();
-    }
     // A " (2)" suffix from de-duplicated file names.
     let (base, suffix) = match t.rfind(" (") {
         Some(i) if t.ends_with(')') && t[i + 2..t.len() - 1].chars().all(|c| c.is_ascii_digit()) => (&t[..i], &t[i..]),
@@ -160,7 +158,7 @@ pub fn title(t: &str) -> String {
     };
     if let Some(of) = base.strip_suffix(" supercut") {
         let of = title(of);
-        let s = tr!("{of} supercut", zh: "{of} 集锦", tw: "{of} 集錦", es: "Resumen de {of}", fr: "Compilation de {of}", ja: "{of} スーパーカット", ko: "{of} 슈퍼컷", ru: "Нарезка: {of}");
+        let s = tr!("{of} montage", zh: "{of} 集锦", tw: "{of} 集錦", es: "Resumen de {of}", fr: "Compilation de {of}", ja: "{of} スーパーカット", ko: "{of} 슈퍼컷", ru: "Нарезка: {of}");
         return format!("{s}{suffix}");
     }
     if let Some(of) = base.strip_suffix(" clip") {
@@ -172,7 +170,7 @@ pub fn title(t: &str) -> String {
     let named = if let Some(n) = numbered("Match ") {
         tr!("Match {n}", zh: "对局 {n}", tw: "對局 {n}", es: "Partida {n}", fr: "Partie {n}", ja: "試合 {n}", ko: "게임 {n}", ru: "Матч {n}")
     } else if let Some(n) = numbered("Session ") {
-        tr!("Session {n}", zh: "会话 {n}", tw: "時段 {n}", es: "Sesión {n}", fr: "Session {n}", ja: "セッション {n}", ko: "세션 {n}", ru: "Сессия {n}")
+        tr!("Session {n}", zh: "整段录像 {n}", tw: "整段錄影 {n}", es: "Sesión {n}", fr: "Session {n}", ja: "セッション {n}", ko: "세션 {n}", ru: "Сессия {n}")
     } else if let Some(n) = numbered("Screen recording ") {
         tr!("Screen recording {n}", zh: "屏幕录制 {n}", tw: "螢幕錄製 {n}", es: "Grabación de pantalla {n}", fr: "Enregistrement d'écran {n}", ja: "画面録画 {n}", ko: "화면 녹화 {n}", ru: "Запись экрана {n}")
     } else if let Some(n) = numbered("Project ") {
@@ -199,12 +197,17 @@ mod tests {
         assert_eq!(title("Screen recording 12"), "屏幕录制 12");
         assert_eq!(title("Match 02 supercut"), "对局 02 集锦");
         assert_eq!(title("Match 02 clip (2)"), "对局 02 片段 (2)");
+        assert_eq!(title("Session 01"), "整段录像 01");
+        assert_eq!(title("Bookmark (2)"), "书签 (2)");
+        assert_eq!(title("Manual capture"), "手动捕捉");
         assert_eq!(title("Match against Bob"), "Match against Bob");
         assert_eq!(title("Kill (x)"), "Kill (x)");
         LANG.store(Lang::Es as u8, Ordering::Relaxed);
         assert_eq!(title("Match 02 supercut (3)"), "Resumen de Partida 02 (3)");
         LANG.store(Lang::En as u8, Ordering::Relaxed);
         assert_eq!(title("Match 03"), "Match 03");
+        assert_eq!(title("Match 02 supercut (2)"), "Match 02 montage (2)");
+        assert_eq!(title("Bookmark"), "Bookmark");
 
         for code in CODES {
             assert_eq!(resolve(code), code);

@@ -18,19 +18,37 @@ fn safe_join(base: &Path, rel: &str) -> Option<PathBuf> {
     Some(base.join(rel))
 }
 
+/// The recording folder a media path is in ("@n/..." for an extra one) and the path inside it.
+/// Only registered folders are served.
+fn media_base<'a>(folders: &[PathBuf], path: &'a str) -> Option<(PathBuf, &'a str)> {
+    match path.strip_prefix('@') {
+        Some(marked) => {
+            let (n, inside) = marked.split_once('/')?;
+            Some((folders.get(n.parse::<usize>().ok().filter(|n| *n > 0)?)?.clone(), inside))
+        }
+        None => Some((folders.first()?.clone(), path)),
+    }
+}
+
 async fn serve(AxPath((token, path)): AxPath<(String, String)>, req: Request) -> Response {
     let Some(core) = crate::core::get() else { return StatusCode::SERVICE_UNAVAILABLE.into_response() };
     if !core.media_url.read().contains(&token) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let (area, rest) = path.split_once('/').unwrap_or((path.as_str(), ""));
+    let (area, mut rest) = path.split_once('/').unwrap_or((path.as_str(), ""));
     #[cfg(debug_assertions)]
     if area == "dev" {
         let query = req.uri().query().unwrap_or("").to_string();
         return dev_api(core, rest, &query);
     }
     let base = match area {
-        "media" => core.library.root(),
+        "media" => match media_base(&core.library.folders(), rest) {
+            Some((folder, inside)) => {
+                rest = inside;
+                folder
+            }
+            None => return StatusCode::NOT_FOUND.into_response(),
+        },
         "art" => crate::lol::art::cache_dir(),
         _ => return StatusCode::NOT_FOUND.into_response(),
     };
@@ -76,7 +94,7 @@ fn dev_api(core: &std::sync::Arc<crate::core::Core>, what: &str, query: &str) ->
             core.jobs.cancel(query);
             serde_json::to_value("ok")
         }
-        "library" => serde_json::to_value(core.library.snapshot()),
+        "library" => serde_json::to_value(core.library.view()),
         "settings" => serde_json::to_value(core.settings()),
         "status" => serde_json::to_value(core.status.read().clone()),
         "projects" => serde_json::to_value(crate::editor::list(&core.library.root())),
@@ -106,4 +124,21 @@ pub fn start() -> anyhow::Result<String> {
         }
     });
     Ok(format!("http://127.0.0.1:{port}/{token}/"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_registered_folders_are_served_and_nothing_outside_them() {
+        let folders = [PathBuf::from("main"), PathBuf::from("second")];
+        let of = |p: &str| media_base(&folders, p).and_then(|(base, rest)| safe_join(&base, rest));
+        assert_eq!(of("a/b.mp4"), Some(PathBuf::from("main").join("a/b.mp4")));
+        assert_eq!(of("@1/a/b.mp4"), Some(PathBuf::from("second").join("a/b.mp4")));
+        for outside in ["@2/a.mp4", "@0/a.mp4", "@x/a.mp4", "@1", "../a.mp4", "@1/../a.mp4", "@1//etc/passwd", "@1/C:/x"] {
+            assert!(of(outside).is_none() || of(outside).is_some_and(|p| p.starts_with("second") && !p.to_string_lossy().contains("..")), "{outside}");
+        }
+        assert!(of("@2/a.mp4").is_none() && of("@1/../a.mp4").is_none() && of("../a.mp4").is_none());
+    }
 }

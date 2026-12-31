@@ -5,6 +5,7 @@ use crate::game::Cmd;
 use crate::jobs::Jobs;
 use crate::library::Library;
 use crate::settings::Settings;
+use crate::space;
 use parking_lot::{Mutex, RwLock};
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -16,6 +17,25 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 use tauri_plugin_notification::NotificationExt;
 
 static CORE: OnceLock<Arc<Core>> = OnceLock::new();
+
+/// A monitor's size without the taskbar (macOS: menu bar and Dock), in the units windows are sized in.
+fn free_area(m: &tauri::Monitor) -> (f64, f64) {
+    let size = m.work_area().size.to_logical::<f64>(m.scale_factor());
+    (size.width, size.height)
+}
+
+/// The main window's first and smallest size: 1440x900 and 1100x680, each no larger than the screen.
+fn main_window_size(free: Option<(f64, f64)>) -> ((f64, f64), (f64, f64)) {
+    let (w, h) = free.unwrap_or((f64::MAX, f64::MAX));
+    ((w.min(1440.0), h.min(900.0)), (w.min(1100.0), h.min(680.0)))
+}
+
+/// The live dashboard grows with the text size (percent), and keeps 24 px to the screen's edges.
+fn dashboard_size(text_size: u32, free: Option<(f64, f64)>) -> (f64, f64) {
+    let k = 0.35 + 0.65 * f64::from(text_size) / 100.0;
+    let (w, h) = free.unwrap_or((f64::MAX, f64::MAX));
+    ((400.0 * k).min(w - 48.0), (640.0 * k).min(h - 48.0))
+}
 
 /// Debug builds: `MGR_DEVTOOLS_PORT=9333` opens the webviews to DevTools-protocol test scripts.
 /// Every window must use the same arguments, since they share one WebView2 environment.
@@ -158,7 +178,7 @@ impl Core {
     pub fn init(app: AppHandle) -> Arc<Core> {
         let settings = Settings::load();
         crate::i18n::set(&settings.general.language);
-        let library = Library::new(settings.media_folder());
+        let library = Library::with_folders(settings.media_folder(), crate::folders::all(&settings.storage).split_off(1));
         let core = Arc::new(Core {
             app,
             settings: RwLock::new(settings),
@@ -195,6 +215,15 @@ impl Core {
     }
 
     pub fn notify(&self, title: &str, body: &str) {
+        // Recursive: some callers already hold the settings for their own switch.
+        if !self.settings.read_recursive().notifications.enabled {
+            return;
+        }
+        // Windows shows a debug build's notification under PowerShell's name, so it is only logged.
+        if cfg!(debug_assertions) {
+            log::info!("notification: {title}: {body}");
+            return;
+        }
         let _ = self.app.notification().builder().title(title).body(body).show();
     }
 
@@ -239,10 +268,12 @@ impl Core {
             }
         }
         let _opening = Opening(self);
+        let free = self.app.primary_monitor().ok().flatten().map(|m| free_area(&m));
+        let (size, smallest) = main_window_size(free);
         let built = WebviewWindowBuilder::new(&self.app, "main", WebviewUrl::App("index.html".into()))
             .title("Matt Game Recorder")
-            .inner_size(1440.0, 900.0)
-            .min_inner_size(1100.0, 680.0)
+            .inner_size(size.0, size.1)
+            .min_inner_size(smallest.0, smallest.1)
             .background_color(self.window_color())
             .center();
         // The app draws its own title bar. Windows: no frame at all, the bar has its own window
@@ -336,7 +367,9 @@ impl Core {
         let game_mon = crate::platform::monitor_of_window(game_hwnd);
         let Some(mon) = crate::platform::monitors().into_iter().find(|m| m.handle != game_mon) else { return };
         let scale = 1.0_f64.max(self.app.primary_monitor().ok().flatten().map(|m| m.scale_factor()).unwrap_or(1.0));
-        let (w, h) = (400.0, 640.0);
+        let monitors = self.app.available_monitors().unwrap_or_default();
+        let free = monitors.iter().find(|m| (m.position().x, m.position().y) == (mon.x, mon.y)).map(free_area);
+        let (w, h) = dashboard_size(self.settings().appearance.text_size, free);
         let x = mon.x as f64 / scale + mon.width as f64 / scale - w - 24.0;
         let y = mon.y as f64 / scale + 24.0;
         let built = WebviewWindowBuilder::new(&self.app, "dashboard", WebviewUrl::App("index.html#dashboard".into()))
@@ -435,20 +468,65 @@ impl Core {
 
     // ---------- storage ----------
 
+    /// "Delete the oldest matches": make room before a recording and after a saved match, in the
+    /// folder whose oldest deletable match is the oldest, when no folder has room for 2.
+    /// `running` is the session being recorded, which is left alone. `mode` is that of the game
+    /// starting or just played, `after_stop` whether the drive stopped its recording. Returns the
+    /// folder that was deleted from.
+    pub fn make_room(&self, running: Option<&str>, mode: &str, after_stop: bool) -> Option<std::path::PathBuf> {
+        let s = self.settings();
+        if s.storage.when_low != "deleteOldest" {
+            return None;
+        }
+        let root = self.library.root();
+        let Some(protected) = crate::editor::known_protected_ids(&root) else {
+            log::warn!("not deleting anything: the editor projects cannot be read");
+            return None;
+        };
+        let folder = self.recording_folder(running, Some(mode), after_stop);
+        let now = space::look(&self.library, &folder, &s, Some(mode));
+        let free = now.free?;
+        let n = space::make_room(&self.library, &folder, &now, free, || space::free(&folder), &protected, running, after_stop);
+        if n == 0 {
+            return None;
+        }
+        self.library_changed();
+        if s.notifications.low_space {
+            self.notify("Matt Game Recorder", &space::deleted(n));
+        }
+        Some(folder)
+    }
+
+    /// Warn when the room for matches has got worse since `told`. Not called while recording.
+    pub fn check_space(&self, told: &mut space::Level) {
+        let s = self.settings();
+        let all = self.overall(&s);
+        if !space::worsened(told, all.level) || !s.notifications.low_space {
+            return;
+        }
+        let mut when_low = s.storage.when_low.as_str();
+        // When deleting cannot help, say what to do instead.
+        let helps = |protected: Vec<String>| {
+            let library = self.library.snapshot();
+            self.usable_folders().iter().any(|f| space::would_delete(&library, f, &space::look(&self.library, f, &s, None), &protected))
+        };
+        if when_low == "deleteOldest" && !crate::editor::known_protected_ids(&self.library.root()).is_some_and(helps) {
+            when_low = "warn";
+        }
+        let drive = (self.library.folders().len() < 2).then(|| crate::platform::drive_name(&all.next));
+        let (title, body) = space::warning(all.left.unwrap_or(0), drive.as_deref(), when_low);
+        self.notify(&title, &body);
+    }
+
     /// Apply the retention rules: age and size limits move recordings to Recently deleted,
     /// and Recently deleted is emptied of anything older than its retention period.
     pub fn housekeeping(&self) {
         let s = self.settings();
         let st = &s.storage;
-        let protected = crate::editor::protected_ids(&self.library.root());
-        let mut removed = 0;
-        if st.age_limit_enabled && st.age_limit_months > 0 {
-            removed += self.library.enforce_age(st.age_limit_months.saturating_mul(30), &protected);
-        }
-        if st.mode == "auto" {
-            removed += self.library.enforce_limit(st.limit_gb as u64 * 1024 * 1024 * 1024, &protected);
-        }
-        let purged = self.library.purge_expired(st.keep_deleted_days);
+        let removed = enforce_limits(&self.library, st);
+        // Without the main folder nothing is removed by itself.
+        let main_there = self.library.root().is_dir();
+        let purged = if main_there { self.library.purge_expired(st.keep_deleted_days) } else { 0 };
         if removed + purged > 0 {
             log::info!("retention: {removed} recordings moved to Recently deleted, {purged} removed for good");
             self.library_changed();
@@ -526,6 +604,17 @@ mod tests {
             std::thread::sleep(Duration::from_millis(50));
         }
         panic!("{or_else}");
+    }
+
+    #[test]
+    fn windows_fit_the_screen_and_the_dashboard_grows_with_the_text() {
+        assert_eq!(main_window_size(Some((2752.0, 1104.0))), ((1440.0, 900.0), (1100.0, 680.0)));
+        // 1920x1080 at 200%: both sizes shrink to what is free.
+        assert_eq!(main_window_size(Some((960.0, 516.0))), ((960.0, 516.0), (960.0, 516.0)));
+        assert_eq!(main_window_size(None), ((1440.0, 900.0), (1100.0, 680.0)));
+        assert_eq!(dashboard_size(100, Some((2752.0, 1104.0))), (400.0, 640.0));
+        assert_eq!(dashboard_size(150, None), (530.0, 848.0));
+        assert_eq!(dashboard_size(150, Some((960.0, 516.0))), (530.0, 468.0));
     }
 
     /// A second launch while the main window is still being created must not freeze the app, and
@@ -607,4 +696,22 @@ mod tests {
         assert!(panicked.is_err() && idle().is_some());
         let _ = std::fs::remove_dir_all(tmp.join("library"));
     }
+}
+
+/// The age and size limits. Returns how many recordings moved to Recently deleted.
+pub(crate) fn enforce_limits(library: &Library, st: &crate::settings::Storage) -> usize {
+    let Some(protected) = crate::editor::known_protected_ids(&library.root()) else {
+        if st.age_limit_enabled || st.mode == "auto" {
+            log::warn!("age and size limits skipped: the editor projects cannot be read");
+        }
+        return 0;
+    };
+    let mut removed = 0;
+    if st.age_limit_enabled && st.age_limit_months > 0 {
+        removed += library.enforce_age(st.age_limit_months.saturating_mul(30), &protected);
+    }
+    if st.mode == "auto" {
+        removed += library.enforce_limit(st.limit_gb as u64 * 1024 * 1024 * 1024, &protected);
+    }
+    removed
 }

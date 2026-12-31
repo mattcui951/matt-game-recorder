@@ -34,6 +34,9 @@ mockIPC(
         return idleUpdate;
       case 'import_cpu_assist':
         return { on: false, available: false, speedup: null, measuring: false };
+      // Made-up names in the layout tests; the app's debug endpoints have no font list.
+      case 'system_fonts':
+        return dev('fonts').catch(() => []);
       case 'champion_names':
         return {};
       case 'get_library':
@@ -65,7 +68,28 @@ mockIPC(
         // disk popover agree with the library summary.
         const lib = await dev('library');
         const size = lib.recordings.reduce((a: number, r: { size: number }) => a + r.size, 0);
-        return { free: 1.62e12, total: 2.0e12, library: size, level: 'good' };
+        const media = (await dev('settings')).storage.mediaFolder;
+        // `&room=4` makes the drive hold only that many more matches.
+        const room = params.has('room') ? Number(params.get('room')) : null;
+        return {
+          free: room === null ? 1.62e12 : (room + 1.5) * 5.9e9,
+          total: 2.0e12,
+          library: size,
+          level: room === null ? 'ok' : room <= 1 ? 'critical' : 'low',
+          matchesLeft: room ?? 270,
+          estimate: 5.9e9,
+          smaller: { bitrateKbps: 5000, estimate: 3.8e9 },
+          drive: 'D:',
+          freeAll: room === null ? 1.62e12 : (room + 1.5) * 5.9e9,
+          // `&unknown` is a drive that cannot be measured.
+          ...(params.has('unknown') ? { free: null, total: null, freeAll: null, level: 'unknown', matchesLeft: null } : {}),
+          libraryHere: size,
+          // `&folders=2` adds a second folder, `&folders=missing` one that is not connected.
+          folders: [
+            { path: media, drive: 'D:', connected: true, free: params.has('unknown') ? null : room === null ? 1.62e12 : (room + 1.5) * 5.9e9, matchesLeft: params.has('unknown') ? null : (room ?? 270), recordings: lib.recordings.length, bytes: size, main: true },
+            ...(params.has('folders') ? [{ path: 'E:\\Game recordings', drive: 'E:', connected: params.get('folders') !== 'missing', free: 4.2e11, matchesLeft: 70, recordings: 12, bytes: 3.1e10, main: false }] : []),
+          ],
+        };
       }
       case 'list_devices':
         return {

@@ -124,7 +124,6 @@ const NAMED = /^(Match|Session|Screen recording|Project) (\d+)$/;
  * `i18n::title` in the backend.
  */
 export function displayTitle(title: string): string {
-  if (i18n.locale === 'en') return title;
   const T = t.titles;
   const dup = /^(.*) \((\d+)\)$/.exec(title);
   if (dup) return `${displayTitle(dup[1])} (${dup[2]})`;

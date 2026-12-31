@@ -7,7 +7,7 @@ play you want to see in two clicks. No account, no cloud, no ads.
 [**Download the latest release**](https://github.com/mattcui951/matt-game-recorder/releases/latest)
 
 **Teamfight Tactics on Windows** is an opt-in preview in 1.2.4. To try it, enable
-**Settings > Games > Teamfight Tactics**. The recorder uses the standalone client's local log to
+**Settings > Teamfight Tactics**. The recorder uses the standalone client's local log to
 detect standard matches. It starts during loading and saves the game window when you leave
 the match. The lobby, ready check and introductory tutorial do not start a TFT recording.
 Use the same bookmark and screenshot shortcuts as League. TFT matches have their own library
@@ -112,7 +112,7 @@ another folder in Settings > Storage.
 **macOS (13 or later, Apple silicon or Intel):** download `Matt.Game.Recorder_*_universal.dmg`,
 open it and drag the app to Applications. The app is signed and notarized by Apple. On first
 start it asks for Screen & System Audio Recording (needed to record); APM and the ultimate mark
-also need Input Monitoring, the microphone needs Microphone access. Settings > Capture shows
+also need Input Monitoring, the microphone needs Microphone access. Settings > Recording shows
 which permissions are missing and opens the right System Settings page. Recordings go to
 `~/Movies/Matt Game Recorder`.
 
@@ -140,7 +140,7 @@ For a bug report, include the Windows build from `winver`, recorder version, gam
 ## Updates
 
 The app checks for a new version 30 seconds after startup and every 30 minutes after that.
-You can turn off automatic checks in Settings > Updates. When a new version is available,
+You can turn off automatic checks in Settings > General. When a new version is available,
 click **Update now** in the banner to install it. Because the installer closes the app,
 installation is blocked while League is running or a match is being recorded or saved.
 Windows asks for permission (the app installs for all users), then the new

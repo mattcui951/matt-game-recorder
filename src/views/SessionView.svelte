@@ -237,7 +237,7 @@
     <button class="btn sm" onclick={() => go({ name: 'library', tab: 'sessions' })}>{t.session.backToLibrary}</button>
   </div>
 {:else}
-  <section class="sv">
+  <section class="sv"><div class="svi">
     <header class="head">
       <button class="icon-btn" onclick={backToLibrary} aria-label={t.common.back}><Icon name="chevron-left" size={18} /></button>
       {#if champIcon}<img class="champ" src={champIcon} alt="" />{/if}
@@ -246,7 +246,7 @@
           <!-- svelte-ignore a11y_autofocus -->
           <input class="field rename" bind:value={nameDraft} autofocus onblur={commitRename} onkeydown={(e) => e.key === 'Enter' && commitRename()} aria-label={t.session.recordingName} />
         {:else}
-          <button class="name" onclick={() => ((nameDraft = rec.title), (renaming = true))} title={t.common.rename}>{displayTitle(rec.title)}<Icon name="edit" size={13} /></button>
+          <button class="name" onclick={() => ((nameDraft = rec.title), (renaming = true))} title={t.common.rename}><span class="nm">{displayTitle(rec.title)}</span><Icon name="edit" size={13} /></button>
         {/if}
         <span class="sub">
           {#if session.game === TFT}{gameName(TFT)} · {/if}{rec.title === session.title ? `${dayLabel(session.startedAt)} ${timeOfDay(session.startedAt)}` : displayTitle(session.title)}{sessionChampion(session) ? ` · ${championName(sessionChampion(session))}` : ''}{session.gameMode ? ` · ${modeName(session.gameMode)}` : ''}
@@ -262,7 +262,7 @@
       </button>
       <button class="icon-btn" onclick={() => api.revealRecording(rec.id)} aria-label={t.session.showInFolder} title={t.session.showInFolder}><Icon name="folder" size={18} /></button>
       <span class="gap"></span>
-      <button class="btn danger solid" onclick={remove}><Icon name="trash" size={16} />{t.common.delete}</button>
+      <button class="btn danger solid" onclick={remove} aria-label={t.common.delete}><Icon name="trash" size={16} /><span class="d-lbl">{t.common.delete}</span></button>
     </header>
 
     <div class="main">
@@ -312,12 +312,14 @@
                   <button class="icon-btn" class:on={scOpen} onclick={toggleOpen} aria-label={t.session.supercutKey} title={t.session.supercutKey} disabled={!rec.events.length}><Icon name="bolt" size={17} /></button>
                 {/snippet}
                 {#snippet children()}
-                  <div class="sc">
+                  <div class="sc pop-scroll">
                     <div class="sc-title">{t.session.supercut}</div>
                     <SupercutKinds counts={scCounts} bind:selected={scKinds} />
                     <div class="sc-title sub">{t.session.clipBuffer}</div>
                     <label class="sc-row"><span>{t.session.before}</span><Slider value={scBefore} min={0} max={20} onchange={(v) => (scBefore = v)} label={t.session.secondsBefore} suffix={t.common.seconds} /></label>
                     <label class="sc-row"><span>{t.session.after}</span><Slider value={scAfter} min={0} max={20} onchange={(v) => (scAfter = v)} label={t.session.secondsAfter} suffix={t.common.seconds} /></label>
+                  </div>
+                  <div class="pop-foot">
                     <button class="btn primary" disabled={!scKinds.some((k) => scCounts[k])} onclick={createSupercut}><Icon name="bolt" size={15} />{t.session.createSupercut}</button>
                   </div>
                 {/snippet}
@@ -356,7 +358,7 @@
         </ol>
         {#if recs.length > 1}
           <div class="in-session">
-            <div class="side-title">{t.session.inSession} <span class="num dim">{recs.length}</span></div>
+            <div class="side-title">{session.captureMode === 'session' || session.captureMode === 'export' ? t.session.inFullSession : t.session.inSession} <span class="num dim">{recs.length}</span></div>
             <div class="strip">
               {#each recs as r (r.id)}
                 <RecordingTile rec={r} compact active={r.id === rec.id} onclick={() => (selectedId = r.id)} />
@@ -366,11 +368,17 @@
         {/if}
       </aside>
     </div>
-  </section>
+  </div></section>
 {/if}
 
 <style>
   .sv {
+    font-size: var(--fs-body);
+    height: 100%;
+    min-height: 0;
+    container: sv / size;
+  }
+  .svi {
     display: flex;
     flex-direction: column;
     height: 100%;
@@ -379,30 +387,35 @@
   .head {
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 0 16px 0 12px;
-    height: 60px;
+    gap: calc(12px * var(--sp));
+    padding: 0 calc(16px * var(--sp)) 0 calc(12px * var(--sp));
     border-bottom: 1px solid var(--seam);
     flex: none;
+    min-height: calc(60px * var(--hk));
   }
   .champ {
-    width: 38px;
-    height: 38px;
+    width: max(24px, calc(38px * var(--hk)));
+    height: max(24px, calc(38px * var(--hk)));
     border-radius: var(--r-md);
   }
   .titles {
     display: grid;
     min-width: 0;
+    flex: 0 1 auto;
   }
   .name {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    font-family: var(--font-score);
+    gap: calc(8px * var(--sp));
+    font-family: var(--font-title);
     font-weight: 600;
-    font-size: 18px;
+    font-size: var(--fs-section);
     text-align: left;
     white-space: nowrap;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .name :global(svg) {
     color: var(--text-3);
@@ -412,34 +425,45 @@
   .name:hover :global(svg) {
     opacity: 1;
   }
+  .nm {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .rename {
-    width: 320px;
+    width: min(calc(320px * var(--wk)), 100%);
   }
   .sub {
     color: var(--text-3);
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     white-space: nowrap;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .result {
-    font-family: var(--font-score);
+    font-family: var(--font-title);
     font-weight: 700;
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    padding: 3px 8px;
+    padding: calc(3px * var(--sp)) calc(8px * var(--sp));
     border-radius: var(--r-sm);
+    white-space: nowrap;
   }
   .result.win {
     color: var(--win);
-    background: color-mix(in oklab, var(--win) 12%, transparent);
+    background: color-mix(in oklab, var(--win) 12%, var(--panel));
   }
   .result.loss {
     color: var(--death);
-    background: color-mix(in oklab, var(--death) 12%, transparent);
+    background: color-mix(in oklab, var(--death) 12%, var(--panel));
   }
   .kda {
-    font-size: 24px;
+    font-size: var(--fs-score);
+    font-family: var(--font-display);
     color: var(--text-3);
+    white-space: nowrap;
   }
   .k {
     color: var(--you);
@@ -460,7 +484,7 @@
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 300px;
+    grid-template-columns: minmax(0, 1fr) 20em;
   }
   .stage {
     container-type: inline-size;
@@ -468,16 +492,21 @@
     flex-direction: column;
     min-width: 0;
     min-height: 0;
-    padding: 14px 16px 10px;
-    gap: 8px;
+    padding: calc(14px * var(--sp)) calc(16px * var(--sp)) calc(10px * var(--sp));
+    gap: calc(8px * var(--sp));
+    overflow-y: auto;
   }
-  /* As tall as the recording's own shape needs (plus the 44px control bar), so an ultrawide
-     match is not letterboxed and the timeline sits right under the picture. Shrinks first
-     when the window is short. */
-  .video {
+  /* Everything in the stage keeps its height but the video, which gives up height first, down to
+     200px with its control bar, so the filters and the timeline stay in view. At most as tall as
+     the recording's own shape needs, so an ultrawide match is not letterboxed. */
+  .stage > :global(*) {
+    flex: none;
+  }
+  .stage > .video {
     position: relative;
-    flex: 0 1 calc(100cqw / var(--ar) + 44px);
+    flex: 1 1 200px;
     min-height: 200px;
+    max-height: calc(100cqw / var(--ar) + 12px * var(--sp) + max(24px, 32px * var(--hk)));
   }
   .now-chip {
     position: absolute;
@@ -485,42 +514,46 @@
     left: 12px;
     display: flex;
     align-items: center;
-    gap: 6px;
-    padding: 4px 10px;
+    gap: calc(6px * var(--sp));
+    padding: calc(4px * var(--sp)) calc(10px * var(--sp));
     border-radius: var(--r-sm);
     background: var(--scrim);
     color: var(--c);
     font-weight: 600;
-    font-size: 13px;
+    font-size: var(--fs-label);
     pointer-events: none;
   }
   .toolbar {
-    flex: none; /* Wrapped filter rows must take room from the video, not slide under it. */
+    flex: none;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: calc(12px * var(--sp));
     min-height: 36px;
+    flex-wrap: wrap;
+    row-gap: 6px;
   }
   .mode-panel {
     min-width: 0;
-    flex: 1;
+    flex: 1 1 20em;
   }
   .tools {
     display: flex;
     align-items: center;
     gap: 2px;
+    flex-wrap: wrap;
+    margin-left: auto;
   }
   .divider {
     width: 1px;
-    height: 18px;
+    height: calc(18px * var(--hk));
     background: var(--seam);
-    margin: 0 6px;
+    margin: 0 calc(6px * var(--sp));
   }
   .zoom {
-    min-width: 36px;
+    min-width: calc(36px * var(--wk));
     text-align: center;
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     color: var(--text-3);
   }
   .filters {
@@ -532,12 +565,12 @@
     --c: var(--text-2);
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    height: 28px;
-    padding: 0 10px;
+    gap: calc(6px * var(--sp));
+    height: max(24px, calc(28px * var(--hk)));
+    padding: 0 calc(10px * var(--sp));
     border-radius: 14px;
     color: var(--text-2);
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     font-weight: 600;
     box-shadow: inset 0 0 0 1px var(--seam-strong);
   }
@@ -571,52 +604,52 @@
   .trim-bar {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: calc(8px * var(--sp));
     flex-wrap: wrap;
   }
   .tf {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: calc(6px * var(--sp));
     color: var(--text-3);
-    font-size: 12px;
+    font-size: var(--fs-note);
   }
   .tf input {
-    width: 92px;
-    height: 28px;
-    font-size: 13px;
+    width: min(calc(92px * var(--wk)), 100%);
+    height: max(24px, calc(28px * var(--hk)));
+    font-size: var(--fs-label);
   }
   .clipname {
-    width: 200px;
-    height: 28px;
+    width: min(calc(200px * var(--wk)), 100%);
+    height: max(24px, calc(28px * var(--hk)));
   }
   .proj {
-    height: 28px;
-    width: 200px;
+    height: max(24px, calc(28px * var(--hk)));
+    width: min(calc(200px * var(--wk)), 100%);
   }
   .sel-count {
     font-weight: 600;
   }
   .sc {
     display: grid;
-    gap: 6px;
+    gap: calc(6px * var(--sp));
   }
   .sc-title {
-    font-family: var(--font-score);
+    font-family: var(--font-title);
     font-weight: 600;
-    font-size: 14px;
+    font-size: var(--fs-body);
     margin-bottom: 2px;
   }
   .sc-title.sub {
-    margin-top: 6px;
-    font-size: 12.5px;
+    margin-top: calc(6px * var(--sp));
+    font-size: var(--fs-label);
     color: var(--text-3);
   }
   .sc-row {
     display: grid;
-    grid-template-columns: 50px 1fr;
+    grid-template-columns: calc(50px * var(--wk)) 1fr;
     align-items: center;
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     color: var(--text-2);
   }
   .side {
@@ -629,7 +662,7 @@
   .moments {
     list-style: none;
     margin: 0;
-    padding: 4px 8px;
+    padding: calc(4px * var(--sp)) calc(8px * var(--sp));
     overflow: auto;
     flex: 1;
     min-height: 100px;
@@ -637,11 +670,11 @@
   .moment {
     width: 100%;
     display: grid;
-    grid-template-columns: 26px 1fr auto;
+    grid-template-columns: calc(26px * var(--wk)) minmax(0, 1fr) auto;
     align-items: center;
-    gap: 8px;
-    height: 34px;
-    padding: 0 8px 0 4px;
+    gap: calc(8px * var(--sp));
+    height: max(24px, calc(34px * var(--hk)));
+    padding: 0 calc(8px * var(--sp)) 0 calc(4px * var(--sp));
     border-radius: var(--r-md);
     text-align: left;
   }
@@ -663,83 +696,90 @@
   }
   .m-t {
     color: var(--text-3);
-    font-size: 12.5px;
+    font-size: var(--fs-label);
   }
   .none {
     color: var(--text-3);
-    padding: 12px 8px;
-    font-size: 12.5px;
+    padding: calc(12px * var(--sp)) calc(8px * var(--sp));
+    font-size: var(--fs-label);
   }
   .in-session {
     border-top: 1px solid var(--seam);
-    padding: 10px 8px;
+    padding: calc(10px * var(--sp)) calc(8px * var(--sp));
     max-height: 46%;
     display: flex;
     flex-direction: column;
     min-height: 0;
   }
   .side-title {
-    font-family: var(--font-score);
+    font-family: var(--font-title);
     font-weight: 600;
-    font-size: 13px;
-    padding: 0 6px 6px;
+    font-size: var(--fs-label);
+    padding: 0 calc(6px * var(--sp)) calc(6px * var(--sp));
   }
   .side-title.head {
-    padding: 14px 14px 4px;
+    padding: calc(14px * var(--sp)) calc(14px * var(--sp)) calc(4px * var(--sp));
   }
   .strip {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(auto-fill, minmax(8.5em, 1fr));
     gap: 2px;
     overflow: auto;
   }
-  @media (min-width: 2200px) {
+  @container sv (min-width: 140em) {
     .main {
-      grid-template-columns: minmax(0, 1fr) 360px;
+      grid-template-columns: minmax(0, 1fr) 24em;
     }
   }
-  /* Narrow page (high zoom): one column that scrolls. */
-  @media (max-width: 899.98px) {
-    .head > :global(*) {
-      flex: none;
+  /* Little height: compact spacing whatever the setting, so picture and timeline both fit. */
+  @container sv (max-height: 760px) {
+    .svi {
+      --sp: 0.7;
+      --lh: 1.4;
+      --hk: calc(0.88 * 1.08 * (0.25 + 0.75 * var(--ts)));
+      line-height: var(--lh);
     }
-    .head > .titles {
-      flex: 0 1 auto;
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .head > .grow {
-      flex: 1;
-    }
-    .name {
-      display: block;
-    }
-    .name,
-    .sub {
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .name :global(svg) {
-      margin-left: 8px;
-    }
-    .rename {
-      width: 100%;
-    }
+  }
+  /* Narrow for the text size: the stage takes the whole height, the list of moments goes below. */
+  @container sv (max-width: 62em) {
     .main {
       display: block;
       overflow-y: auto;
-      container-type: size; /* lets the player measure the scroll area */
     }
-    .video {
+    .stage {
+      height: 100%;
+      min-height: min-content;
+      overflow: visible;
+    }
+    .side {
+      border-left: 0;
+      border-top: 1px solid var(--seam);
+    }
+    .moments {
+      max-height: 24em;
+    }
+    .in-session {
+      max-height: none;
+    }
+  }
+  /* Short windows (zoomed in, never 1100x680 and larger at 100%): the whole page scrolls. */
+  @container sv (max-height: 540px) {
+    .svi {
+      overflow-y: auto;
+    }
+    .main {
+      display: block;
       flex: none;
-      min-height: 0;
+      overflow: visible;
     }
-    .toolbar {
-      flex-direction: column;
-      align-items: stretch;
-      gap: 4px;
+    .stage {
+      height: auto;
+      overflow: visible;
     }
-    .tools {
-      justify-content: flex-end;
+    .stage > .video {
+      flex: none;
+      height: calc(100cqw / var(--ar) + 50px * var(--hk));
+      max-height: 80vh;
     }
     /* The scroll area would cut off a panel opening upwards: pin it to the window instead. */
     .tools :global(.pop) {
@@ -748,27 +788,33 @@
       bottom: 16px;
       max-height: calc(100vh - 32px) !important;
     }
-    .filters {
-      flex-wrap: nowrap;
-      overflow-x: auto;
-    }
-    .fchip {
-      flex: none;
-    }
     .side {
       border-left: 0;
       border-top: 1px solid var(--seam);
     }
     .moments {
-      flex: none;
-      min-height: 0;
-      overflow: visible;
+      max-height: 24em;
     }
     .in-session {
       max-height: none;
     }
-    .strip {
-      overflow: visible;
+  }
+  @container sv (max-width: 46em) {
+    .d-lbl,
+    .gap {
+      display: none;
+    }
+    .head {
+      padding-block: 6px;
+      gap: 8px;
+    }
+  }
+  @container sv (max-width: 30em) {
+    .head {
+      flex-wrap: wrap;
+    }
+    .titles {
+      flex: 1 1 8em;
     }
   }
 </style>

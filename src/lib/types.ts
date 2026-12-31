@@ -41,6 +41,12 @@ export type Appearance = {
   fontScore: string;
   uiScale: number;
   corners: 'sharp' | 'default' | 'round';
+  /** Letters and numbers only, percent: 80 to 150 in steps of 5. */
+  textSize: number;
+  /** '' (from the theme), 'soft', 'bright', 'warm' or #rrggbb. */
+  textColor: string;
+  density: 'compact' | 'standard' | 'spacious';
+  detail: 'simple' | 'standard' | 'full';
   customThemes: CustomTheme[];
   windowBg: string;
 };
@@ -97,8 +103,8 @@ export type Settings = {
     bookmarkBefore: number;
     bookmarkAfter: number;
   };
-  storage: { mode: 'manual' | 'auto'; limitGb: number; ageLimitEnabled: boolean; ageLimitMonths: number; keepDeletedDays: number; mediaFolder: string };
-  notifications: { sessionStart: boolean; matchStart: boolean; matchEnd: boolean; manualCapture: boolean; gameEventCapture: boolean };
+  storage: { mode: 'manual' | 'auto'; limitGb: number; ageLimitEnabled: boolean; ageLimitMonths: number; keepDeletedDays: number; mediaFolder: string; extraFolders: string[]; recordFirst: string; lowSpaceMatches: number; whenLow: 'warn' | 'deleteOldest' | 'smaller' | 'highlights' };
+  notifications: { sessionStart: boolean; matchStart: boolean; matchEnd: boolean; manualCapture: boolean; gameEventCapture: boolean; enabled: boolean; lowSpace: boolean };
   games: {
     lol: GameSettings;
     tft: { enabled: boolean; openAppOnEnd: boolean };
@@ -165,7 +171,7 @@ export type Recording = {
 export type Snapshot = { sessions: Session[]; recordings: Recording[] };
 
 export type Status = {
-  state: 'idle' | 'waiting' | 'recording' | 'saving' | 'error';
+  state: 'idle' | 'waiting' | 'recording' | 'saving' | 'error' | 'full';
   game?: string | null;
   mode?: string | null;
   sessionId?: string | null;
@@ -209,7 +215,36 @@ export type Job = {
   elapsed: number;
 };
 
-export type DiskInfo = { free: number; total: number; library: number; level: 'good' | 'low' | 'critical' };
+export type DiskInfo = {
+  /** Null when the drive cannot be measured. */
+  free: number | null;
+  total: number | null;
+  library: number;
+  level: 'ok' | 'low' | 'critical' | 'unknown';
+  /** Matches there is still room for; null when the free space is unknown. */
+  matchesLeft: number | null;
+  /** Expected size of one match now, and with "Record smaller files". */
+  estimate: number;
+  smaller: { bitrateKbps: number; estimate: number };
+  drive: string;
+  /** Free space over all connected folders, each drive once. */
+  freeAll: number | null;
+  /** Recordings on the drive the next match goes to. */
+  libraryHere: number;
+  /** The recording folders in order of use. */
+  folders: RecordingFolder[];
+};
+
+export type RecordingFolder = {
+  path: string;
+  drive: string;
+  connected: boolean;
+  free: number | null;
+  matchesLeft: number | null;
+  recordings: number;
+  bytes: number;
+  main: boolean;
+};
 
 export type Devices = {
   audio: { outputs: { id: string; name: string }[]; inputs: { id: string; name: string }[] };

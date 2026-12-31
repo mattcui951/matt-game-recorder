@@ -1,6 +1,7 @@
+import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { emit, listen } from '@tauri-apps/api/event';
 import { api } from './api';
-import { activeThemeId, applyAppearance, broadcastAppearance, DEFAULT_APPEARANCE, pageZoom, setWindowZoom, sizeInUse, themeColors } from './appearance';
+import { activeThemeId, applyAppearance, broadcastAppearance, DEFAULT_APPEARANCE, pageZoom, setWindowZoom, shownZoom, themeColors } from './appearance';
 import { championsLocal } from './format.svelte';
 import { applyLanguage, i18n, resolveLanguage, t, type LanguageSetting } from './i18n.svelte';
 import { nextZoom, wheelNotches, zoomKey, type ZoomAction } from './zoom';
@@ -37,6 +38,8 @@ export const app = $state({
   update: { phase: 'idle', version: null, progress: null, error: null, checkedAt: null } as UpdateState,
   /** "Later" on the update banner hides it for that version until the app restarts. */
   updateDismissed: null as string | null,
+  /** The low-space banner stays closed until the state is worse than this. */
+  spaceDismissed: null as 'low' | 'critical' | null,
 });
 
 /** The operating system's name, for labels such as "Match Windows". */
@@ -82,6 +85,10 @@ export const ui = $state({
   libraryYear: null as number | null,
   libraryMonth: null as number | null,
   libraryDay: null as number | null,
+  /** The "Make room" dialog is open. */
+  makeRoom: false,
+  /** "Make room" asked for the oldest matches, ready to select. */
+  chooseOld: false,
 });
 
 $effect.root(() => {
@@ -177,8 +184,20 @@ export async function refreshLibrary() {
 export async function refreshDisk() {
   try {
     app.disk = await api.diskInfo();
+    if (app.disk.level === 'ok') app.spaceDismissed = null;
   } catch {
     /* disk info is best-effort */
+  }
+}
+
+export async function addFolder() {
+  const path = await openDialog({ directory: true, multiple: false });
+  if (typeof path !== 'string') return;
+  try {
+    toast(t.folders.added(await api.addFolder(path)), 'ok');
+    refreshDisk();
+  } catch (e) {
+    toast(errorText(e), 'error');
   }
 }
 
@@ -204,7 +223,8 @@ export function updateSettings(mut: (s: Settings) => void) {
   savePending = true;
   saveTimer = setTimeout(() => {
     savePending = false;
-    if (app.settings) api.saveSettings($state.snapshot(app.settings) as Settings).catch((e) => toast(t.common.settingsNotSaved(errorText(e)), 'error'));
+    // The room for matches follows the settings.
+    if (app.settings) api.saveSettings($state.snapshot(app.settings) as Settings).then(refreshDisk, (e) => toast(t.common.settingsNotSaved(errorText(e)), 'error'));
   }, 250);
 }
 
@@ -230,6 +250,8 @@ export function setLanguage(language: LanguageSetting) {
 function useLanguage(language: string | undefined) {
   applyLanguage(language);
   const locale = i18n.locale;
+  // The fallback fonts follow the language.
+  if (app.settings) applyAppearance($state.snapshot(app.settings.appearance) as Appearance);
   if (locale !== 'en' && championsLocal.locale !== locale) {
     api.championNames(locale).then((names) => {
       if (i18n.locale !== locale) return;
@@ -251,14 +273,24 @@ export function recordingsOf(sessionId: string): Recording[] {
   return app.library.recordings.filter((r) => r.sessionId === sessionId && !r.deletedAt).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
+/**
+ * Set the main window's zoom, from the Zoom row or the keyboard. An "Interface size" left from
+ * before is part of the number shown, so the first change folds it into the zoom.
+ */
+export function setZoom(level: number) {
+  if (!app.settings) return;
+  updateSettings((s) => (s.ui.zoom = level));
+  setWindowZoom(level, 100);
+  if (app.settings.appearance.uiScale !== 100) setAppearance((a) => (a.uiScale = 100));
+}
+
 /** Ctrl+wheel and Ctrl/Cmd +, -, 0. For the main window only. */
 function startZoom() {
   const zoom = (action: ZoomAction) => {
     if (!app.settings) return;
-    const level = nextZoom(app.settings.ui.zoom, action, sizeInUse());
-    if (level === app.settings.ui.zoom) return;
-    updateSettings((s) => (s.ui.zoom = level));
-    setWindowZoom(level);
+    const shown = shownZoom(app.settings.appearance, app.settings.ui.zoom);
+    const level = nextZoom(shown, action, 100);
+    if (level !== shown) setZoom(level);
   };
   setWindowZoom(app.settings!.ui.zoom);
   // Capture phase: some buttons stop keydown. A hotkey field that is listening keeps the keys.
@@ -315,7 +347,7 @@ export async function init() {
     const j = e.payload;
     app.jobs[j.id] = j;
     if (j.state === 'error') toast(t.common.jobFailed(j.title, j.message ?? t.common.failedLower), 'error');
-    if (j.state === 'done' && j.kind === 'import' && j.message) toast(j.message, 'ok');
+    if (j.state === 'done' && (j.kind === 'import' || j.kind === 'backup') && j.message) toast(j.message, 'ok');
     if (j.state !== 'running') {
       jobEnded(j);
       setTimeout(() => delete app.jobs[j.id], j.state === 'done' ? 6000 : 300);

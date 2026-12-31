@@ -69,7 +69,51 @@ pub struct CaptureOptions {
 
 enum RingData {
     Mem(Arc<Vec<u8>>),
-    Disk { offset: u64, len: usize },
+    Disk { piece: Arc<Piece>, offset: u64, len: usize },
+}
+
+/// One file of the disk buffer. It goes when the last fragment in it is let go.
+struct Piece {
+    file: File,
+    path: PathBuf,
+}
+
+impl Drop for Piece {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
+const PIECE_BYTES: u64 = 64 << 20;
+
+/// The disk buffer, written in pieces so that old footage gives its space back.
+struct DiskRing {
+    dir: PathBuf,
+    id: String,
+    piece_bytes: u64,
+    pieces: u64,
+    /// The piece being written and its length.
+    current: Option<(Arc<Piece>, u64)>,
+}
+
+impl DiskRing {
+    fn new(dir: PathBuf, id: String, piece_bytes: u64) -> DiskRing {
+        DiskRing { dir, id, piece_bytes, pieces: 0, current: None }
+    }
+
+    fn push(&mut self, bytes: &[u8]) -> std::io::Result<RingData> {
+        if !self.current.as_ref().is_some_and(|(_, len)| len + bytes.len() as u64 <= self.piece_bytes) {
+            self.pieces += 1;
+            let path = self.dir.join(format!("buffer-{}-{}.tmp", self.id, self.pieces));
+            let file = File::options().create(true).read(true).write(true).truncate(true).open(&path)?;
+            self.current = Some((Arc::new(Piece { file, path }), 0));
+        }
+        let (piece, len) = self.current.as_mut().expect("a piece is open");
+        (&piece.file).write_all(bytes)?;
+        let offset = *len;
+        *len += bytes.len() as u64;
+        Ok(RingData::Disk { piece: piece.clone(), offset, len: bytes.len() })
+    }
 }
 
 struct RingEntry {
@@ -86,11 +130,28 @@ struct State {
     fragments: u64,
     file: Option<File>,
     ring: VecDeque<RingEntry>,
-    ring_disk: Option<(File, PathBuf, u64)>,
+    ring_disk: Option<DiskRing>,
     keep_secs: f64,
     pins: Vec<(u64, f64)>,
     next_pin: u64,
     error: Option<String>,
+}
+
+/// A failure's text starts with this when the drive refused the data.
+pub const WRITE_FAILED: &str = "write failed";
+
+/// Rewrite the fragmented `part` as `fin` for quick seeking. The rewrite is a second copy, so it
+/// is skipped (`false`) when the drive has no room for it (`free`) beside the floor. A failed
+/// rewrite leaves no partial file behind.
+pub(crate) fn finalize(part: &Path, fin: &Path, free: Option<u64>) -> Result<bool> {
+    let size = std::fs::metadata(part)?.len();
+    if crate::space::below(free, size.saturating_add(crate::space::FLOOR)) {
+        return Ok(false);
+    }
+    ffmpeg::remux_faststart(part, fin).inspect_err(|_| {
+        let _ = std::fs::remove_file(fin);
+    })?;
+    Ok(true)
 }
 
 pub struct Recorder {
@@ -182,8 +243,7 @@ impl Recorder {
             state.keep_secs = r.keep_secs;
             if !r.in_ram {
                 std::fs::create_dir_all(&r.temp_dir)?;
-                let path = r.temp_dir.join(format!("buffer-{id}.tmp"));
-                state.ring_disk = Some((File::options().create(true).read(true).write(true).truncate(true).open(&path)?, path, 0));
+                state.ring_disk = Some(DiskRing::new(r.temp_dir.clone(), id.clone(), PIECE_BYTES));
             }
         }
         let has_ring = opts.ring.is_some();
@@ -203,7 +263,7 @@ impl Recorder {
                             }
                         }
                         if let Err(e) = s.file.as_mut().map_or(Ok(()), |f| f.write_all(&frag.bytes)) {
-                            s.error = Some(format!("write failed: {e}"));
+                            s.error = Some(format!("{WRITE_FAILED}: {e}"));
                         }
                         if has_ring {
                             push_ring(&mut s, frag.start, frag.bytes);
@@ -372,25 +432,28 @@ impl Recorder {
         if let Some(r) = self.reader.take() {
             let _ = r.join();
         }
-        let (file_ok, disk_tmp) = {
+        let file_ok = {
             let mut s = self.state.lock();
             s.file = None;
-            (s.fragments > 0, s.ring_disk.take().map(|(_, p, _)| p))
+            // The disk buffer's pieces go with their last fragment.
+            s.ring.clear();
+            s.ring_disk = None;
+            s.fragments > 0
         };
-        if let Some(p) = disk_tmp {
-            let _ = std::fs::remove_file(p);
-        }
         let mut file = None;
         if let (Some(part), Some(fin)) = (self.part_path.take(), self.final_path.take()) {
             if file_ok {
-                match ffmpeg::remux_faststart(&part, &fin) {
-                    Ok(()) => {
+                match finalize(&part, &fin, crate::space::free(part.parent().unwrap_or(&part))) {
+                    Ok(true) => {
                         let _ = std::fs::remove_file(&part);
                         file = Some(fin);
                     }
-                    Err(e) => {
+                    other => {
                         // Keep the fragmented file; it is still playable.
-                        log::error!("finalize failed, keeping fragmented file: {e:#}");
+                        match other {
+                            Err(e) => log::error!("finalize failed, keeping fragmented file: {e:#}"),
+                            _ => log::warn!("no room for a second copy, keeping the fragmented file"),
+                        }
                         std::fs::rename(&part, &fin)?;
                         file = Some(fin);
                     }
@@ -521,13 +584,12 @@ fn write_ring(s: &mut State, range: std::ops::RangeInclusive<usize>, out: &mut F
     for i in range {
         match &s.ring[i].data {
             RingData::Mem(b) => out.write_all(b)?,
-            RingData::Disk { offset, len } => {
-                let (offset, len) = (*offset, *len);
-                let (f, _, _) = s.ring_disk.as_mut().context("disk buffer missing")?;
-                let mut buf = vec![0u8; len];
-                f.seek(SeekFrom::Start(offset))?;
-                f.read_exact(&mut buf)?;
-                f.seek(SeekFrom::End(0))?;
+            RingData::Disk { piece, offset, len } => {
+                let mut file = &piece.file;
+                let mut buf = vec![0u8; *len];
+                file.seek(SeekFrom::Start(*offset))?;
+                file.read_exact(&mut buf)?;
+                file.seek(SeekFrom::End(0))?;
                 out.write_all(&buf)?;
             }
         }
@@ -556,15 +618,13 @@ fn begin_file(s: &mut State, part: &Path) -> Result<()> {
 
 fn push_ring(s: &mut State, start: f64, bytes: Vec<u8>) {
     let data = match s.ring_disk.as_mut() {
-        Some((f, _, end)) => {
-            let offset = *end;
-            if f.write_all(&bytes).is_err() {
-                s.error = Some("buffer write failed".into());
+        Some(disk) => match disk.push(&bytes) {
+            Ok(data) => data,
+            Err(e) => {
+                s.error = Some(format!("{WRITE_FAILED}: buffer: {e}"));
                 return;
             }
-            *end += bytes.len() as u64;
-            RingData::Disk { offset, len: bytes.len() }
-        }
+        },
         None => RingData::Mem(Arc::new(bytes)),
     };
     s.ring.push_back(RingEntry { start, data });
@@ -700,6 +760,63 @@ mod tests {
         assert_eq!(got.len(), 4 + 100);
         assert_eq!((&got[..4], got[4], got[103]), (&b"init"[..], 0, 198));
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn disk_buffer_pieces_go_when_nothing_needs_them() {
+        let dir = std::env::temp_dir().join(format!("mgr-pieces-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let files = || std::fs::read_dir(&dir).unwrap().count();
+        // Two one-byte fragments per piece, ten seconds kept.
+        let mut s = State { keep_secs: 10.0, ring_disk: Some(DiskRing::new(dir.clone(), "t".into(), 2)), ..Default::default() };
+        feed(&mut s, 0, 100);
+        assert!(files() <= 4, "old pieces are deleted: {}", files());
+        // A running cut holds its piece after the buffer has moved past it.
+        let RingData::Disk { piece, .. } = &s.ring[0].data else { panic!("on disk") };
+        let held = piece.clone();
+        let out_path = dir.join("cut.bin");
+        let mut out = File::create(&out_path).unwrap();
+        let last = s.ring.len() - 1;
+        write_ring(&mut s, 0..=last, &mut out).unwrap();
+        assert_eq!(std::fs::read(&out_path).unwrap(), (88..100).step_by(2).collect::<Vec<u8>>());
+        feed(&mut s, 100, 200);
+        assert!(held.path.exists(), "still held");
+        let path = held.path.clone();
+        drop(held);
+        assert!(!path.exists(), "gone on the last release");
+        drop(out);
+        std::fs::remove_file(out_path).unwrap();
+        s.ring.clear();
+        s.ring_disk = None;
+        assert_eq!(files(), 0);
+        std::fs::remove_dir(dir).unwrap();
+    }
+
+    #[test]
+    fn a_recording_with_no_room_for_a_rewrite_stays_fragmented_and_playable() {
+        let dir = std::env::temp_dir().join(format!("mgr-finalize-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (part, fin) = (dir.join("m.part.mp4"), dir.join("m.mp4"));
+        let made = hidden_command(paths::ffmpeg())
+            .args(["-v", "error", "-f", "lavfi", "-i", "testsrc=size=160x90:rate=30:duration=2", "-pix_fmt", "yuv420p", "-movflags", "frag_keyframe+empty_moov+default_base_moof"])
+            .arg(&part)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let size = std::fs::metadata(&part).unwrap().len();
+        assert!(!finalize(&part, &fin, Some(size + crate::space::FLOOR - 1)).unwrap());
+        assert!(!fin.exists(), "nothing was written");
+        // A failed rewrite takes its partial output with it.
+        let broken = dir.join("broken.part.mp4");
+        std::fs::write(&broken, b"not a video").unwrap();
+        std::fs::write(&fin, b"half written").unwrap();
+        assert!(finalize(&broken, &fin, None).is_err());
+        assert!(!fin.exists() && broken.exists());
+        // What `stop` then does.
+        std::fs::rename(&part, &fin).unwrap();
+        let probe = ffmpeg::probe(&fin).unwrap();
+        assert!((probe.duration - 2.0).abs() < 0.2, "{}", probe.duration);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

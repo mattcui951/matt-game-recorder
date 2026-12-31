@@ -37,7 +37,8 @@ pub struct Project {
 
 fn dir(root: &Path) -> PathBuf {
     let d = root.join("Projects");
-    let _ = std::fs::create_dir_all(&d);
+    // Not `create_dir_all`: a media folder that is gone is not made again.
+    let _ = std::fs::create_dir(&d);
     d
 }
 
@@ -100,6 +101,28 @@ pub fn protected_ids(root: &Path) -> Vec<String> {
     list(root).into_iter().filter(|p| p.protect).flat_map(|p| p.media.into_iter().chain(p.clips.into_iter().map(|c| c.recording_id))).collect()
 }
 
+/// `protected_ids` for automatic deletion: `None` when the projects cannot all be read, so what
+/// they protect is unknown and nothing may be deleted.
+pub fn known_protected_ids(root: &Path) -> Option<Vec<String>> {
+    let mut ids = Vec::new();
+    let entries = match std::fs::read_dir(root.join("Projects")) {
+        Ok(entries) => entries,
+        // Never opened the editor: no projects. Without the main folder nothing is known.
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound && root.is_dir() => return Some(ids),
+        Err(_) => return None,
+    };
+    for entry in entries {
+        let path = entry.ok()?.path();
+        if path.extension().is_some_and(|x| x == "json") {
+            let p: Project = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+            if p.protect {
+                ids.extend(p.media.into_iter().chain(p.clips.into_iter().map(|c| c.recording_id)));
+            }
+        }
+    }
+    Some(ids)
+}
+
 /// Output frame for an aspect ratio, 1080 on the short side (or source size for "original").
 pub fn frame_size(aspect: &str, source: Option<(u32, u32)>) -> (u32, u32) {
     match aspect {
@@ -115,5 +138,24 @@ pub fn frame_size(aspect: &str, source: Option<(u32, u32)>) -> (u32, u32) {
             _ => (1920, 1080),
         },
         _ => (1920, 1080),
+    }
+}
+
+#[cfg(test)]
+mod unreadable_tests {
+    use super::*;
+
+    #[test]
+    fn projects_that_cannot_be_read_protect_everything() {
+        let root = std::env::temp_dir().join(format!("mgr-projects-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&root).unwrap();
+        assert_eq!(known_protected_ids(&root), Some(Vec::new()), "no folder means no projects");
+        assert!(!root.join("Projects").exists(), "and none is made");
+        std::fs::create_dir_all(root.join("Projects")).unwrap();
+        assert_eq!(known_protected_ids(&root), Some(Vec::new()));
+        std::fs::write(root.join("Projects/broken.json"), b"{").unwrap();
+        assert_eq!(known_protected_ids(&root), None);
+        std::fs::remove_dir_all(&root).unwrap();
+        assert_eq!(known_protected_ids(&root), None, "no main folder");
     }
 }

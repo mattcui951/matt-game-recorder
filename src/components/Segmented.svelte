@@ -37,13 +37,13 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    height: 26px;
-    padding: 0 10px;
+    gap: calc(6px * var(--sp));
+    height: calc(26px * var(--hk));
+    padding: 0 calc(10px * var(--sp));
     border-radius: var(--r-sm);
     color: var(--text-2);
     font-weight: 600;
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     white-space: nowrap;
     transition: background 120ms, color 120ms;
   }

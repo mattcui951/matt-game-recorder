@@ -1,3 +1,5 @@
+@import '@fontsource-variable/inter/wght.css';
+@import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
 @import '@fontsource/rajdhani/500.css';
 @import '@fontsource/rajdhani/600.css';
 @import '@fontsource/rajdhani/700.css';
@@ -29,8 +31,29 @@
   --warn: #ff8a3d;       /* low disk, partial events */
   --mark: #e8ecef;       /* bookmarks, manual */
 
-  --font-ui: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
-  --font-score: 'Rajdhani', 'Segoe UI', sans-serif;
+  /* Text size, spacing and fonts; appearance.ts sets the ones in use. */
+  --ts: 1;
+  --sp: 1; /* padding, margin, gap */
+  --hk: 1.08; /* control heights */
+  --wk: 1.08; /* fixed widths of fields and panels */
+  --ik: 1.06; /* icons */
+  --lh: 1.5;
+  --thumb: 128px;
+  /* Small roles follow the text size fully, big ones more slowly. None goes under 11px. */
+  --fs-tag: max(11px, calc(12px * var(--ts)));
+  --fs-note: max(11px, calc(13px * var(--ts)));
+  --fs-label: max(11px, calc(14px * var(--ts)));
+  --fs-body: calc(15px * var(--ts));
+  --fs-title: calc(16px * var(--ts));
+  --fs-section: calc(18px * (0.25 + 0.75 * var(--ts)));
+  --fs-page: calc(24px * (0.5 + 0.5 * var(--ts)));
+  --fs-score: calc(27px * (0.5 + 0.5 * var(--ts)));
+  --fs-hero: calc(33px * (0.5 + 0.5 * var(--ts)));
+
+  --font-ui: 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', system-ui, sans-serif;
+  --font-title: var(--font-ui); /* titles */
+  --font-num: var(--font-ui); /* numbers */
+  --font-display: 'Rajdhani', var(--font-ui); /* scores of 20px and larger only */
 
   --r-sm: 4px;
   --r-md: 6px;
@@ -65,14 +88,22 @@ body {
   height: 100%;
   background: var(--bg);
   color: var(--text);
-  font: 400 13.5px/1.45 var(--font-ui);
+  font: 400 var(--fs-body) / var(--lh) var(--font-ui);
   -webkit-font-smoothing: antialiased;
-  overflow: hidden;
+  /* Clipped, not hidden: focusing a control never scrolls the window itself. */
+  overflow: clip;
   user-select: none;
 }
 
 #app {
   height: 100%;
+}
+
+/* Extra letter spacing is meant for Latin capitals. */
+:lang(zh),
+:lang(ja),
+:lang(ko) {
+  letter-spacing: 0 !important;
 }
 
 ::selection {
@@ -134,7 +165,7 @@ h2,
 h3,
 h4 {
   margin: 0;
-  font-family: var(--font-score);
+  font-family: var(--font-title);
   font-weight: 600;
   letter-spacing: 0.01em;
   text-wrap: balance;
@@ -145,7 +176,7 @@ p {
 }
 
 .num {
-  font-family: var(--font-score);
+  font-family: var(--font-num);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
@@ -155,9 +186,10 @@ p {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  height: 32px;
-  padding: 0 14px;
+  gap: calc(7px * var(--sp));
+  height: auto;
+  min-height: max(24px, calc(32px * var(--hk)));
+  padding: 0 calc(14px * var(--sp));
   border-radius: var(--r-md);
   background: var(--panel-2);
   color: var(--text);
@@ -210,16 +242,17 @@ p {
   color: var(--text);
 }
 .btn.sm {
-  height: 28px;
-  padding: 0 10px;
-  font-size: 12.5px;
+  height: auto;
+  min-height: max(24px, calc(28px * var(--hk)));
+  padding: 0 calc(10px * var(--sp));
+  font-size: var(--fs-label);
 }
 
 .icon-btn {
   display: inline-grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: max(24px, calc(30px * var(--hk)));
+  height: max(24px, calc(30px * var(--hk)));
   border-radius: var(--r-md);
   color: var(--text-2);
   transition: background 120ms, color 120ms, transform 180ms var(--ease-out);
@@ -239,7 +272,7 @@ p {
 /* Text links: the underline draws in from the left. */
 .link {
   color: var(--you);
-  font-size: 12.5px;
+  font-size: var(--fs-label);
   padding-bottom: 1px;
   background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat;
   transition: background-size 220ms var(--ease-out);
@@ -274,8 +307,8 @@ p {
 }
 
 .field {
-  height: 32px;
-  padding: 0 10px;
+  height: max(24px, calc(32px * var(--hk)));
+  padding: 0 calc(10px * var(--sp));
   border-radius: var(--r-md);
   background: var(--bg-sunk);
   border: 1px solid var(--seam);
@@ -290,58 +323,140 @@ p {
 }
 
 /* Settings pages: Settings and the Appearance page shown inside it. */
+.settings-page {
+  container: page / inline-size;
+}
 .settings-page h1 {
-  font-size: 24px;
+  font-size: var(--fs-score);
 }
 .settings-page .lead {
   color: var(--text-3);
-  margin: 4px 0 20px;
+  margin: calc(4px * var(--sp)) 0 calc(20px * var(--sp));
 }
 .settings-page h2 {
-  font-size: 17px;
+  font-size: var(--fs-section);
 }
 .settings-page .sub-lead {
   color: var(--text-3);
-  font-size: 12.5px;
-  margin: 2px 0 10px;
+  font-size: var(--fs-label);
 }
-.settings-page .sec {
-  padding: 22px 0 18px;
+/* A settings group: its title, an optional line, then one frame of rows. */
+.settings-page .group {
+  margin-top: calc(20px * var(--sp));
+}
+.settings-page .group > .sub-lead {
+  margin: 2px 0 0;
+}
+.settings-page .frame {
+  margin-top: calc(8px * var(--sp));
+  background: var(--panel);
+  border: 1px solid var(--seam);
+  border-radius: var(--r-lg);
+}
+/* What stands in a frame, and in a closed section inside it, shares one left edge. */
+.settings-page .frame > :not(details, .callout),
+.settings-page .frame > details > * {
+  padding: calc(5px * var(--sp)) max(12px, calc(16px * var(--sp)));
+  margin: 0;
+}
+/* Blocks of cards and chips keep clear of the frame and its lines. */
+.settings-page .frame > :is(.modes, .evgrid, .cards4, .preview, :has(> .themes)) {
+  padding-block: calc(12px * var(--sp));
+}
+/* A note that ends its frame stands off the edge below it. */
+.settings-page .frame > .note:last-child {
+  padding-bottom: calc(10px * var(--sp));
+}
+.settings-page .frame > * + *,
+.settings-page .frame > details > * + * {
   border-top: 1px solid var(--seam);
 }
-.settings-page .sec:first-of-type {
+/* The closed sections: Advanced options and Change colors. */
+.settings-page summary {
+  display: flex;
+  align-items: center;
+  gap: calc(6px * var(--sp));
+  cursor: pointer;
+  color: var(--text-2);
+  font-weight: 600;
+  list-style: none;
+  min-height: calc(36px * var(--hk));
+}
+.settings-page summary::-webkit-details-marker {
+  display: none;
+}
+.settings-page summary svg {
+  transition: transform 150ms var(--ease-out);
+}
+.settings-page details[open] > summary svg {
+  transform: rotate(90deg);
+}
+/* Rows and notes that belong to the row above. */
+.settings-page .frame > .note,
+.settings-page .frame > .sub,
+.settings-page .frame > .tail,
+.settings-page .frame > details > .timing ~ .timing {
   border-top: 0;
-  padding-top: 4px;
 }
 .settings-page .row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
-  min-height: 44px;
-  padding: 4px 0;
+  /* A control that drops under its label stays close to it. */
+  gap: calc(6px * var(--sp)) calc(24px * var(--sp));
+  min-height: calc(44px * var(--hk));
+  padding: calc(4px * var(--sp)) 0;
 }
 .settings-page .row > span:first-child {
+  flex: 1 1 14em;
+  min-width: 0;
   display: grid;
   gap: 2px;
 }
+@container page (max-width: 40em) {
+  .settings-page .row > * {
+    max-width: 100%;
+  }
+}
 .settings-page .row small {
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--fs-note);
 }
-.settings-page .row.sub {
-  padding-left: 16px;
+/* Rows joined to the one above, with no line between, get more room over their label once the control
+   has dropped under it. The padding's % is the row's own width, so the sum is the label's basis, the
+   gap, the control and both sides against that width.
+   shortcut: --ctl repeats each control's width; change the two together. */
+.settings-page .frame > .row:is(.tail, .sub) {
+  --side: max(12px, calc(16px * var(--sp)));
+  --indent: var(--side);
+  --ctl: calc(320px * var(--wk));
+  padding-top: clamp(calc(5px * var(--sp)), calc((14em + 24px * var(--sp) + var(--ctl) + var(--indent) + var(--side) - 100%) * 999), calc(12px * var(--sp)));
+}
+.settings-page .frame > .row.sub {
+  --indent: max(24px, calc(32px * var(--sp)));
+  --ctl: 24em;
+  padding-left: var(--indent);
+}
+.settings-page .frame > .row.sub:has(> .id) {
+  --ctl: calc(240px * var(--wk));
+}
+/* Settings makes its selects full width in a narrow window, so those rows always stack there. */
+@container set (max-width: 40em) {
+  .settings-page .frame > .row.tail {
+    --ctl: 100%;
+  }
 }
 
 .empty {
   display: grid;
   place-items: center;
-  gap: 10px;
-  padding: 64px 24px;
+  gap: calc(10px * var(--sp));
+  padding: calc(64px * var(--sp)) calc(24px * var(--sp));
   color: var(--text-3);
   text-align: center;
 }
 .empty h3 {
   color: var(--text-2);
-  font-size: 17px;
+  font-size: var(--fs-section);
 }

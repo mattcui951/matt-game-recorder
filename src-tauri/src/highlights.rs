@@ -14,13 +14,6 @@ const MAX_CLIP: f64 = 300.0;
 const PENTA_WINDOW: f64 = 32.0;
 /// The event service gets this long after recording starts before it counts as unavailable.
 pub const EVENTS_DEADLINE: f64 = 180.0;
-/// Below this much free space on the recording drive no clip is cut.
-const MIN_FREE_BYTES: u64 = 200 * 1024 * 1024;
-
-pub fn drive_full(free: Option<u64>) -> bool {
-    free.is_some_and(|f| f < MIN_FREE_BYTES)
-}
-
 /// Whether a clip of this match failed; the player is told about the first one only.
 #[derive(Clone, Copy, Default)]
 pub struct FailedClips(bool);
@@ -416,14 +409,6 @@ mod tests {
         assert!(failed.first());
         assert!(!failed.first() && !failed.first() && failed.any());
         assert!(FailedClips::default().first(), "the next match reports again");
-    }
-
-    #[test]
-    fn clips_stop_below_200_mb_free() {
-        const MB: u64 = 1024 * 1024;
-        assert!(drive_full(Some(0)) && drive_full(Some(200 * MB - 1)));
-        assert!(!drive_full(Some(200 * MB)) && !drive_full(Some(u64::MAX)));
-        assert!(!drive_full(None), "unknown free space does not stop clips");
     }
 
     #[test]

@@ -1,6 +1,8 @@
 <script lang="ts">
   import Rail from './components/Rail.svelte';
   import TitleBar from './components/TitleBar.svelte';
+  import LowSpaceBanner from './components/LowSpaceBanner.svelte';
+  import MakeRoom from './components/MakeRoom.svelte';
   import Toasts from './components/Toasts.svelte';
   import UpdateBanner from './components/UpdateBanner.svelte';
   import Dashboard from './views/Dashboard.svelte';
@@ -10,7 +12,7 @@
   import Settings from './views/Settings.svelte';
   import { t } from './lib/i18n.svelte';
   import { TFT } from './lib/format.svelte';
-  import { app, artSrc, errorText, init } from './lib/state.svelte';
+  import { app, artSrc, errorText, init, ui } from './lib/state.svelte';
 
   const isDashboard = location.hash === '#dashboard';
   let failed = $state('');
@@ -43,6 +45,7 @@
   <div class="shell">
     <TitleBar />
     <UpdateBanner />
+    <LowSpaceBanner />
     <div class="body">
       <Rail />
       <main class="main">
@@ -63,6 +66,7 @@
       </main>
     </div>
   </div>
+  {#if ui.makeRoom}<MakeRoom />{/if}
   <Toasts />
 {/if}
 
@@ -104,10 +108,10 @@
   .fatal {
     display: grid;
     place-content: center;
-    gap: 8px;
+    gap: calc(8px * var(--sp));
     height: 100vh;
     text-align: center;
     color: var(--text-2);
-    padding: 24px;
+    padding: calc(24px * var(--sp));
   }
 </style>

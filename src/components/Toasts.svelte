@@ -40,17 +40,17 @@
     right: 20px;
     bottom: 20px;
     display: grid;
-    gap: 8px;
+    gap: calc(8px * var(--sp));
     z-index: 100;
-    width: 340px;
+    width: min(calc(340px * var(--wk)), calc(100vw - 24px));
     pointer-events: none;
   }
   .toast {
     pointer-events: auto;
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 10px 14px;
+    gap: calc(12px * var(--sp));
+    padding: calc(10px * var(--sp)) calc(14px * var(--sp));
     background: var(--panel);
     border: 1px solid var(--seam-strong);
     border-radius: var(--r-lg);
@@ -65,7 +65,7 @@
   }
   .txt {
     flex: 1;
-    font-size: 13px;
+    font-size: var(--fs-label);
     user-select: text;
   }
   .act {
@@ -74,31 +74,31 @@
   }
   .job {
     display: grid;
-    gap: 8px;
+    gap: calc(8px * var(--sp));
   }
   .j-top {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: calc(8px * var(--sp));
   }
   .j-title {
     flex: 1;
     font-weight: 600;
-    font-size: 13px;
+    font-size: var(--fs-label);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .pct {
-    font-size: 13px;
+    font-size: var(--fs-label);
     color: var(--text-2);
   }
   .icon-btn.sm {
-    width: 24px;
-    height: 24px;
+    width: calc(24px * var(--hk));
+    height: calc(24px * var(--hk));
   }
   .j-msg {
-    font-size: 12px;
+    font-size: var(--fs-note);
     color: var(--text-3);
   }
   .state.done {

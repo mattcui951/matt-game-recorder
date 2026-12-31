@@ -36,6 +36,8 @@ On Windows:
   only while a match is recorded and only when the game window is focused.
 - **Library**: plain files in the media folder (`Videos\Matt Game Recorder` by default); every
   recording has a `.mgr.json` sidecar with events and APM. Copying the folder is a full backup.
+  Further folders (`storage.extraFolders`) form one library with it: `folders.rs` picks the folder
+  for a new match, and a folder that is not connected is never written to.
 
 On macOS, events, files and the library work the same; capture, audio and input differ:
 
@@ -102,19 +104,33 @@ for the Highlights fallback.
 On macOS, put the matching `ffplay` executable next to `ffmpeg` in `src-tauri/binaries/`,
 then run `python3 tools/mock_lol.py --length 90`. The stand-in process is named
 `LeagueofLegends`; OpenSSL is found on PATH. Allow the recorder's Screen & System Audio
-Recording permission in Settings > Capture before starting. Automatic retries check access
+Recording permission in Settings > Recording before starting. Automatic retries check access
 silently; the permission button is what opens the system prompt.
+
+A full drive without filling one (debug builds): `MGR_FAKE_FREE_GB=2` says 2 GB are free;
+`MGR_FAKE_FREE_GB="D:\A=2;E:\B=8"` gives each listed folder its own drive. Debug builds write
+notifications to `app.log` and never show them. Do not run a release build from `target` with
+notifications on: Windows shows them as PowerShell's.
 
 Native checks on either platform:
 
 ```bash
 npm run check
 npm test
+npm run test:layout
 cargo test --manifest-path src-tauri/Cargo.toml --lib
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 cargo run --manifest-path src-tauri/Cargo.toml --example capture_test -- /tmp/mgr-capture 15
 cargo run --manifest-path src-tauri/Cargo.toml --example editing_test -- recording.mp4 /tmp/mgr-editing
 ```
+
+`npm test` covers the zoom, the appearance values and colours, and the style guard (no hand-written
+text size, font or text colour in `src`). `npm run test:layout` loads the UI with made-up matches in
+Playwright's headless shell (`npx playwright install chromium-headless-shell` once) and fails on
+controls off screen, clipped, covered or overlapping, across window sizes, text sizes, spacings and
+the eight languages. It takes about half an hour and is not part of `npm test`; run it before a
+release. `LAYOUT_SIZES=550x340,1100x680` narrows it while working on a fault, and
+`--test-name-pattern` picks one test.
 
 The capture example records the primary display and tests ring-buffer extraction; the editing
 example needs a recording longer than 64 seconds. Both choose an available platform encoder.

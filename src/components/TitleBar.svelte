@@ -14,13 +14,17 @@
   let layoutOpen = $state(false);
 
   const disk = $derived(app.disk);
-  const pct = (n: number) => (disk && disk.total ? (n / disk.total) * 100 : 0);
-  const usedPct = $derived(disk ? pct(disk.total - disk.free) : 0);
+  const pct = (n: number) => (disk?.total ? (n / disk.total) * 100 : 0);
+  const unknown = $derived(disk !== null && disk.free === null);
+  const usedPct = $derived(disk && disk.free !== null ? pct((disk.total ?? 0) - disk.free) : 0);
   // The library can only be part of what is used (it may live on another drive's quota).
-  const libPct = $derived(disk ? Math.min(pct(disk.library), usedPct) : 0);
+  const libPct = $derived(disk ? Math.min(pct(disk.libraryHere), usedPct) : 0);
   const diskColor = $derived(disk?.level === 'critical' ? 'var(--death)' : disk?.level === 'low' ? 'var(--warn)' : 'var(--win)');
-  const diskText = $derived(disk?.level === 'critical' ? t.titleBar.criticalText : disk?.level === 'low' ? t.titleBar.lowText : t.titleBar.goodText);
+  const diskText = $derived(disk?.level === 'critical' || disk?.level === 'low' ? '' : t.titleBar.goodText);
   const diskState = $derived(disk?.level === 'critical' ? t.titleBar.critical : disk?.level === 'low' ? t.titleBar.low : t.titleBar.good);
+  const roomLeft = $derived(disk?.matchesLeft ?? null);
+  // With several folders, each drive once with its free space.
+  const drives = $derived(disk && disk.folders.length > 1 ? [...new Map(disk.folders.filter((f) => f.connected).map((f) => [f.drive, f.free]))] : []);
 
   const ev = $derived(app.status.eventsStatus);
   const evColor = $derived(ev === 'down' ? 'var(--death)' : ev === 'partial' ? 'var(--warn)' : 'var(--win)');
@@ -58,8 +62,8 @@
         <span class="num">{(importJob.paused ? t.titleBar.importPaused : t.titleBar.importing)(Math.round(importJob.progress * 100))}</span>
       </button>
     {/if}
-    {#if app.status.state === 'error'}
-      <span class="rec-chip err" title={app.status.message ?? ''}><span class="num">{t.titleBar.captureError}</span></span>
+    {#if app.status.state === 'error' || app.status.state === 'full'}
+      <span class="rec-chip err" title={app.status.message ?? ''}><span class="num">{app.status.state === 'full' ? app.status.message : t.titleBar.captureError}</span></span>
     {/if}
   </div>
 
@@ -71,24 +75,41 @@
     </span>
     <Popover bind:open={diskOpen} width={260}>
       {#snippet anchor(toggle)}
-        <button class="pill" onclick={toggle} aria-label={t.titleBar.diskButton(bytes(disk?.free ?? 0), Math.round(usedPct))}>
-          <span class="num">{t.titleBar.diskFree(bytes(disk?.free ?? 0))}</span>
-          <span class="meter"><span style="width:{Math.max(4, usedPct)}%;background:{diskColor}"></span></span>
+        <button class="pill" onclick={toggle} aria-label={unknown ? t.folders.unknown : t.titleBar.diskButton(bytes(disk?.free ?? 0), Math.round(usedPct))}>
+          {#if unknown}
+            <span class="p-lbl">{t.folders.unknown}</span>
+          {:else}
+            <span class="num p-lbl">{t.titleBar.diskFree(bytes(disk?.free ?? 0))}</span>
+            <span class="meter"><span style="width:{Math.max(4, usedPct)}%;background:{diskColor}"></span></span>
+          {/if}
         </button>
       {/snippet}
       {#snippet children()}
         <div class="pop-body">
-          <div class="big num">{bytes(disk?.free ?? 0)} <span class="of">{t.titleBar.freeOf(bytes(disk?.total ?? 0))}</span></div>
-          <div class="bar-lg" role="img" aria-label={t.titleBar.usedAria(Math.round(usedPct))}>
-            <span style="width:{libPct}%;background:{diskColor}"></span>
-            <span style="width:{usedPct - libPct}%;background:var(--text-3)"></span>
-          </div>
-          <div class="keys">
-            <span><i style="background:{diskColor}"></i>{t.titleBar.recordings} <b class="num">{bytes(disk?.library ?? 0)}</b></span>
-            <span><i style="background:var(--text-3)"></i>{t.titleBar.otherFiles} <b class="num">{bytes(Math.max(0, (disk?.total ?? 0) - (disk?.free ?? 0) - (disk?.library ?? 0)))}</b></span>
-            <span><i class="free"></i>{t.titleBar.free} <b class="num">{bytes(disk?.free ?? 0)}</b></span>
-          </div>
-          <p class="note"><strong style="color:{diskColor}">{diskState}</strong> {diskText}</p>
+          {#if unknown}
+            <div class="big">{t.folders.unknown}</div>
+          {:else}
+            <div class="big num">{bytes(disk?.free ?? 0)} <span class="of">{t.titleBar.freeOf(bytes(disk?.total ?? 0))}</span></div>
+            <div class="bar-lg" role="img" aria-label={t.titleBar.usedAria(Math.round(usedPct))}>
+              <span style="width:{libPct}%;background:{diskColor}"></span>
+              <span style="width:{usedPct - libPct}%;background:var(--text-3)"></span>
+            </div>
+            <div class="keys">
+              <span><i style="background:{diskColor}"></i>{t.titleBar.recordings} <b class="num">{bytes(disk?.libraryHere ?? 0)}</b></span>
+              <span><i style="background:var(--text-3)"></i>{t.titleBar.otherFiles} <b class="num">{bytes(Math.max(0, (disk?.total ?? 0) - (disk?.free ?? 0) - (disk?.libraryHere ?? 0)))}</b></span>
+              <span><i class="free"></i>{t.titleBar.free} <b class="num">{bytes(disk?.free ?? 0)}</b></span>
+            </div>
+          {/if}
+          {#if drives.length}
+            <div class="keys">
+              {#each drives as [name, free] (name)}<span>{name} {#if free === null}{t.folders.unknown}{:else}{t.titleBar.free} <b class="num">{bytes(free)}</b>{/if}</span>{/each}
+            </div>
+          {/if}
+          {#if !unknown}<p class="note"><strong style="color:{diskColor}">{diskState}</strong> {diskText}</p>{/if}
+          {#if roomLeft !== null}<p class="note">{t.space.room(roomLeft)}</p>{/if}
+          {#if disk && (disk.level === 'low' || disk.level === 'critical')}
+            <button class="btn sm primary" onclick={() => { diskOpen = false; ui.makeRoom = true; }}>{t.space.makeRoom}</button>
+          {/if}
           <button class="btn sm" onclick={() => { diskOpen = false; go({ name: 'settings', page: 'storage' }); }}>{t.titleBar.storageSettings}</button>
         </div>
       {/snippet}
@@ -98,7 +119,7 @@
       <Popover bind:open={eventsOpen} width={290}>
         {#snippet anchor(toggle)}
           <button class="pill" onclick={toggle} aria-label={t.titleBar.gameEventsAria}>
-            <span>{t.titleBar.gameEvents}</span>
+            <span class="p-lbl">{t.titleBar.gameEvents}</span>
             <span class="light" style="background:{evColor}"></span>
           </button>
         {/snippet}
@@ -176,32 +197,34 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding-left: 14px;
+    padding-left: max(14px, calc(14px * var(--sp)));
     background: var(--bg-sunk);
     border-bottom: 1px solid var(--seam);
     flex: none;
+    container: bar / inline-size;
+    font-size: var(--fs-body);
   }
   /* Room for the traffic lights (three 12px buttons from x = 14). */
   .bar.mac {
-    padding-left: 84px;
+    padding-left: max(84px, calc(84px * var(--sp)));
   }
   /* Without window buttons the tools end at the edge; keep the same gap as on the left. */
   .bar.mac .tools {
-    padding-right: 10px;
+    padding-right: calc(10px * var(--sp));
   }
   .brand {
     display: flex;
     align-items: center;
-    gap: 9px;
+    gap: calc(9px * var(--sp));
     min-width: 0;
   }
   .brand > svg {
     flex: none;
   }
   .name {
-    font-family: var(--font-score);
+    font-family: var(--font-title);
     font-weight: 700;
-    font-size: 14px;
+    font-size: var(--fs-body);
     letter-spacing: 0.04em;
     text-transform: uppercase;
     white-space: nowrap;
@@ -211,14 +234,14 @@
   .rec-chip {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin-left: 12px;
-    height: 24px;
-    padding: 0 10px;
+    gap: calc(8px * var(--sp));
+    margin-left: calc(12px * var(--sp));
+    height: calc(24px * var(--hk));
+    padding: 0 calc(10px * var(--sp));
     border-radius: var(--r-sm);
     background: color-mix(in oklab, var(--death) 14%, transparent);
     color: var(--death);
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     white-space: nowrap;
     min-width: 0;
     overflow: hidden;
@@ -263,26 +286,34 @@
     display: flex;
     flex: none;
     align-items: center;
-    gap: 4px;
+    gap: calc(4px * var(--sp));
     height: 100%;
-    margin-left: 8px;
+    margin-left: calc(8px * var(--sp));
+  }
+  /* The bar stays 40px, so its controls stop growing at 36px. */
+  .tools .pill,
+  .tools .today,
+  .tools :global(.icon-btn) {
+    max-height: 36px;
   }
   .today {
-    display: flex;
+    display: grid;
+    grid-auto-flow: column;
+    align-content: center;
     align-items: baseline;
-    gap: 7px;
-    height: 28px;
-    padding: 0 12px 0 4px;
-    margin-right: 6px;
+    gap: calc(7px * var(--sp));
+    height: max(24px, calc(28px * var(--hk)));
+    padding: 0 calc(12px * var(--sp)) 0 calc(4px * var(--sp));
+    margin-right: calc(6px * var(--sp));
     border-right: 1px solid var(--seam);
-    line-height: 28px;
     color: var(--text-3);
-    font-size: 12px;
+    font-size: var(--fs-note);
     white-space: nowrap;
   }
   .today .clk {
-    font-size: 16px;
+    font-size: var(--fs-title);
     color: var(--you);
+    font-family: var(--font-num);
   }
   .today.none .clk {
     color: var(--text-3);
@@ -290,12 +321,12 @@
   .pill {
     display: flex;
     align-items: center;
-    gap: 8px;
-    height: 28px;
-    padding: 0 10px;
+    gap: calc(8px * var(--sp));
+    height: max(24px, calc(28px * var(--hk)));
+    padding: 0 calc(10px * var(--sp));
     border-radius: var(--r-md);
     color: var(--text-2);
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     white-space: nowrap;
   }
   .pill:hover {
@@ -322,9 +353,9 @@
   }
   .sep {
     width: 1px;
-    height: 18px;
+    height: calc(18px * var(--hk));
     background: var(--seam);
-    margin: 0 6px;
+    margin: 0 calc(6px * var(--sp));
   }
   .win-btn {
     width: 44px;
@@ -339,33 +370,34 @@
   }
   .win-btn.close:hover {
     background: var(--death);
-    color: white;
+    color: var(--danger-ink);
   }
   .pop-body {
     display: grid;
-    gap: 10px;
+    gap: calc(10px * var(--sp));
   }
   .pop-body.center {
     justify-items: center;
     text-align: center;
   }
   .pop-title {
-    font-family: var(--font-score);
+    font-family: var(--font-title);
     font-weight: 600;
-    font-size: 14px;
+    font-size: var(--fs-body);
   }
   .pop-title.sub {
-    margin-top: 6px;
-    font-size: 12.5px;
+    margin-top: calc(6px * var(--sp));
+    font-size: var(--fs-label);
     color: var(--text-3);
   }
   .big {
-    font-size: 22px;
+    font-size: var(--fs-page);
+    font-family: var(--font-display);
   }
   .of {
     font-family: var(--font-ui);
     font-weight: 400;
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     color: var(--text-3);
   }
   .bar-lg {
@@ -382,8 +414,8 @@
   }
   .keys {
     display: grid;
-    gap: 5px;
-    font-size: 12.5px;
+    gap: calc(5px * var(--sp));
+    font-size: var(--fs-label);
     color: var(--text-2);
   }
   .keys span {
@@ -394,7 +426,7 @@
     width: 8px;
     height: 8px;
     border-radius: 2px;
-    margin-right: 8px;
+    margin-right: calc(8px * var(--sp));
   }
   .keys i.free {
     background: var(--panel-3);
@@ -406,21 +438,21 @@
     color: var(--text);
   }
   .note {
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     color: var(--text-2);
   }
   .game-row {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 8px 10px;
+    padding: calc(8px * var(--sp)) calc(10px * var(--sp));
     background: var(--panel-2);
     border-radius: var(--r-md);
   }
   .legend {
     display: flex;
-    gap: 12px;
-    font-size: 11.5px;
+    gap: calc(12px * var(--sp));
+    font-size: var(--fs-note);
     color: var(--text-3);
   }
   .legend i {
@@ -428,18 +460,18 @@
     width: 7px;
     height: 7px;
     border-radius: 50%;
-    margin-right: 5px;
+    margin-right: calc(5px * var(--sp));
   }
   .kbd {
-    padding: 2px 8px;
+    padding: 2px calc(8px * var(--sp));
     border: 1px solid var(--seam-strong);
     border-radius: var(--r-sm);
-    font-size: 12px;
+    font-size: var(--fs-note);
     color: var(--text-2);
   }
   .rec-btn {
-    width: 54px;
-    height: 54px;
+    width: max(24px, calc(54px * var(--hk)));
+    height: max(24px, calc(54px * var(--hk)));
     border-radius: 50%;
     display: grid;
     place-items: center;
@@ -452,20 +484,21 @@
   }
   .rec-btn.live {
     background: var(--death);
-    color: white;
+    color: var(--danger-ink);
   }
   .timer {
-    font-size: 18px;
+    font-size: var(--fs-section);
   }
   .opt {
     display: flex;
     align-items: center;
-    gap: 10px;
-    height: 34px;
-    padding: 0 10px;
+    gap: calc(10px * var(--sp));
+    padding: 0 calc(10px * var(--sp));
     border-radius: var(--r-md);
     color: var(--text-2);
     text-align: left;
+    min-height: max(24px, calc(32px * var(--hk)));
+    white-space: normal;
   }
   .opt:hover {
     background: var(--panel-2);
@@ -476,23 +509,37 @@
     color: var(--you);
   }
 
-  @media (max-width: 850px) {
-    .brand, .rec-chip {
-      gap: 5px;
+  .today small {
+    font-size: var(--fs-tag);
+  }
+  .rec-chip .num {
+    min-width: 0;
+  }
+  /* The bar folds by its width in em of the reading size. */
+  @container bar (max-width: 66em) {
+    .today small {
+      display: none;
     }
-    .rec-chip {
-      margin-left: 0;
+  }
+  @container bar (max-width: 50em) {
+    .name {
+      display: none;
     }
+  }
+  @container bar (max-width: 44em) {
+    .p-lbl {
+      display: none;
+    }
+  }
+  @container bar (max-width: 34em) {
     .today {
-      gap: 4px;
-      margin-right: 0;
-      padding-right: 6px;
-    }
-    .pill {
-      padding-inline: 6px;
+      display: none;
     }
     .win-btn {
       width: 34px;
+    }
+    .sep {
+      margin: 0 2px;
     }
   }
 </style>

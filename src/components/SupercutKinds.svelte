@@ -24,15 +24,15 @@
 <style>
   .kinds {
     display: grid;
-    gap: 4px;
+    gap: calc(4px * var(--sp));
   }
   .kind {
     display: grid;
-    grid-template-columns: 18px 1fr auto 16px;
+    grid-template-columns: calc(18px * var(--wk)) 1fr auto calc(16px * var(--wk));
     align-items: center;
-    gap: 8px;
-    height: 32px;
-    padding: 0 10px;
+    gap: calc(8px * var(--sp));
+    height: max(24px, calc(32px * var(--hk)));
+    padding: 0 calc(10px * var(--sp));
     border-radius: var(--r-md);
     background: var(--panel-2);
     color: var(--text-2);
@@ -49,7 +49,7 @@
     box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--c) 60%, transparent);
   }
   .cnt {
-    font-size: 12px;
+    font-size: var(--fs-note);
     color: var(--text-3);
   }
 </style>

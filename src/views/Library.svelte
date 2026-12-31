@@ -9,6 +9,7 @@
   import Segmented from '../components/Segmented.svelte';
   import Select from '../components/Select.svelte';
   import { api } from '../lib/api';
+  import { detailOf } from '../lib/appearance';
   import { app, artSrc, errorText, go, mediaSrc, toast, ui } from '../lib/state.svelte';
   import { bytes, championId, championName, clock, dayLabel, displayTitle, gameName, modeName, sessionChampion, TFT, timeOfDay } from '../lib/format.svelte';
   import { FILTER_KINDS, filterKey, meta } from '../lib/events';
@@ -29,6 +30,14 @@
   let champions = $state<string[]>([]);
   let selecting = $state(false);
   let selected = $state<string[]>([]);
+  // "Make room" > "Choose": the oldest matches first, ready to select.
+  $effect(() => {
+    if (!ui.chooseOld || tab !== 'sessions') return;
+    ui.chooseOld = false;
+    sort = 'oldest';
+    selecting = true;
+    selected = [];
+  });
 
   const imports = $derived(Object.values(app.jobs).filter((j) => j.kind === 'import' && j.state === 'running'));
   const live = $derived(app.library.recordings.filter((r) => !r.deletedAt));
@@ -67,6 +76,10 @@
     return true;
   }
 
+  /** How much each match shows. */
+  const detail = $derived(detailOf(app.settings!.appearance));
+  const OBJECTIVES = ['turret', 'dragon', 'baron', 'herald', 'inhibitor'];
+
   function sessionStats(s: Session) {
     const recs = bySession.get(s.id) ?? [];
     const full = recs.find((r) => r.kind === 'match' || r.kind === 'session');
@@ -76,7 +89,10 @@
     // A full recording holds every mark; otherwise the clips together do.
     const evs = full ? full.events : recs.flatMap((r) => r.events);
     const count = (k: string) => evs.filter((e) => filterKey(e) === k).length;
-    return { duration, size, clips, multis: evs.filter((e) => e.kind === 'multikill').length, objectives: ['turret', 'inhibitor', 'dragon', 'herald', 'baron'].reduce((a, k) => a + count(k), 0) };
+    const byKind = OBJECTIVES.map((k) => [k, count(k)] as const).filter(([, n]) => n);
+    // Actions are counted per second of the full recording.
+    const apm = full?.apm?.length ? Math.round((full.apm.reduce((a, b) => a + b, 0) / full.apm.length) * 60) : 0;
+    return { duration, size, clips, multis: evs.filter((e) => e.kind === 'multikill').length, objectives: byKind.reduce((a, [, n]) => a + n, 0), byKind, apm };
   }
 
   // Everything the search and filters allow; the date bar narrows this further and counts from it.
@@ -209,6 +225,10 @@
     return out;
   });
 
+  /** Resolution, frame rate, codec and APM; what is not known is left out. */
+  const technical = (r: Recording | undefined, apm: number) =>
+    [r?.height && `${r.height}p`, r?.fps && `${Math.round(r.fps)} fps`, r?.codec.toUpperCase(), apm && `APM ${apm}`].filter(Boolean).join(' · ');
+
   function lead(s: Session): Recording | undefined {
     const recs = bySession.get(s.id) ?? [];
     return recs.find((r) => r.kind === 'match' || r.kind === 'session') ?? recs.find((r) => r.thumb);
@@ -228,7 +248,7 @@
     const parts = [];
     if (st.ageLimitEnabled) parts.push(t.library.keepMonths(st.ageLimitMonths));
     if (st.mode === 'auto') parts.push(t.library.keepGb(st.limitGb));
-    return t.library.keeping(parts);
+    return t.library.keeping(parts, st.whenLow === 'deleteOldest');
   });
 
   async function run(p: Promise<unknown>, ok?: string) {
@@ -281,17 +301,35 @@
   const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
   const activeFilters = $derived(games.length + kinds.length + champions.length + (result === 'all' ? 0 : 1));
   const clearFilters = () => ((games = []), (kinds = []), (champions = []), (result = 'all'));
+
+  // CSS cannot tell that the toolbar has wrapped under the tabs, so the header is measured.
+  let tabsNav = $state<HTMLElement>();
+  let findBar = $state<HTMLElement>();
+  let headW = $state(0);
+  let headH = $state(0);
+  let stacked = $state(false);
+  $effect(() => {
+    void [headW, headH, findBar, stacked];
+    // Next frame: changing the header inside its own resize notice makes the browser report a loop.
+    const frame = requestAnimationFrame(() => {
+      stacked = !!findBar && !!tabsNav && findBar.offsetTop > tabsNav.offsetTop + tabsNav.offsetHeight / 2;
+      // A toolbar that would pass the window edge on its one line takes another. Measured unwrapped.
+      findBar?.classList.remove('tight');
+      findBar?.classList.toggle('tight', findBar.lastElementChild!.getBoundingClientRect().right > innerWidth);
+    });
+    return () => cancelAnimationFrame(frame);
+  });
 </script>
 
 <section class="lib">
-  <header class="head">
-    <nav class="tabs" aria-label={t.library.sections}>
+  <header class="head" class:stacked bind:clientWidth={headW} bind:clientHeight={headH}>
+    <nav class="tabs" aria-label={t.library.sections} bind:this={tabsNav}>
       <button class:on={tab === 'sessions'} onclick={() => go({ name: 'library', tab: 'sessions' })}>{t.library.sessions}</button>
       <button class:on={tab === 'favorites'} onclick={() => go({ name: 'library', tab: 'favorites' })}>{t.library.favorites} <span class="num count">{favorites.length}</span></button>
       <button class:on={tab === 'deleted'} onclick={() => go({ name: 'library', tab: 'deleted' })}>{t.library.deleted} <span class="num count">{deleted.length}</span></button>
     </nav>
     {#if tab === 'sessions'}
-      <div class="find">
+      <div class="find" bind:this={findBar}>
         <Popover bind:open={supercutOpen} width={360}>
           {#snippet anchor(toggleOpen)}
             <button class="btn ghost sm squeeze" onclick={toggleOpen} aria-label={t.supercut.button} title={t.supercut.button}><Icon name="bolt" size={15} /><span class="b-lbl">{t.supercut.button}</span></button>
@@ -388,6 +426,9 @@
       <button class="btn danger sm" onclick={() => askPurge(null)}>{t.library.deleteAllForever}</button>
     {/if}
   </header>
+  {#each app.disk?.folders.filter((f) => !f.connected) ?? [] as f (f.path)}
+    <p class="missing">{t.folders.missing(f.path)}</p>
+  {/each}
 
   <div class="body">
     {#each imports as job (job.id)}
@@ -450,7 +491,7 @@
       <div class="summary">
         <span>
           <span class="num">{t.library.count(shown.length, totalSessions)}</span>{#if periodLabel}{' '}{t.library.inPeriod(periodLabel, ui.libraryDay !== null)} · <button class="link" onclick={clearPeriod}>{t.library.showAllDates}</button>{/if} · <span class="num">{bytes(shownBytes)}</span>
-          {#if app.disk} · <span class="num">{t.library.freeOnDrive(bytes(app.disk.free))}</span>{/if}
+          {#if app.disk && app.disk.freeAll !== null} · <span class="num">{t.library.freeOnDrive(bytes(app.disk.freeAll))}</span>{/if}
         </span>
         <button class="link" onclick={() => go({ name: 'settings', page: 'storage' })}>{retention} · {t.library.storageLink}</button>
       </div>
@@ -474,7 +515,7 @@
             </h2>
           {/if}
           {#if ui.libraryView === 'table'}
-            <div class="table">
+            <div class="table" class:less={detail === 'simple'}>
               {#each g.sessions as s (s.id)}
                 {@const st = sessionStats(s)}
                 {@const lr = lead(s)}
@@ -499,21 +540,28 @@
                     <span class="s">
                       {championName(sessionChampion(s)) || (s.captureMode === 'screen' ? t.library.screenRecording : gameName(s.game))}{s.gameMode ? ` · ${modeName(s.gameMode)}` : ''} · {g.day ? timeOfDay(s.startedAt) : `${dayLabel(s.startedAt)} ${timeOfDay(s.startedAt)}`}
                     </span>
+                    {#if detail === 'full'}<span class="s">{technical(lr, st.apm)}</span>{/if}
+                    <span class="s s-res r-result {s.result ?? 'none'}">{s.result === 'win' ? t.common.victory : s.result === 'loss' ? t.common.defeat : ''}</span>
                   </span>
                   <span class="r-result {s.result ?? 'none'}">{s.result === 'win' ? t.common.victory : s.result === 'loss' ? t.common.defeat : ''}</span>
                   <span class="r-kda num" aria-label={s.kda ? t.library.kda : undefined}>
                     {#if s.kda}
                       <span class="k">{s.kda.kills}</span><i>/</i><span class="d">{s.kda.deaths}</span><i>/</i><span class="a">{s.kda.assists}</span>
+                      {#if detail === 'full'}<small class="ratio">{((s.kda.kills + s.kda.assists) / Math.max(1, s.kda.deaths)).toFixed(1)} KDA</small>{/if}
                     {:else if s.game !== TFT}<span class="muted">-</span>{/if}
                   </span>
-                  <span class="r-tags">
-                    {#if st.multis}<span class="tag you"><Icon name="swords" size={12} />{t.library.multi(st.multis)}</span>{/if}
-                    {#if st.objectives}<span class="tag obj"><Icon name="turret" size={12} />{st.objectives}</span>{/if}
-                    {#if st.clips}<span class="tag"><Icon name="scissors" size={12} />{t.library.clips(st.clips)}</span>{/if}
-                  </span>
+                  {#if detail !== 'simple'}
+                    <span class="r-tags">
+                      {#if st.multis}<span class="tag you" title={t.library.multi(st.multis)}><Icon name="swords" size={12} /><span>{t.library.multi(st.multis)}</span></span>{/if}
+                      {#if detail === 'full'}
+                        {#each st.byKind as [k, n] (k)}<span class="tag obj" title="{meta(k).label} {n}"><Icon name={meta(k).icon} size={12} /><span>{n}</span></span>{/each}
+                      {:else if st.objectives}<span class="tag obj" title={String(st.objectives)}><Icon name="turret" size={12} /><span>{st.objectives}</span></span>{/if}
+                      {#if st.clips}<span class="tag" title={t.library.clips(st.clips)}><Icon name="scissors" size={12} /><span>{t.library.clips(st.clips)}</span></span>{/if}
+                    </span>
+                  {/if}
                   <span class="r-rcpt num">
-                    <span><small>{t.library.rcptLength}</small>{clock(st.duration)}</span>
-                    <span class="r-size"><small>{t.library.rcptSize}</small>{bytes(st.size)}</span>
+                    <span>{#if detail !== 'simple'}<small>{t.library.rcptLength}</small>{/if}{clock(st.duration)}</span>
+                    {#if detail !== 'simple'}<span class="r-size"><small>{t.library.rcptSize}</small>{bytes(st.size)}</span>{/if}
                   </span>
                   <button class="del" onclick={(e) => (e.stopPropagation(), deleteSessions([s.id]))} onkeydown={(e) => e.stopPropagation()} aria-label={t.library.deleteThis(displayTitle(s.title))} title={t.common.delete}>
                     <Icon name="trash" size={16} />
@@ -552,7 +600,7 @@
                     <span>{championName(sessionChampion(s)) || gameName(s.game)}</span>
                     {#if s.result}<span class="r-result {s.result}">{s.result === 'win' ? t.common.victory : t.common.defeat}</span>{/if}
                     <span>{g.day ? timeOfDay(s.startedAt) : dayLabel(s.startedAt)}</span>
-                    <span class="num">{bytes(st.size)}</span>
+                    {#if detail !== 'simple'}<span class="num">{bytes(st.size)}</span>{/if}
                   </span>
                 </div>
               {/each}
@@ -568,7 +616,7 @@
           {:else}
             <h3>{t.library.noRecordings}</h3>
             <p>{t.library.noRecordingsText}</p>
-            <button class="btn sm" onclick={() => go({ name: 'settings', page: 'games' })}>{t.library.recordingSettings}</button>
+            <button class="btn sm" onclick={() => go({ name: 'settings', page: 'lol' })}>{t.library.recordingSettings}</button>
           {/if}
         </div>
       {/each}
@@ -627,31 +675,44 @@
     height: 100%;
     min-height: 0;
     container: lib / inline-size;
+    --res: 4.6em;
+    font-size: var(--fs-body);
+  }
+  /* The result column follows the longest word for victory or defeat. */
+  :global(:lang(en)) .lib,
+  :global(:lang(es)) .lib,
+  :global(:lang(fr)) .lib {
+    --res: 5em;
+  }
+  :global(:lang(ru)) .lib {
+    --res: 6.6em;
   }
   .head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
-    padding: 0 24px;
-    height: 52px;
+    gap: calc(16px * var(--sp));
+    padding: 0 calc(24px * var(--sp));
     border-bottom: 1px solid var(--seam);
     flex: none;
+    min-height: calc(52px * var(--hk));
   }
   .tabs {
     display: flex;
     flex: none;
-    gap: 4px;
-    height: 100%;
+    gap: calc(4px * var(--sp));
+    align-self: stretch;
   }
   .tabs button {
     position: relative;
     white-space: nowrap;
-    padding: 0 12px;
+    padding: 0 calc(12px * var(--sp));
     color: var(--text-2);
-    font-family: var(--font-score);
+    font-family: var(--font-title);
     font-weight: 600;
-    font-size: 14.5px;
+    font-size: var(--fs-title);
+    min-height: calc(50px * var(--hk));
   }
   .tabs button:hover {
     color: var(--text);
@@ -669,73 +730,91 @@
     background: var(--you);
   }
   .count {
-    margin-left: 4px;
+    margin-left: calc(4px * var(--sp));
     color: var(--text-3);
-    font-size: 12.5px;
+    font-size: var(--fs-label);
   }
   .find {
     display: flex;
     flex: 1;
-    min-width: 0;
+    /* Too wide for the room beside the tabs, the toolbar takes the next line. */
+    min-width: min-content;
     justify-content: flex-end;
-    gap: 6px;
+    gap: calc(6px * var(--sp));
     align-items: center;
   }
   .search {
     position: relative;
-    flex: 0 1 220px;
-    min-width: 120px;
     color: var(--text-3);
   }
   .search :global(svg) {
     position: absolute;
     left: 10px;
-    top: 8.5px;
+    top: 50%;
+    translate: 0 -50%;
   }
   .search input {
     width: 100%;
-    padding-left: 32px;
+    padding-left: max(32px, calc(32px * var(--sp)));
   }
   .sortsel {
     flex: none;
-    width: 150px;
+    width: 9.5em;
   }
   .find > :global(*) {
     flex-shrink: 0;
   }
   .find > .search {
-    flex-shrink: 1;
+    /* Shrinks to its minimum before the gap below gives way. */
+    flex: 0 1000 15em;
+    min-width: 8em;
   }
-  /* Narrow windows (and long labels): the toolbar keeps every control by dropping labels to
-     icons, Supercut and Import plus the view switch first, then Select. */
-  @container lib (max-width: 1320px) {
-    .find .squeeze:not(.last) .b-lbl,
-    .find :global(.seg-lbl) {
-      display: none;
-    }
-    .find :global(.seg button) {
-      padding: 0 8px;
-    }
+  /* Beside the tabs the toolbar keeps the header's gap inside itself, where it can close up,
+     so the toolbar only wraps once it would reach the tabs. */
+  .head:has(.find) {
+    column-gap: 0;
   }
-  @container lib (max-width: 1120px) {
-    .find .squeeze.last .b-lbl {
-      display: none;
-    }
+  .find::before {
+    content: '';
+    flex: 0 1 calc(16px * var(--sp));
+    margin-right: calc(-6px * var(--sp));
+  }
+  .stacked .find::before {
+    display: none;
+  }
+  .find:global(.tight) {
+    flex-wrap: wrap;
+  }
+  /* The toolbar on its own line under the tabs. */
+  .head.stacked {
+    padding-bottom: 6px;
+    row-gap: 0;
+  }
+  .stacked .find {
+    justify-content: flex-start;
+  }
+  .stacked .search {
+    flex: 1 1 8em;
+  }
+  /* Supercut and Import sit at the left here, so their panels open rightwards. */
+  .stacked .find > :global(.pop-root:nth-child(-n + 2) .pop) {
+    left: 0;
+    right: auto;
   }
   .sel-on {
     background: var(--you);
     color: var(--you-ink);
   }
   .import-slot {
-    margin-top: 14px;
+    margin-top: calc(14px * var(--sp));
   }
   /* Date bar: years on the left, a month histogram you can click on the right. */
   .period {
     display: flex;
     align-items: stretch;
-    gap: 18px;
-    margin-top: 14px;
-    padding: 8px 10px;
+    gap: calc(18px * var(--sp));
+    margin-top: calc(14px * var(--sp));
+    padding: calc(8px * var(--sp)) calc(10px * var(--sp));
     background: var(--panel);
     border: 1px solid var(--seam);
     border-radius: var(--r-lg);
@@ -744,28 +823,28 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    min-width: 128px;
-    padding-right: 14px;
+    min-width: calc(128px * var(--wk));
+    padding-right: calc(14px * var(--sp));
     border-right: 1px solid var(--seam);
-    max-height: 76px;
+    max-height: 7em;
     overflow-y: auto;
   }
   .yr {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    gap: 12px;
-    padding: 3px 8px;
+    gap: calc(12px * var(--sp));
+    padding: calc(3px * var(--sp)) calc(8px * var(--sp));
     border-radius: var(--r-sm);
     color: var(--text-2);
-    font-family: var(--font-score);
+    font-family: var(--font-title);
     font-weight: 600;
-    font-size: 13px;
+    font-size: var(--fs-label);
     text-align: left;
   }
   .yr .n {
     color: var(--text-3);
-    font-size: 12px;
+    font-size: var(--fs-note);
     font-weight: 500;
   }
   .yr:hover {
@@ -783,49 +862,48 @@
     flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: calc(8px * var(--sp));
     min-width: 0;
   }
   .months {
     display: flex;
-    gap: 4px;
-    height: 60px;
+    gap: calc(4px * var(--sp));
+    min-height: 60px;
   }
   .days {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
-    padding-top: 8px;
+    gap: calc(4px * var(--sp));
+    padding-top: calc(8px * var(--sp));
     border-top: 1px solid var(--seam);
   }
   .dy {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    height: 30px;
-    padding: 0 5px 0 10px;
+    gap: calc(6px * var(--sp));
+    height: max(24px, calc(30px * var(--hk)));
+    padding: 0 calc(5px * var(--sp)) 0 calc(10px * var(--sp));
     border-radius: var(--r-sm);
     background: var(--panel-2);
     color: var(--text-2);
   }
   .dy .dn {
     font-weight: 600;
-    font-size: 13px;
+    font-size: var(--fs-label);
     color: var(--text);
   }
   .dy .wd {
-    font-size: 11.5px;
+    font-size: var(--fs-note);
     color: var(--text-3);
   }
   /* The count as its own tag, with its unit, so it can't be read as part of the date. */
   .dy .n {
     margin-left: 2px;
-    height: 20px;
-    padding: 0 7px;
+    padding: 0 calc(7px * var(--sp));
     display: inline-flex;
     align-items: center;
     border-radius: 10px;
-    font-size: 11.5px;
+    font-size: var(--fs-note);
     color: var(--you);
     background: color-mix(in oklab, var(--you) 14%, transparent);
   }
@@ -854,21 +932,21 @@
     grid-template-rows: auto auto 1fr;
     justify-items: center;
     gap: 1px;
-    padding: 6px 2px 0;
+    padding: calc(6px * var(--sp)) 2px 0;
     border-radius: var(--r-sm);
     color: var(--text-2);
     overflow: hidden;
   }
   .mo .m {
-    font-size: 11.5px;
+    font-size: var(--fs-note);
     letter-spacing: 0.04em;
     text-transform: uppercase;
     color: var(--text-3);
   }
   .mo .n {
-    font-family: var(--font-score);
+    font-family: var(--font-title);
     font-weight: 600;
-    font-size: 15px;
+    font-size: var(--fs-title);
     line-height: 1.2;
   }
   .mo .bar {
@@ -908,14 +986,21 @@
   .mo.on .bar {
     opacity: 1;
   }
+  .missing {
+    margin: calc(8px * var(--sp)) 0 0;
+    padding: 0 calc(24px * var(--sp));
+    color: var(--text-3);
+    font-size: var(--fs-label);
+    overflow-wrap: anywhere;
+  }
   .summary {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    gap: 16px;
-    margin-top: 14px;
+    gap: calc(16px * var(--sp));
+    margin-top: calc(14px * var(--sp));
     color: var(--text-3);
-    font-size: 12.5px;
+    font-size: var(--fs-label);
   }
   .selbar {
     position: sticky;
@@ -923,9 +1008,9 @@
     z-index: 5;
     display: flex;
     align-items: center;
-    gap: 10px;
-    margin-top: 10px;
-    padding: 8px 12px;
+    gap: calc(10px * var(--sp));
+    margin-top: calc(10px * var(--sp));
+    padding: calc(8px * var(--sp)) calc(12px * var(--sp));
     background: var(--panel-2);
     border: 1px solid var(--you);
     border-radius: var(--r-lg);
@@ -939,29 +1024,29 @@
   }
   .filters {
     display: grid;
-    gap: 8px;
+    gap: calc(8px * var(--sp));
   }
   .f-title {
-    font-size: 11.5px;
+    font-size: var(--fs-note);
     font-weight: 600;
     color: var(--text-3);
-    margin-top: 4px;
+    margin-top: calc(4px * var(--sp));
   }
   .f-opts {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: calc(6px * var(--sp));
   }
   .f-opt {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    height: 28px;
-    padding: 0 10px;
+    gap: calc(6px * var(--sp));
+    height: max(24px, calc(28px * var(--hk)));
+    padding: 0 calc(10px * var(--sp));
     border-radius: var(--r-sm);
     background: var(--panel-2);
     color: var(--text-2);
-    font-size: 12.5px;
+    font-size: var(--fs-label);
   }
   .f-opt:hover {
     color: var(--text);
@@ -980,24 +1065,34 @@
   }
   .muted {
     color: var(--text-3);
-    font-size: 12.5px;
+    font-size: var(--fs-label);
   }
   .body {
     flex: 1;
     overflow: auto;
     scrollbar-gutter: stable;
-    padding: 8px 24px 32px;
+    padding: 8px calc(24px * var(--sp)) calc(32px * var(--sp));
+  }
+  /* A short window: tabs, toolbar, date bar and list scroll together. */
+  @media (max-height: 539.98px) {
+    .lib {
+      overflow-y: auto;
+    }
+    .body {
+      flex: none;
+      overflow: visible;
+    }
   }
   .group {
-    margin-top: 18px;
+    margin-top: calc(18px * var(--sp));
   }
   .g-head {
     display: flex;
     align-items: center;
-    gap: 10px;
-    font-size: 13px;
+    gap: calc(10px * var(--sp));
+    font-size: var(--fs-label);
     color: var(--text-2);
-    margin-bottom: 8px;
+    margin-bottom: calc(8px * var(--sp));
     letter-spacing: 0.03em;
   }
   .g-sep {
@@ -1017,12 +1112,13 @@
     overflow: hidden;
   }
   .row {
+    --cols: var(--thumb) calc(44px * var(--hk)) minmax(11em, 1.5fr) var(--res) 9.5em var(--tail, minmax(0, 1fr) 12.5em) calc(30px * var(--hk));
     display: grid;
-    grid-template-columns: 128px 44px minmax(180px, 1.4fr) 92px 150px minmax(120px, 1fr) 196px 32px;
+    grid-template-columns: var(--cols);
     cursor: pointer;
     align-items: center;
-    gap: 16px;
-    padding: 8px 18px 8px 8px;
+    gap: calc(16px * var(--sp));
+    padding: calc(8px * var(--sp)) calc(18px * var(--sp)) calc(8px * var(--sp)) calc(8px * var(--sp));
     text-align: left;
     background: var(--panel);
     border-top: 1px solid var(--seam);
@@ -1035,7 +1131,7 @@
     background: var(--panel-2);
   }
   .row.selecting {
-    grid-template-columns: 22px 128px 44px minmax(180px, 1.4fr) 92px 150px minmax(120px, 1fr) 196px 32px;
+    grid-template-columns: calc(22px * var(--hk)) var(--cols);
   }
   .row.picked,
   .card.picked {
@@ -1043,8 +1139,8 @@
     box-shadow: inset 0 0 0 1px var(--you);
   }
   .check {
-    width: 20px;
-    height: 20px;
+    width: calc(20px * var(--hk));
+    height: calc(20px * var(--hk));
     display: grid;
     place-items: center;
     border-radius: var(--r-sm);
@@ -1056,8 +1152,8 @@
     box-shadow: none;
   }
   .del {
-    width: 30px;
-    height: 30px;
+    width: max(24px, calc(30px * var(--hk)));
+    height: max(24px, calc(30px * var(--hk)));
     display: grid;
     place-items: center;
     border-radius: var(--r-md);
@@ -1094,8 +1190,8 @@
     display: block;
   }
   .r-champ {
-    width: 44px;
-    height: 44px;
+    width: max(24px, calc(44px * var(--hk)));
+    height: max(24px, calc(44px * var(--hk)));
     border-radius: var(--r-md);
     overflow: hidden;
     background: var(--panel-3);
@@ -1106,35 +1202,39 @@
     width: 100%;
     height: 100%;
   }
+  :global(html[data-density='compact']) .r-champ {
+    width: calc(36px * var(--hk));
+    height: calc(36px * var(--hk));
+  }
   .ph {
-    font-family: var(--font-score);
+    font-family: var(--font-title);
     font-weight: 700;
     color: var(--text-3);
-    font-size: 18px;
+    font-size: var(--fs-section);
   }
   .r-title {
     display: grid;
     min-width: 0;
   }
   .t {
-    font-family: var(--font-score);
+    font-family: var(--font-title);
     font-weight: 600;
-    font-size: 15.5px;
+    font-size: var(--fs-title);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .s {
     color: var(--text-3);
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .r-result {
-    font-family: var(--font-score);
+    font-family: var(--font-title);
     font-weight: 700;
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     letter-spacing: 0.08em;
     text-transform: uppercase;
   }
@@ -1145,15 +1245,16 @@
     color: var(--death);
   }
   .r-kda {
-    font-size: 24px;
+    font-size: var(--fs-score);
+    font-family: var(--font-display);
     letter-spacing: 0.01em;
     white-space: nowrap;
   }
   .r-kda i {
     font-style: normal;
     color: var(--text-3);
-    margin: 0 4px;
-    font-size: 18px;
+    margin: 0 calc(4px * var(--sp));
+    font-size: var(--fs-section);
   }
   .k {
     color: var(--you);
@@ -1166,21 +1267,31 @@
   }
   .r-tags {
     display: flex;
-    gap: 6px;
+    gap: calc(6px * var(--sp));
     flex-wrap: wrap;
     min-width: 0;
+    /* 1em here is a pill with its whole icon, for the query below; the tags set their own size. */
+    container: tags / inline-size;
+    font-size: calc(14px * var(--sp) + 12px * var(--ik));
   }
   .tag {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    height: 22px;
-    padding: 0 7px;
+    gap: calc(4px * var(--sp));
+    padding: 0 calc(7px * var(--sp));
     border-radius: var(--r-sm);
     background: var(--panel-3);
     color: var(--text-2);
-    font-size: 11.5px;
+    font-size: var(--fs-note);
     white-space: nowrap;
+    min-height: calc(22px * var(--hk));
+    /* Never past its column, so never over the receipt's divider. */
+    max-width: 100%;
+    overflow: hidden;
+  }
+  .tag span {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .tag.you {
     color: var(--you);
@@ -1188,41 +1299,46 @@
   .tag.obj {
     color: var(--objective);
   }
+  @container tags (width < 1em) {
+    .tag {
+      display: none;
+    }
+  }
   /* The row ends like a session receipt: a dashed tear line, then what it cost. */
   .r-rcpt {
     align-self: stretch;
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 24px;
-    margin: -8px 0;
-    padding-left: 18px;
+    gap: calc(24px * var(--sp));
+    margin: calc(-8px * var(--sp)) 0;
+    padding-left: max(18px, calc(18px * var(--sp)));
     border-left: 1px dashed var(--seam-strong);
   }
   .r-rcpt > span {
     display: grid;
     gap: 1px;
-    min-width: 58px;
+    min-width: calc(58px * var(--wk));
     text-align: right;
-    font-size: 16px;
+    font-size: var(--fs-title);
     color: var(--text);
   }
   .r-rcpt small {
-    font: 400 11px var(--font-ui);
+    font: 400 var(--fs-note) var(--font-ui);
     color: var(--text-3);
   }
 
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-    gap: 12px;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, max(calc(var(--thumb) * 1.85), 15em)), 1fr));
+    gap: calc(12px * var(--sp));
   }
   .card {
     position: relative;
     cursor: pointer;
     display: grid;
-    gap: 6px;
-    padding: 6px 6px 10px;
+    gap: calc(6px * var(--sp));
+    padding: calc(6px * var(--sp)) calc(6px * var(--sp)) calc(10px * var(--sp));
     border-radius: var(--r-lg);
     background: var(--panel);
     text-align: left;
@@ -1244,10 +1360,10 @@
     position: absolute;
     right: 6px;
     bottom: 8px;
-    padding: 1px 6px;
+    padding: 1px calc(6px * var(--sp));
     border-radius: var(--r-sm);
     background: var(--scrim);
-    font-size: 11.5px;
+    font-size: var(--fs-note);
   }
   .c-del {
     position: absolute;
@@ -1279,14 +1395,14 @@
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    gap: 8px;
-    padding: 0 4px;
+    gap: calc(8px * var(--sp));
+    padding: 0 calc(4px * var(--sp));
   }
   .c-kda {
-    font-size: 17px;
+    font-size: var(--fs-section);
   }
   .c-sub .r-result {
-    font-size: 11px;
+    font-size: var(--fs-tag);
   }
   .c-sub {
     display: flex;
@@ -1295,29 +1411,29 @@
   }
   .c-sub > span + span::before {
     content: '·';
-    margin: 0 6px;
+    margin: 0 calc(6px * var(--sp));
     color: var(--text-3);
   }
   .c-sub {
-    padding: 0 4px;
+    padding: 0 calc(4px * var(--sp));
     color: var(--text-3);
-    font-size: 12px;
+    font-size: var(--fs-note);
   }
 
   .hint {
     color: var(--text-3);
-    margin: 12px 0;
+    margin: calc(12px * var(--sp)) 0;
   }
   .void-list {
     display: grid;
-    gap: 6px;
+    gap: calc(6px * var(--sp));
   }
   .void {
     display: grid;
-    grid-template-columns: 128px 1fr auto auto auto;
+    grid-template-columns: var(--thumb) minmax(0, 1fr) auto auto auto;
     align-items: center;
-    gap: 16px;
-    padding: 8px 12px 8px 8px;
+    gap: calc(16px * var(--sp));
+    padding: calc(8px * var(--sp)) calc(12px * var(--sp)) calc(8px * var(--sp)) calc(8px * var(--sp));
     border-radius: var(--r-lg);
     background: var(--panel);
     border: 1px solid var(--seam);
@@ -1338,7 +1454,7 @@
     inset: 0;
     display: grid;
     place-items: center;
-    font-family: var(--font-score);
+    font-family: var(--font-title);
     font-weight: 700;
     letter-spacing: 0.2em;
     color: var(--death);
@@ -1359,63 +1475,154 @@
   }
   .v-left {
     color: var(--warn);
-    font-size: 13px;
+    font-size: var(--fs-label);
   }
 
-  @media (max-width: 1280px) {
+  .r-size {
+    white-space: nowrap;
+  }
+  /* Less: no tags and no file size, so their room goes to the title. */
+  .less {
+    --tail: 5.5em; /* the receipt alone, instead of tags and receipt */
+  }
+  .ratio {
+    display: block;
+    font-family: var(--font-num);
+    font-size: var(--fs-note);
+    font-weight: 500;
+    color: var(--text-3);
+  }
+  /* The result under the title, for rows too narrow for their own result column. */
+  .s-res {
+    display: none;
+  }
+  /* The page folds by its width in em of the reading size, so larger text folds it earlier.
+     The toolbar keeps every control: labels drop to icons, Supercut and Import plus the view
+     switch first, then Select. */
+  @container lib (max-width: 88em) {
+    .find .squeeze:not(.last) .b-lbl,
+    .find :global(.seg-lbl) {
+      display: none;
+    }
+    .find :global(.seg button) {
+      padding: 0 8px;
+    }
+  }
+  @container lib (max-width: 76em) {
+    .find .squeeze.last .b-lbl {
+      display: none;
+    }
     .row {
-      grid-template-columns: 112px 40px minmax(160px, 1.4fr) 80px 132px minmax(0, 1fr) 96px 32px;
+      --cols: var(--thumb) calc(40px * var(--hk)) minmax(9em, 1.4fr) var(--res) 8.5em var(--tail, minmax(0, 1fr) 5.5em) calc(30px * var(--hk));
     }
-    .row.selecting {
-      grid-template-columns: 22px 112px 40px minmax(160px, 1.4fr) 80px 132px minmax(0, 1fr) 96px 32px;
-    }
-    .r-size {
+    .r-rcpt > .r-size {
       display: none;
     }
   }
-  /* Narrow page (high zoom): tabs above the toolbar, rows without tags, receipt and delete
-     (all reachable by opening the match). */
-  @media (max-width: 899.98px) {
+  /* Tabs above the toolbar, rows without tags. */
+  @container lib (max-width: 62em) {
     .head {
-      flex-direction: column;
-      align-items: flex-start;
-      height: auto;
-      gap: 0;
-    }
-    .tabs {
-      height: 44px;
-    }
-    .head > .btn {
-      margin-bottom: 8px;
+      padding-bottom: 6px;
+      row-gap: 0;
     }
     .find {
-      flex: none;
-      align-self: stretch;
-      flex-wrap: wrap;
-      justify-content: flex-start;
-      padding: 8px 0;
-      border-top: 1px solid var(--seam);
-    }
-    /* Supercut and Import sit at the left here, so their panels open rightwards. */
-    .find > :global(.pop-root:nth-child(-n + 2) .pop) {
-      left: 0;
-      right: auto;
+      flex: 1 1 100%;
     }
     .row {
-      grid-template-columns: 96px 40px minmax(0, 1fr) 92px 132px;
-      gap: 12px;
-    }
-    .row.selecting {
-      grid-template-columns: 22px 96px 40px minmax(0, 1fr) 92px 132px;
+      --cols: min(var(--thumb), 17cqw) calc(40px * var(--hk)) minmax(0, 1fr) var(--res) 8em 5.5em calc(30px * var(--hk));
     }
     .row .t,
     .row .s {
       white-space: normal;
     }
-    .r-tags,
-    .r-rcpt,
-    .row .del {
+    .r-tags {
       display: none;
+    }
+    .void {
+      grid-template-columns: min(var(--thumb), 17cqw) minmax(0, 1fr) auto auto;
+    }
+    .void > * {
+      grid-row: 1 / 3;
+    }
+    .void .v-title {
+      grid-area: 1 / 2;
+      align-self: end;
+    }
+    .void .v-left {
+      grid-area: 2 / 2;
+      align-self: start;
+    }
+  }
+  /* No pictures: champion, title with the result under it, date, delete. */
+  @container lib (max-width: 54em) {
+    .r-thumb,
+    .r-rcpt,
+    .row > .r-result,
+    .v-thumb {
+      display: none;
+    }
+    .s-res {
+      display: block;
+    }
+    .row {
+      --cols: calc(40px * var(--hk)) minmax(0, 1fr) auto calc(30px * var(--hk));
+      padding-left: 12px;
+    }
+    .period {
+      flex-direction: column;
+      gap: 6px;
+    }
+    .years {
+      flex-direction: row;
+      border-right: 0;
+      max-height: none;
+      overflow-x: auto;
+    }
+    .summary {
+      flex-direction: column;
+      gap: 4px;
+    }
+    .months {
+      overflow-x: auto;
+    }
+    .mo {
+      flex: 1 0 3.2em;
+    }
+    .void {
+      grid-template-columns: auto auto 1fr;
+    }
+    .void > * {
+      grid-row: 3;
+    }
+    .void .v-title {
+      grid-area: 1 / 1 / 2 / -1;
+    }
+    .void .v-left {
+      grid-area: 2 / 1 / 3 / -1;
+    }
+  }
+  @container lib (max-width: 34em) {
+    .tabs {
+      max-width: 100%;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .tabs button {
+      padding: 0 6px;
+      flex: none;
+    }
+    .sortsel {
+      width: auto;
+      flex: 1 1 6em;
+    }
+    .find {
+      flex-wrap: wrap;
+    }
+    .find > .search {
+      flex: 1 1 100%;
+    }
+    .selbar {
+      flex-wrap: wrap;
     }
   }
 </style>

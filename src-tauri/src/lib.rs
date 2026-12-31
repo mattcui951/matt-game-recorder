@@ -21,6 +21,8 @@ mod results;
 pub mod update;
 pub mod settings;
 pub mod platform;
+mod space;
+mod folders;
 pub mod supercut;
 #[cfg(windows)]
 mod tft;
@@ -259,6 +261,9 @@ pub fn run() {
             commands::purge_recordings,
             commands::reveal_recording,
             commands::open_media_folder,
+            commands::add_folder,
+            commands::remove_folder,
+            commands::record_first,
             commands::disk_info,
             commands::quick_trim,
             commands::supercut,

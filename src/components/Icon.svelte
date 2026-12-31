@@ -70,8 +70,7 @@
 </script>
 
 <svg
-  width={size}
-  height={size}
+  style="width:calc({size}px * var(--ik));height:calc({size}px * var(--ik));flex:none"
   viewBox="0 0 24 24"
   fill={filled ? 'currentColor' : 'none'}
   stroke={filled ? 'none' : 'currentColor'}

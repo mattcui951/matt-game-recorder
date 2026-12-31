@@ -106,7 +106,8 @@ function labelText(label: string): string {
   if (label === 'Inhibitor destroyed') return L.inhibitor;
   if (label === 'Victory') return L.victory;
   if (label === 'Ultimate') return L.ultimate;
-  if (label === 'Manual capture' || label === 'Bookmark') return L.manual;
+  if (label === 'Manual capture') return L.manual;
+  if (label === 'Bookmark') return L.bookmark;
   // Outplayed imports label plain events by kind.
   if (label === 'Kill' || label === 'Death' || label === 'Assist') return t.events[label.toLowerCase()];
   return objective(label);

@@ -41,9 +41,9 @@
   .tile {
     display: grid;
     align-content: start;
-    gap: 7px;
+    gap: calc(7px * var(--sp));
     text-align: left;
-    padding: 6px;
+    padding: calc(6px * var(--sp));
     border-radius: var(--r-lg);
     transition: background 120ms;
     min-width: 0;
@@ -72,10 +72,10 @@
     position: absolute;
     right: 5px;
     bottom: 5px;
-    padding: 1px 6px;
+    padding: 1px calc(6px * var(--sp));
     border-radius: var(--r-sm);
     background: var(--scrim);
-    font-size: 11.5px;
+    font-size: var(--fs-note);
   }
   .fav {
     position: absolute;
@@ -96,14 +96,14 @@
     text-overflow: ellipsis;
   }
   .compact .title {
-    font-size: 12.5px;
+    font-size: var(--fs-label);
   }
   .sub {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 2px 8px;
-    font-size: 11.5px;
+    gap: 2px calc(8px * var(--sp));
+    font-size: var(--fs-note);
     color: var(--text-3);
     min-width: 0;
   }
@@ -117,6 +117,10 @@
     gap: 2px;
   }
   .ev .num {
-    font-size: 11.5px;
+    font-size: var(--fs-note);
+  }
+  /* Small accent text is too faint on the selected surface: the icon keeps the colour. */
+  .tile.active .ev .num {
+    color: var(--text-2);
   }
 </style>

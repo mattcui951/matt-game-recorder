@@ -45,8 +45,8 @@
     flex: none;
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 9px 16px 9px 14px;
+    gap: calc(12px * var(--sp));
+    padding: calc(9px * var(--sp)) calc(16px * var(--sp)) calc(9px * var(--sp)) calc(14px * var(--sp));
     background: color-mix(in oklab, var(--you) 12%, var(--bg-sunk));
     border-bottom: 1px solid color-mix(in oklab, var(--you) 35%, var(--seam));
     overflow: hidden;
@@ -55,8 +55,8 @@
     flex: none;
     display: grid;
     place-items: center;
-    width: 30px;
-    height: 30px;
+    width: max(24px, calc(30px * var(--hk)));
+    height: max(24px, calc(30px * var(--hk)));
     border-radius: 50%;
     color: var(--you);
     background: color-mix(in oklab, var(--you) 18%, transparent);
@@ -69,16 +69,16 @@
   }
   .text b {
     font-weight: 600;
-    font-size: 13.5px;
+    font-size: var(--fs-body);
   }
   .text span {
     color: var(--text-2);
-    font-size: 12.5px;
+    font-size: var(--fs-label);
   }
   .actions {
     flex: none;
     display: flex;
-    gap: 6px;
+    gap: calc(6px * var(--sp));
   }
   .bar {
     position: absolute;

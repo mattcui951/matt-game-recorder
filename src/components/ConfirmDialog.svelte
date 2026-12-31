@@ -35,7 +35,7 @@
 <style>
   dialog {
     width: min(420px, calc(100vw - 32px));
-    padding: 20px 22px 18px;
+    padding: calc(20px * var(--sp)) calc(22px * var(--sp)) calc(18px * var(--sp));
     background: var(--panel);
     color: var(--text);
     border: 1px solid var(--seam-strong);
@@ -56,26 +56,26 @@
     }
   }
   h2 {
-    margin: 0 0 10px;
-    font-family: var(--font-score);
+    margin: 0 0 calc(10px * var(--sp));
+    font-family: var(--font-title);
     font-weight: 600;
-    font-size: 16px;
+    font-size: var(--fs-title);
   }
   p {
-    margin: 0 0 8px;
-    font-size: 13px;
+    margin: 0 0 calc(8px * var(--sp));
+    font-size: var(--fs-label);
     line-height: 1.5;
     color: var(--text-2);
     word-break: break-word;
   }
   p.dim {
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     color: var(--text-3);
   }
   .btns {
     display: flex;
     justify-content: flex-end;
-    gap: 8px;
-    margin-top: 16px;
+    gap: calc(8px * var(--sp));
+    margin-top: calc(16px * var(--sp));
   }
 </style>

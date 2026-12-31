@@ -1,7 +1,7 @@
 # Status
 
-Updated: 2026-12-30
-Version: 1.2.8
+Updated: 2026-12-31
+Version: 1.3.0
 
 ## In progress
 
@@ -17,6 +17,20 @@ Version: 1.2.8
   themselves.
 
 ## Unverified
+
+- Room for matches (branch `mattcui951/disk-space`, not released): unit, browser-preview and test
+  copy checks only; no real match has run on a nearly full drive, and nothing on macOS. Report:
+  `D:/MattGameRecorder-appearance/storage-a/REPORT.md`.
+- Several recording folders (same branch): Rust tests with temporary folders, browser preview and a
+  test copy with a `subst` drive letter; not with a real second disk, a real match or on macOS.
+  Report: `D:/MattGameRecorder-appearance/storage-b/REPORT.md`.
+- Appearance settings: checked in a separate copy of the app on Windows (3440x1440 at 125%, copied
+  matches), not on macOS, during a real match or with a screen reader. Still to check by hand: no
+  flash at first start, moving between monitors with different scaling, going back to 1.2.8, the
+  Windows colour picker, the new
+  notification texts, a new F8 clip's title and file name, a new Outplayed import's label and the
+  heading of a full-session match. The new translations other than Chinese have not been read by
+  native speakers (list: `D:/MattGameRecorder-appearance/review-2/translations.md`).
 
 - Highlights only repair (1.2.8): unit tests, the
   capture fixture (including starting and dropping a full-match file mid-capture) and a browser
@@ -54,7 +68,10 @@ Version: 1.2.8
 
 ## Next
 
-- Enable Teamfight Tactics in Settings > Games in the official Windows app. Verify that
+- Review and release the low-space work and the recording folders (pull request 2).
+- Night Owl's row lines are nearly invisible (contrast 1.05).
+- At 200% zoom the chosen entry of the Settings section strip should scroll into view.
+- Enable Teamfight Tactics in Settings > Teamfight Tactics in the official Windows app. Verify that
   a real standard match saves with game-only audio.
   Check early elimination, spectating and reconnects before broadening mode support.
 - One 556 kB JS chunk (all eight locales); Vite warns over 500 kB. Harmless for a local app;
@@ -74,6 +91,19 @@ Version: 1.2.8
 
 ## Recently done
 
+- (2026-12-31, unreleased) Recordings can be spread over folders on several disks ("Recording
+  folders" in Settings > Storage): one library, new matches move on when a folder is full, a folder
+  that is not connected is left untouched. Automatic deletion only runs when a recording can start
+  afterwards, unreadable free space shows as unknown, and debug builds only log notifications.
+- (2026-12-31, unreleased) The app no longer fills the disk: room for matches with a warning, a
+  "Make room" dialog, "When space runs low" (warn, delete oldest, smaller files, highlights), a
+  2 GB floor for recording and the jobs that write much, and a disk replay buffer in 64 MB pieces.
+- (1.3.0, 2026-12-31) New look and regrouped Settings: readable colours, a text colour choice, text
+  size, spacing, bundled fonts, an Appearance page with "Use the old look", a Zoom row instead of
+  "Interface size", and seven Settings entries instead of ten with every setting kept. Also: library
+  tags stay left of the receipt's divider, and the toolbar moves under the tabs when both do not fit.
+  Checked in the browser preview and in a test copy on Windows:
+  `D:/MattGameRecorder-appearance/review-3/REPORT.md`, `review-4/REPORT.md`, `review-5/REPORT.md`.
 - (1.2.8, 2026-12-30) Highlights only and window zoom combined: in the narrow layout a moment now scrolls the video
   into view, and wrapped filter chips no longer slide under the video. Checked in the browser
   preview at 1440x900, 960x600 and 720x450, not in the app window.

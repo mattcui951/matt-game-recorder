@@ -122,7 +122,7 @@
   const PRESETS: Preset[] = ['today', 'week', 'month', 'last30', 'all', 'custom'];
 </script>
 
-<div class="rs">
+<div class="rs pop-scroll">
   <div class="title">{t.supercut.title}</div>
   <div class="presets" role="group" aria-label={t.supercut.dates}>
     {#each PRESETS as p (p)}
@@ -148,35 +148,39 @@
     <div class="sub">{t.session.clipBuffer}</div>
     <label class="row"><span>{t.session.before}</span><Slider value={before} min={0} max={20} onchange={(v) => (before = v)} label={t.session.secondsBefore} suffix={t.common.seconds} /></label>
     <label class="row"><span>{t.session.after}</span><Slider value={after} min={0} max={20} onchange={(v) => (after = v)} label={t.session.secondsAfter} suffix={t.common.seconds} /></label>
-    <p class="summary">
-      {#if picked.length}{t.supercut.summary(picked.length, matches, clock(length))}{:else}{t.supercut.pickKinds}{/if}
-    </p>
-    <button class="btn primary" disabled={!picked.length || busy} onclick={create}><Icon name="bolt" size={15} />{t.session.createSupercut}</button>
   {:else}
     <p class="summary">{mode === 'all' ? t.supercut.nothing : t.supercut.nothingInMode}</p>
   {/if}
 </div>
+{#if Object.keys(counts).length}
+  <div class="pop-foot">
+    <p class="summary">
+      {#if picked.length}{t.supercut.summary(picked.length, matches, clock(length))}{:else}{t.supercut.pickKinds}{/if}
+    </p>
+    <button class="btn primary" disabled={!picked.length || busy} onclick={create}><Icon name="bolt" size={15} />{t.session.createSupercut}</button>
+  </div>
+{/if}
 
 <style>
   .rs {
     display: grid;
-    gap: 8px;
+    gap: calc(8px * var(--sp));
   }
   .title {
-    font-family: var(--font-score);
+    font-family: var(--font-title);
     font-weight: 600;
-    font-size: 14px;
+    font-size: var(--fs-body);
   }
   .presets {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
+    gap: calc(4px * var(--sp));
   }
   .preset {
-    height: 26px;
-    padding: 0 10px;
+    height: calc(26px * var(--hk));
+    padding: 0 calc(10px * var(--sp));
     border-radius: 13px;
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     color: var(--text-2);
     box-shadow: inset 0 0 0 1px var(--seam-strong);
   }
@@ -192,12 +196,12 @@
   .dates {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 8px;
+    gap: calc(8px * var(--sp));
   }
   .dates label {
     display: grid;
-    gap: 3px;
-    font-size: 12px;
+    gap: calc(3px * var(--sp));
+    font-size: var(--fs-note);
     color: var(--text-3);
   }
   .dates input {
@@ -206,20 +210,20 @@
     color-scheme: dark light;
   }
   .sub {
-    margin-top: 4px;
-    font-size: 12.5px;
+    margin-top: calc(4px * var(--sp));
+    font-size: var(--fs-label);
     color: var(--text-3);
   }
   .row {
     display: grid;
     grid-template-columns: 50px 1fr;
     align-items: center;
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     color: var(--text-2);
   }
   .summary {
     margin: 2px 0 0;
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     color: var(--text-2);
   }
 </style>
