@@ -36,6 +36,8 @@ On Windows:
   only while a match is recorded and only when the game window is focused.
 - **Library**: plain files in the media folder (`Videos\Matt Game Recorder` by default); every
   recording has a `.mgr.json` sidecar with events and APM. Copying the folder is a full backup.
+  Further folders (`storage.extraFolders`) form one library with it: `folders.rs` picks the folder
+  for a new match, and a folder that is not connected is never written to.
 
 On macOS, events, files and the library work the same; capture, audio and input differ:
 
@@ -104,6 +106,11 @@ then run `python3 tools/mock_lol.py --length 90`. The stand-in process is named
 `LeagueofLegends`; OpenSSL is found on PATH. Allow the recorder's Screen & System Audio
 Recording permission in Settings > Recording before starting. Automatic retries check access
 silently; the permission button is what opens the system prompt.
+
+A full drive without filling one (debug builds): `MGR_FAKE_FREE_GB=2` says 2 GB are free;
+`MGR_FAKE_FREE_GB="D:\A=2;E:\B=8"` gives each listed folder its own drive. Debug builds write
+notifications to `app.log` and never show them. Do not run a release build from `target` with
+notifications on: Windows shows them as PowerShell's.
 
 Native checks on either platform:
 
